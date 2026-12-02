@@ -1,46 +1,43 @@
 # CustomBot
 
-**把不同的 AI 工具拉进一个群，一起完成一个项目。**
+**让本机的 AI 工具在同一个项目群里分工、交接和交付。**
 
-[繁體中文](docs/README.zh-TW.md) · [English](docs/README.en.md)
+[下载 Windows x64 安装包](https://github.com/jiangrui06/CustomBot/releases/latest) · [协作验收记录](docs/showcase.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [English](docs/README.en.md)
 
-CustomBot 是基于 OpenMausBot 的 Windows 桌面助手工作台。保留主助手、自定义助手、项目群聊、知识与记忆，用一个界面组织本机 AI 工具的分工与交接。
+CustomBot 是基于 OpenMausBot 开源版的 Windows 桌面工作台。它把已安装的 AI 工具接成独立 Bot，让需求、实现、评审和验证留在同一条项目记录里。各工具沿用各自的账号、模型和权限。
 
-## 看一次真实协作
+![CustomBot 项目群中的分工、交接和验收](docs/media/collaboration-handoff.png)
 
-![CustomBot 群聊中的工具分工与交接](docs/media/collaboration-handoff.png)
+## 一个交付案例：运营看板的 CSV 导出
 
-演示任务：为离线任务看板开发 CSV 导出。截图来自运行中的应用与真实工具回复，展示群汇报实际开发结果；不是模拟引擎生成的成功记录。
+运营人员需要在周会前导出高优先级任务。下面这张图来自本地运行的项目成果：导入 6 条演示业务记录，刷新确认保留，再筛选高优先级并下载 CSV。逐条核对下载文件，3 条目标记录全部出现，其余 3 条被过滤。
 
-| 成员 | 负责什么 | 实际交付 |
-| --- | --- | --- |
-| WorkBuddy | 需求规格、代码评审 | 三语规格、评审与歧义澄清 |
-| Trae | 开发、执行与修复 | CSV 功能、测试执行日志 |
-| DeepSeek | 独立测试、核对结果 | 36 项 CSV 测试、三语验收报告 |
+![运营交付看板中的待办、进行中和已完成任务](docs/media/operations-board.png)
 
-**70 项自动化测试通过：34 项原有回归 + 36 项 CSV 测试。** DeepSeek 的本机 shell 被 Windows ACL 拦截后，主动将运行任务交给 Trae，随后读取原始日志核对结果。协调者另行复跑 70 项测试，并完成真实 Chrome 中的下载、筛选、中文转义和窄窗口检查。
+| 项目成员 | 在这次交付中承担的工作 |
+| --- | --- |
+| WorkBuddy | 编写规格，评审字段与导出规则 |
+| Trae | 实现导出，运行测试并交回执行日志 |
+| DeepSeek Harness | 编写边界测试，读取日志核对结果 |
 
-[查看测试原始输出](docs/media/csv-test-results.txt) · [查看协作过程与边界](docs/showcase.zh-CN.md)
+DeepSeek 的本机 shell 遇到 Windows 权限限制后，将测试执行交给 Trae，再回读日志确认结果。本轮重新运行了示例项目的 **70 项测试，全部通过**，包括 34 项看板回归和 36 项 CSV 测试。[原始测试记录](docs/media/csv-test-results.txt)
 
-## 项目成果
+## 从本机工具到可用 Bot
 
-![离线任务看板：筛选与 CSV 导出](docs/media/taskboard-csv.png)
+1. 在 **设置 → AI → 添加 Bot → 自动适配** 中查找工具。Windows 发现逻辑结合命令路径、注册表安装信息、快捷方式和已知安装目录；便携版可以指定目录。
+2. 选择工具，验证回复后创建 Bot。只有桌面程序、缺少调用入口或本地模型服务尚无模型时，界面会说明原因。也支持手动填写 CLI 或兼容 API。
+3. 把 Bot 加入项目群，指定工作目录、分配任务。可以在对话中查看工具活动，并通过 TXT、Markdown 和项目记忆保存交接信息。
 
-成果截图使用隔离浏览器中的验收样例数据。应用支持任务增删改、状态与优先级筛选、搜索、本地保存、JSON 导入导出，以及当前筛选结果的 CSV 导出。
+## 工程实现
 
-## 你可以做什么
+| 层次 | 职责 |
+| --- | --- |
+| Electron 桌面端 | 应用窗口、托盘、系统通知与安装更新 |
+| 本机服务与工具适配 | 发现工具、复用提供方配置、验证回复、管理子进程与会话 |
+| 项目协作与存储 | Bot、群聊、工作目录与聊天记录分别持久化，升级沿用当前用户的数据目录 |
 
-- **主助手**：通过对话创建助手、组织项目与分工。
-- **自定义助手**：选择模型，编辑系统提示词、MCP、Skill 与权限。
-- **项目群聊**：让不同工具围绕同一目录协作，查看消息、工具活动、交接与结果。
-- **知识与记忆**：导入 TXT / Markdown，查看关系图谱并打开、编辑记忆；图谱可收起。
+本仓库展示 CustomBot 的 Windows 发行版和项目案例。底层桌面与协作能力来自 [OpenMausBot](https://github.com/milind-soni/OpenMausBot)。CustomBot 的适配工作集中在 Windows 工具发现、连接流程、安装向导与桌面体验。第三方名称用于标识对应工具。
 
-## 当前状态
+## 安装与更新
 
-Windows 本机预览阶段。本页发布的是演示与验收材料，不是安装包或完整源码发行说明。
-
-WorkBuddy 使用本机原生 CLI；DeepSeek 使用本机 Harness；Trae 使用实验性桌面桥接，依赖已打开的特定工作区与桌面结构，并非官方 traecli 集成。初始任务由协调者分阶段派发，后续交接由群成员完成；原生审批仍可能需要人工处理。本机运行不等于离线，账号登录、服务额度和网络仍会影响执行。Excel/WPS 实际打开 CSV 尚未验证。
-
-## 来源与标识
-
-基于 [OpenMausBot](https://github.com/milind-soni/OpenMausBot)。第三方名称及截图中的图标仅用于标识所连接工具，归各自权利人所有，不表示官方合作或背书。图标复用本机已安装应用的资源；没有将第三方品牌作为 CustomBot 自有标识。
+从 [GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest) 下载 Windows x64 安装包。旧版用户退出托盘程序后，沿用原安装范围和目录覆盖安装。0.1.4 及更早版本需手动升级一次；从 0.1.5 开始，应用内更新连接本仓库的 Releases。安装包尚未签名，发行页附有 SHA-256。模型登录、额度和联网要求取决于所选提供方。

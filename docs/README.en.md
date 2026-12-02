@@ -1,42 +1,29 @@
 # CustomBot
 
-**Different AI tools. One group. One shared project.**
+**A Windows workspace where local AI tools share a project, hand off work and verify deliveries.**
 
-[简体中文](../README.md) · [繁體中文](README.zh-TW.md)
+[Download for Windows x64](https://github.com/jiangrui06/CustomBot/releases/latest) · [简体中文](../README.md) · [繁體中文](README.zh-TW.md)
 
-A Windows desktop assistant workspace based on OpenMausBot, with a lead assistant, customizable agents, project groups, knowledge and memory.
+Built on [OpenMausBot](https://github.com/milind-soni/OpenMausBot), CustomBot connects installed tools as individual bots. Each retains its own account, model and permissions.
 
-## Real collaboration
+![Project handoff in CustomBot](media/collaboration-handoff.png)
 
-![Tool roles and handoffs in CustomBot](media/collaboration-handoff.png)
+## A delivery case: filtered CSV export
 
-Task: add CSV export to an offline task board. Screenshots show the running app and real tool replies reporting actual development, not simulated success events.
+An operations team needs a weekly export of high-priority work. In the running board below, we imported six sample tasks, reloaded the page, filtered by priority and downloaded the CSV. We checked each record: the file contained exactly the three high-priority tasks.
 
-| Member | Role | Actual deliverables |
-| --- | --- | --- |
-| WorkBuddy | Requirements and code review | Specifications, reviews and contract clarification in three languages |
-| Trae | Implementation and execution | CSV feature and test logs |
-| DeepSeek | Independent tests and verification | 36 CSV tests and three-language reports |
+![Operations board running locally with six sample tasks](media/operations-board.png)
 
-**70 passing tests: 34 existing regressions + 36 CSV tests.** When Windows ACL blocked DeepSeek's shell, it handed execution to Trae and then checked the raw log. The coordinator independently reran all 70 tests and checked real Chrome downloads, filtering, Chinese/multiline escaping and narrow layouts.
+WorkBuddy specified and reviewed the feature. Trae implemented it and ran the tests. DeepSeek Harness wrote edge cases and checked the execution log after Windows permissions prevented its own shell from running the suite. All **70 example-project tests** passed on rerun: 34 board regressions and 36 CSV tests. [Case notes](showcase.en.md) · [Test output](media/csv-test-results.txt)
 
-[Raw test output](media/csv-test-results.txt) · [Process and limitations](showcase.en.md)
+## How it works
 
-## Delivered project
+1. Open **Settings → AI → Add Bot → Auto-adapt**. Discovery checks command paths, Windows installation records, shortcuts and known directories. You can also select a portable installation folder.
+2. Pick a tool and verify a reply before creating a bot. Missing runtimes and empty local model lists are reported. Manual CLI and compatible API connections are supported.
+3. Assign bots to a project chat and working directory. Tool activity, TXT/Markdown knowledge and persistent memory support handoffs.
 
-![Offline task board with CSV export](media/taskboard-csv.png)
+Electron handles windows, tray, notifications and updates. The local service manages discovery, provider configuration, child processes and sessions. Bots, project workspaces and chat history persist under the user's data directory. This repository distributes the Windows edition and showcases its projects. CustomBot’s work focuses on Windows discovery, connection flows, the installer and desktop integration.
 
-This screenshot uses acceptance sample data in an isolated browser. The board supports task CRUD, status/priority filters, search, local persistence, JSON import/export and CSV export of filtered results.
+## Installation and updates
 
-## Capabilities
-
-- Lead assistant: create assistants and organize project roles through chat.
-- Custom assistants: models, system prompts, MCP, skills and permissions.
-- Project groups: shared directories, messages, tool activity, handoffs and results.
-- Knowledge and memory: TXT/Markdown imports, collapsible relationship graphs, viewing and editing memory.
-
-## Current status
-
-Windows local preview. This page publishes demonstration and acceptance materials, not an installer or complete source release. WorkBuddy uses its native local CLI; DeepSeek uses its local Harness. Trae uses an experimental desktop bridge tied to an open workspace and desktop structure, not official traecli integration. The coordinator dispatched initial stages; group members performed subsequent handoffs. Native approvals may still require intervention. Accounts, quota and networking affect execution; local does not mean offline. Opening CSV in actual Excel/WPS remains unverified.
-
-Based on [OpenMausBot](https://github.com/milind-soni/OpenMausBot). Third-party names and icons identify connected tools, belong to their respective owners and do not imply endorsement or partnership. Icons reuse locally installed application resources and are not CustomBot branding.
+Download the Windows x64 installer from [Releases](https://github.com/jiangrui06/CustomBot/releases/latest). Quit the old app from the tray and keep its installation scope and location. Versions through 0.1.4 need one manual upgrade. From 0.1.5 the app checks this repository for updates. Installers are unsigned; release notes include SHA-256. Provider sign-in, network access and quotas still apply.
