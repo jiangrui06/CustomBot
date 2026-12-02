@@ -1,0 +1,20 @@
+[
+  {
+    "id": "dup-1",
+    "title": "重复一号",
+    "description": "",
+    "status": "todo",
+    "priority": "low",
+    "createdAt": "2026-11-26T10:00:00.000Z",
+    "updatedAt": "2026-11-26T10:00:00.000Z"
+  },
+  {
+    "id": "dup-1",
+    "title": "重复二号",
+    "description": "",
+    "status": "doing",
+    "priority": "high",
+    "createdAt": "2026-11-26T10:00:00.000Z",
+    "updatedAt": "2026-11-26T10:00:00.000Z"
+  }
+]

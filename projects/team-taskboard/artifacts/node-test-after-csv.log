@@ -1,0 +1,214 @@
+TAP version 13
+# Subtest: createTask：生成默认字段、UUID 与合法时间戳
+ok 1 - createTask：生成默认字段、UUID 与合法时间戳
+  ---
+  duration_ms: 5.2132
+  type: 'test'
+  ...
+# Subtest: createTask：每次生成不同 id
+ok 2 - createTask：每次生成不同 id
+  ---
+  duration_ms: 1.7203
+  type: 'test'
+  ...
+# Subtest: createTask：接受显式状态与优先级
+ok 3 - createTask：接受显式状态与优先级
+  ---
+  duration_ms: 0.2122
+  type: 'test'
+  ...
+# Subtest: createTask：忽略输入中的 id 与时间字段
+ok 4 - createTask：忽略输入中的 id 与时间字段
+  ---
+  duration_ms: 0.1846
+  type: 'test'
+  ...
+# Subtest: createTask：标题 trim 后 1–100 字边界
+ok 5 - createTask：标题 trim 后 1–100 字边界
+  ---
+  duration_ms: 0.6524
+  type: 'test'
+  ...
+# Subtest: createTask：按 Unicode 码点计数（100 个 emoji 合法）
+ok 6 - createTask：按 Unicode 码点计数（100 个 emoji 合法）
+  ---
+  duration_ms: 0.1761
+  type: 'test'
+  ...
+# Subtest: createTask：非法标题类型与非法枚举均抛 ValidationError
+ok 7 - createTask：非法标题类型与非法枚举均抛 ValidationError
+  ---
+  duration_ms: 0.3535
+  type: 'test'
+  ...
+# Subtest: createTask：描述可选、会 trim、非字符串报错
+ok 8 - createTask：描述可选、会 trim、非字符串报错
+  ---
+  duration_ms: 0.1773
+  type: 'test'
+  ...
+# Subtest: updateTask：只更新 patch 字段并返回新对象，不改入参
+ok 9 - updateTask：只更新 patch 字段并返回新对象，不改入参
+  ---
+  duration_ms: 0.8181
+  type: 'test'
+  ...
+# Subtest: updateTask：id 与 createdAt 恒定，updatedAt 被刷新
+ok 10 - updateTask：id 与 createdAt 恒定，updatedAt 被刷新
+  ---
+  duration_ms: 9.2772
+  type: 'test'
+  ...
+# Subtest: updateTask：patch 中的 id/createdAt/未知字段被忽略
+ok 11 - updateTask：patch 中的 id/createdAt/未知字段被忽略
+  ---
+  duration_ms: 0.6497
+  type: 'test'
+  ...
+# Subtest: updateTask：非法 patch 抛错且不产生半更新对象
+ok 12 - updateTask：非法 patch 抛错且不产生半更新对象
+  ---
+  duration_ms: 0.6594
+  type: 'test'
+  ...
+# Subtest: updateTask：空 patch 保持业务字段，仅刷新 updatedAt
+ok 13 - updateTask：空 patch 保持业务字段，仅刷新 updatedAt
+  ---
+  duration_ms: 0.2394
+  type: 'test'
+  ...
+# Subtest: filterTasks：无筛选返回全部任务且不修改原数组
+ok 14 - filterTasks：无筛选返回全部任务且不修改原数组
+  ---
+  duration_ms: 0.515
+  type: 'test'
+  ...
+# Subtest: filterTasks：空字符串/all/null/undefined 视为不筛选
+ok 15 - filterTasks：空字符串/all/null/undefined 视为不筛选
+  ---
+  duration_ms: 0.2763
+  type: 'test'
+  ...
+# Subtest: filterTasks：query 不区分大小写匹配标题与描述
+ok 16 - filterTasks：query 不区分大小写匹配标题与描述
+  ---
+  duration_ms: 0.392
+  type: 'test'
+  ...
+# Subtest: filterTasks：按状态与优先级筛选
+ok 17 - filterTasks：按状态与优先级筛选
+  ---
+  duration_ms: 0.2621
+  type: 'test'
+  ...
+# Subtest: filterTasks：query 与状态、优先级组合
+ok 18 - filterTasks：query 与状态、优先级组合
+  ---
+  duration_ms: 0.2209
+  type: 'test'
+  ...
+# Subtest: filterTasks：非法枚举与非法任务数组抛 ValidationError
+ok 19 - filterTasks：非法枚举与非法任务数组抛 ValidationError
+  ---
+  duration_ms: 0.205
+  type: 'test'
+  ...
+# Subtest: getStats：空数组全为 0
+ok 20 - getStats：空数组全为 0
+  ---
+  duration_ms: 0.1952
+  type: 'test'
+  ...
+# Subtest: getStats：统计三列数量并计算完成率
+ok 21 - getStats：统计三列数量并计算完成率
+  ---
+  duration_ms: 0.1131
+  type: 'test'
+  ...
+# Subtest: getStats：完成率四舍五入为 0–100 整数
+ok 22 - getStats：完成率四舍五入为 0–100 整数
+  ---
+  duration_ms: 0.1342
+  type: 'test'
+  ...
+# Subtest: getStats：非法参数抛 ValidationError
+ok 23 - getStats：非法参数抛 ValidationError
+  ---
+  duration_ms: 0.1328
+  type: 'test'
+  ...
+# Subtest: serializeTasks：输出格式化 JSON，可被 parseImport 原样导回
+ok 24 - serializeTasks：输出格式化 JSON，可被 parseImport 原样导回
+  ---
+  duration_ms: 0.4118
+  type: 'test'
+  ...
+# Subtest: serializeTasks：描述缺省补空字符串；非数组抛错
+ok 25 - serializeTasks：描述缺省补空字符串；非数组抛错
+  ---
+  duration_ms: 0.1822
+  type: 'test'
+  ...
+# Subtest: parseImport：接受合法数组并保留 id/时间
+ok 26 - parseImport：接受合法数组并保留 id/时间
+  ---
+  duration_ms: 0.1716
+  type: 'test'
+  ...
+# Subtest: parseImport：必须为数组
+ok 27 - parseImport：必须为数组
+  ---
+  duration_ms: 0.5451
+  type: 'test'
+  ...
+# Subtest: parseImport：六字段缺失或类型错误整体拒绝
+ok 28 - parseImport：六字段缺失或类型错误整体拒绝
+  ---
+  duration_ms: 0.7207
+  type: 'test'
+  ...
+# Subtest: parseImport：拒绝重复 id（含 trim 后重复）
+ok 29 - parseImport：拒绝重复 id（含 trim 后重复）
+  ---
+  duration_ms: 0.3702
+  type: 'test'
+  ...
+# Subtest: parseImport：拒绝非对象条目与空数组以外的非法结构
+ok 30 - parseImport：拒绝非对象条目与空数组以外的非法结构
+  ---
+  duration_ms: 0.238
+  type: 'test'
+  ...
+# Subtest: parseImport：一条非法则整体失败，不返回部分结果
+ok 31 - parseImport：一条非法则整体失败，不返回部分结果
+  ---
+  duration_ms: 0.2088
+  type: 'test'
+  ...
+# Subtest: parseImport：接受已解析的数组对象（非字符串输入）
+ok 32 - parseImport：接受已解析的数组对象（非字符串输入）
+  ---
+  duration_ms: 0.1741
+  type: 'test'
+  ...
+# Subtest: parseImport：空数组合法（清空后导入空列表）
+ok 33 - parseImport：空数组合法（清空后导入空列表）
+  ---
+  duration_ms: 0.2249
+  type: 'test'
+  ...
+# Subtest: 领域常量与错误类型导出完整
+ok 34 - 领域常量与错误类型导出完整
+  ---
+  duration_ms: 0.2738
+  type: 'test'
+  ...
+1..34
+# tests 34
+# suites 0
+# pass 34
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 146.2512

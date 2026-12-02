@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="离线任务看板：三列视图、优先级、搜索筛选、统计、本地存储与 JSON 导入导出。">
+  <title>任务看板 · 离线协作</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">板</span>
+        <div>
+          <h1>任务看板</h1>
+          <p>离线 · 本地保存</p>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="项目导航">
+        <p class="nav-heading">项目导航</p>
+        <button type="button" class="nav-item is-active" data-view="all" aria-current="page">
+          <span>全部任务</span><span class="nav-count" data-count="all">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="todo">
+          <span>待办</span><span class="nav-count" data-count="todo">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="doing">
+          <span>进行中</span><span class="nav-count" data-count="doing">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="done">
+          <span>已完成</span><span class="nav-count" data-count="done">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button type="button" class="btn btn-ghost btn-block" id="import-trigger">导入 JSON</button>
+        <input type="file" id="import-input" accept="application/json,.json" hidden>
+        <button type="button" class="btn btn-ghost btn-block" id="export-btn">导出 JSON</button>
+        <button type="button" class="btn btn-ghost btn-block" id="export-csv-btn">导出 CSV</button>
+        <p class="hint">数据仅保存在本机浏览器（localStorage），不会上传。</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="toolbar">
+        <div class="search-wrap">
+          <input id="search-input" type="search" placeholder="搜索任务标题或描述…" aria-label="搜索任务">
+        </div>
+        <select id="priority-filter" aria-label="按优先级筛选">
+          <option value="all">全部优先级</option>
+          <option value="high">高优先级</option>
+          <option value="medium">中优先级</option>
+          <option value="low">低优先级</option>
+        </select>
+        <button type="button" class="btn btn-primary" id="new-task-btn">+ 新建任务</button>
+      </header>
+
+      <section class="stats" aria-label="任务统计">
+        <div class="stat-card">
+          <span>全部任务</span><strong data-stat="total">0</strong>
+        </div>
+        <div class="stat-card">
+          <span>待办</span><strong data-stat="todo">0</strong>
+        </div>
+        <div class="stat-card">
+          <span>进行中</span><strong data-stat="doing">0</strong>
+        </div>
+        <div class="stat-card">
+          <span>已完成</span><strong data-stat="done">0</strong>
+        </div>
+        <div class="stat-card stat-accent">
+          <span>完成率</span><strong data-stat="completionRate">0%</strong>
+        </div>
+      </section>
+
+      <section class="board" aria-label="任务看板">
+        <section class="column" data-column="todo">
+          <header class="column-head">
+            <h2><span class="dot dot-todo" aria-hidden="true"></span>待办</h2>
+            <span class="column-count" data-column-count="todo">0</span>
+          </header>
+          <ul class="task-list" data-list="todo"></ul>
+        </section>
+
+        <section class="column" data-column="doing">
+          <header class="column-head">
+            <h2><span class="dot dot-doing" aria-hidden="true"></span>进行中</h2>
+            <span class="column-count" data-column-count="doing">0</span>
+          </header>
+          <ul class="task-list" data-list="doing"></ul>
+        </section>
+
+        <section class="column" data-column="done">
+          <header class="column-head">
+            <h2><span class="dot dot-done" aria-hidden="true"></span>已完成</h2>
+            <span class="column-count" data-column-count="done">0</span>
+          </header>
+          <ul class="task-list" data-list="done"></ul>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="task-dialog" class="dialog" aria-labelledby="dialog-title">
+    <form id="task-form" class="dialog-form" novalidate>
+      <h2 id="dialog-title">新建任务</h2>
+      <label class="field">
+        <span>标题 <em>必填 · 1–100 字</em></span>
+        <input id="field-title" name="title" type="text" maxlength="100" autocomplete="off"
+               placeholder="例如：完善登录页错误提示">
+      </label>
+      <label class="field">
+        <span>描述</span>
+        <textarea id="field-description" name="description" rows="3"
+                  placeholder="补充背景、验收标准或备注（可选）"></textarea>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>状态</span>
+          <select id="field-status" name="status">
+            <option value="todo">待办</option>
+            <option value="doing">进行中</option>
+            <option value="done">已完成</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>优先级</span>
+          <select id="field-priority" name="priority">
+            <option value="high">高</option>
+            <option value="medium" selected>中</option>
+            <option value="low">低</option>
+          </select>
+        </label>
+      </div>
+      <p class="form-error" id="form-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" id="cancel-btn">取消</button>
+        <button type="submit" class="btn btn-primary">保存任务</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

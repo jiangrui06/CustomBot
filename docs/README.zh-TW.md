@@ -38,3 +38,38 @@ CustomBot 是 Windows 桌面工作台。把你已經在用的 AI 工具接成獨
 CustomBot 以 [OpenMausBot](https://github.com/milind-soni/OpenMausBot) 開源版為基礎，在 Windows 上調整工具探索、CLI 與桌面連線、安裝精靈及線上更新。Electron 提供桌面介面，本機服務管理工具程序與工作階段，專案與對話資料依使用者保存。
 
 0.1.4 及更早版本需手動覆蓋升級一次，自 0.1.5 起可在應用程式內檢查本儲存庫的更新。Windows 安裝程式尚未簽署，發行頁提供 SHA-256。[GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest)
+
+## 從原始碼執行
+
+準備 **Node.js 24 或更新版本**和 **pnpm 10.33.0**。複製儲存庫並依鎖定檔安裝套件。
+
+```sh
+git clone https://github.com/jiangrui06/CustomBot.git
+cd CustomBot
+pnpm install --frozen-lockfile
+```
+
+在儲存庫根目錄開啟三個終端機，分別執行下列命令。前兩個分別提供本機 API（8799）和開發頁面（5199），保持執行後再開啟桌面視窗。
+
+```sh
+pnpm dev:server
+pnpm dev
+pnpm dev:desktop
+```
+
+**驗證與建置**
+
+```sh
+pnpm exec vitest run server/desktop-agent-discovery.test.ts server/ai-adaptation.test.ts
+node --test docs/examples/release-check/release.test.mjs docs/examples/ticket-import/merge.test.mjs docs/examples/ticket-import/edge.test.mjs
+pnpm build
+pnpm build:server
+```
+
+**程式碼入口**
+
+[桌面視窗與系統整合](../electron) · [介面與設定](../src) · [本機服務及工具適配](../server) · [前後端協定](../shared) · [離線看板完整範例](../projects/team-taskboard)
+
+原始碼版可辨識 ZCode 桌面安裝，呼叫模型需手動設定可用的 ACP 命令。WorkBuddy 沿用本機 CLI 的登入能力。上方示範錄自已發行的 0.1.5，公開原始碼未包含這兩個工具的私有憑證橋接。
+
+[Apache-2.0](../LICENSE) · [授權與第三方聲明](../NOTICE) · [原儲存庫 MIT 聲明](../docs/upstream/LICENSE-CustomBot-original-MIT.txt)

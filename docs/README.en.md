@@ -38,3 +38,38 @@ Open **Settings → AI → Add Bot → Auto-adapt**. Scan the computer, select a
 CustomBot builds on the open-source edition of [OpenMausBot](https://github.com/milind-soni/OpenMausBot), with Windows tool discovery, CLI and desktop connections, an installation wizard and online updates. Electron hosts the UI, a local service manages processes and sessions, and projects and chats are stored per user.
 
 Versions through 0.1.4 require one manual upgrade. From 0.1.5 the app can check this repository for updates. Windows installers are unsigned and releases include SHA-256 checksums. [GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest)
+
+## Run from source
+
+Install **Node.js 24 or later** and **pnpm 10.33.0**, then clone the repository and install its locked dependencies.
+
+```sh
+git clone https://github.com/jiangrui06/CustomBot.git
+cd CustomBot
+pnpm install --frozen-lockfile
+```
+
+Open three terminals at the repository root and run one command in each. Keep the local API (port 8799) and the UI dev server (port 5199) running while using the desktop shell.
+
+```sh
+pnpm dev:server
+pnpm dev
+pnpm dev:desktop
+```
+
+**Validate and build**
+
+```sh
+pnpm exec vitest run server/desktop-agent-discovery.test.ts server/ai-adaptation.test.ts
+node --test docs/examples/release-check/release.test.mjs docs/examples/ticket-import/merge.test.mjs docs/examples/ticket-import/edge.test.mjs
+pnpm build
+pnpm build:server
+```
+
+**Source map**
+
+[Desktop shell and OS integration](../electron) · [UI and settings](../src) · [Local services and tool adapters](../server) · [Shared protocol](../shared) · [Complete offline task board example](../projects/team-taskboard)
+
+The source edition detects ZCode desktop installations. To call a model, supply a working ACP command manually. WorkBuddy relies on its installed CLI for sign-in. The demo above was recorded on the released 0.1.5 desktop app. Its private credential bridges for those two tools are excluded from the public source.
+
+[Apache-2.0](../LICENSE) · [Licensing and third-party notices](../NOTICE) · [Original repository MIT notice](../docs/upstream/LICENSE-CustomBot-original-MIT.txt)
