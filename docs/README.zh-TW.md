@@ -1,47 +1,64 @@
-# CustomBot · 讓不同的 AI 工具在同一個專案群組交付成果
+<p align="center"><img src="../electron/resources/custombot.png" width="72" height="72" alt="CustomBot" /></p>
+<h1 align="center">CustomBot</h1>
+<p align="center"><strong>讓不同廠商的 AI 在同一個 Windows 專案群組裡協作。</strong></p>
+<p align="center">把現有的程式設計助手、雲端模型和本機模型接成 Bot。在群組裡 @ 成員分工，讓它們圍繞同一份程式碼、工單或報表交接成果。</p>
+<p align="center">
+  <strong><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe">下載 Windows x64 安裝程式 · v0.1.5</a></strong>
+  &nbsp;·&nbsp; <a href="media/walkthrough.mp4">觀看 13 秒實機錄影</a>
+  &nbsp;·&nbsp; <a href="showcase.zh-TW.md">功能圖解</a>
+</p>
+<p align="center"><a href="../README.md">简体中文</a> · 繁體中文 · <a href="README.en.md">English</a></p>
 
-CustomBot 是 Windows 桌面工作台。把你已經在用的 AI 工具接成獨立 Bot，就能在同一個專案群組分工、傳檔和複核結果。下方的開發案例由 **WorkBuddy、ZCode、Codex 和 DeepSeek Harness** 共同參與。
+[![CustomBot 實機操作，從團隊地圖切換到發布檢查台、工單群組與驗收知識庫](media/workspace-demo.webp)](media/walkthrough.mp4)
 
-[下載 Windows x64](https://github.com/jiangrui06/CustomBot/releases/latest) · [實機操作短片](media/walkthrough.mp4) · [功能圖解與案例](showcase.zh-TW.md) · [简体中文](../README.md) · [English](README.en.md)
+## 可以連接哪些 AI？
 
-## 四個工具怎麼做出一個發布檢查台？
+| 你正在使用什麼 | 支援的工具或服務舉例 | 如何開始 |
+| --- | --- | --- |
+| 程式設計助手 | Codex、Claude Code、GitHub Copilot CLI、Cursor Agent、Kimi Code、DeepSeek Harness、Hermes、Mistral Vibe | 在「設定 → AI」掃描本機工具，選擇要連接的那一個。 |
+| 桌面軟體 | WorkBuddy、Trae、ZCode | 掃描可找出安裝位置。能否建立 Bot 取決於該版本是否有可呼叫的執行環境，ZCode 的版本差異見下文。 |
+| 雲端模型服務 | OpenAI、Anthropic、Google AI Studio、xAI、OpenRouter、Mistral、Groq、Cerebras | 在供應商設定中配置帳號或 API 金鑰，選擇帳號有權使用的模型。 |
+| 本機模型與自架服務 | Ollama、LM Studio、其他相容於 OpenAI API 的服務 | 啟動服務並載入模型。預設本機位址可掃描，自訂位址可手動輸入。 |
 
-一批 CI 測試全數略過，可以放行嗎？這個專案要求回傳 `HOLD`。有失敗就回傳 `BLOCK`，至少一項通過且沒有失敗才回傳 `SHIP`。
+供應商目錄也包含 Antigravity、Cline、Droid、Command Code、Kiro、Devin、Qwen 等工具。使用自訂工具時，可手動輸入相容的 ACP 啟動命令。[查看內建驅動程式目錄](../src/lib/built-in-instances.ts)
 
-| 專案成員 | 交給下一步的內容 |
+**掃描與驗證分兩步進行。** 掃描會顯示在這台電腦上找到的工具與服務。選取後，自動適配會送出一次實際請求，收到回覆才建立 Bot。下方案例展示其中幾種工具如何協作。
+
+## 一次真實的協作
+
+> 客服把同一份工單上傳了兩次。請修正重複紀錄，保留更新後的標題和原本的佇列順序。
+
+1. **Codex 重現問題。** 把重複上傳寫成迴歸測試，固定合併後的標題與順序。
+2. **WorkBuddy 修改實作。** 依工單 ID 合併紀錄。更新既有工單的內容，新工單排在隊尾。
+3. **ZCode 補測邊界。** 檢查同批資料與歷史資料裡的重複項，並確認輸入陣列仍保留原值。
+
+協調者將群組內交付的程式碼存檔並執行。同樣三項測試在舊實作全數失敗，修正後全數通過。 [查看修正前後的程式碼與測試](examples/ticket-import)
+
+## 其他專案
+
+| 任務 | 群組分工 | 可檢查的成果 |
+| --- | --- | --- |
+| **CI 發布檢查台** | WorkBuddy 解析狀態，ZCode 判定是否放行，Codex 寫 Markdown 摘要，DeepSeek Harness 提供五組輸入。 | [9 項可重跑的測試](examples/release-check) |
+| **看板篩選與匯出** | WorkBuddy 定義 CSV 規格，Trae 實作，DeepSeek Harness 撰寫測試並交回 Trae 執行。 | [看板原始碼與 70 項測試](../projects/team-taskboard) |
+| **倉庫補貨複核** | WorkBuddy 把原始訂單與補貨表交給 Codex。Codex 逐列對照，確認兩種商品各補 16 件與 13 件。 | [原始訂單與補貨表](examples/warehouse) |
+
+## 接上你的第一個工具
+
+1. 安裝桌面版，在 **設定 → AI → 新增 Bot → 自動適配** 掃描電腦。可指定可攜版的安裝目錄，也可手動輸入 CLI 或相容 API。
+2. 選取工具，讓它實際回覆一次。驗證通過後建立 Bot，沿用該工具的帳號、模型與額度。
+3. 建立專案群組，選擇成員和工作目錄。在群組裡用 **@成員名稱** 分派第一項任務。
+
+| 探索本機工具 | 知識與記憶 |
 | --- | --- |
-| WorkBuddy | 將原始測試狀態整理為通過、失敗、略過三項計數。迴歸測試發現巢狀陣列被誤算為成功後，修正了輸入驗證。 |
-| ZCode | 讀取計數，依規則判定是否放行。 |
-| Codex | 將版號、決定與計數整理成可貼進發布紀錄的 Markdown。 |
-| DeepSeek Harness | 提供五組端對端測試資料，涵蓋空批次、全部略過、部分失敗等情況。 |
-
-![發布檢查台群組中的驗證修正與整合結果](media/release-check.png)
-
-協調者在群組裡分派工作，把成員回覆的程式碼存成模組並執行。五組業務資料與四項異常輸入檢查全數通過。[可重跑的程式碼與測試](examples/release-check)
-
-## 從修正錯誤到交接業務檔案
-
-- **修正工單重複匯入。** Codex 撰寫重現測試，WorkBuddy 修正合併邏輯，ZCode 補上同批重複和歷史重複兩種邊界。三項測試在舊實作全數失敗，修正後全數通過。[工單範例](examples/ticket-import)
-- **篩選看板並匯出 CSV。** 在較早的專案中，WorkBuddy 訂規格，Trae 實作匯出，DeepSeek Harness 撰寫 CSV 測試並交回 Trae 執行。保留的紀錄顯示 34 項看板迴歸和 36 項匯出測試通過。[歷史測試輸出](media/csv-test-results.txt)
-- **核對倉庫補貨單。** WorkBuddy 讀取三筆訂單、寫出補貨表，主動把兩份檔案交給 Codex。Codex 逐列對照後，確認 A 補 16 件、C 補 13 件，B 多出的 4 件保留在原品項。[訂單與交付檔](examples/warehouse)
-
-![Codex 在群組內向 WorkBuddy 回報逐列複核結論](media/warehouse-review.png)
-
-## 在自己的電腦上使用
-
-開啟 **設定 → AI → 新增 Bot → 自動適配** 掃描本機工具，也可指定安裝目錄或手動新增。選取工具、驗證回覆後建立 Bot，再選擇專案群組的成員與工作目錄。各工具沿用自己的帳號、額度與權限。
-
-[查看工具掃描、團隊地圖、專案群組與知識庫的實機畫面](showcase.zh-TW.md)
-
-## 專案與發行
-
-CustomBot 以 [OpenMausBot](https://github.com/milind-soni/OpenMausBot) 開源版為基礎，在 Windows 上調整工具探索、CLI 與桌面連線、安裝精靈及線上更新。Electron 提供桌面介面，本機服務管理工具程序與工作階段，專案與對話資料依使用者保存。
-
-0.1.4 及更早版本需手動覆蓋升級一次，自 0.1.5 起可在應用程式內檢查本儲存庫的更新。Windows 安裝程式尚未簽署，發行頁提供 SHA-256。[GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest)
+| [![探索本機工具](media/tool-discovery.png)](media/tool-discovery.png) | [![知識與記憶](media/knowledge.png)](media/knowledge.png) |
+| 檢視掃描結果，再選擇要驗證的工具。 | 為下一次任務保留專案規則與驗收紀錄。 |
 
 ## 從原始碼執行
 
-準備 **Node.js 24 或更新版本**和 **pnpm 10.33.0**。複製儲存庫並依鎖定檔安裝套件。
+<details>
+<summary>展開開發環境、執行命令與測試</summary>
+
+需要 Node.js 24 或更新版本及 pnpm 10.33.0。
 
 ```sh
 git clone https://github.com/jiangrui06/CustomBot.git
@@ -49,7 +66,7 @@ cd CustomBot
 pnpm install --frozen-lockfile
 ```
 
-在儲存庫根目錄開啟三個終端機，分別執行下列命令。前兩個分別提供本機 API（8799）和開發頁面（5199），保持執行後再開啟桌面視窗。
+安裝套件後，在三個終端機中各執行一條命令。保持 API 服務（8799）與開發頁面（5199）執行，再開啟桌面視窗。
 
 ```sh
 pnpm dev:server
@@ -57,7 +74,7 @@ pnpm dev
 pnpm dev:desktop
 ```
 
-**驗證與建置**
+執行範例測試並建置前後端
 
 ```sh
 pnpm exec vitest run server/desktop-agent-discovery.test.ts server/ai-adaptation.test.ts
@@ -66,10 +83,16 @@ pnpm build
 pnpm build:server
 ```
 
-**程式碼入口**
+</details>
 
-[桌面視窗與系統整合](../electron) · [介面與設定](../src) · [本機服務及工具適配](../server) · [前後端協定](../shared) · [離線看板完整範例](../projects/team-taskboard)
+## 原始碼與發行
 
-原始碼版可辨識 ZCode 桌面安裝，呼叫模型需手動設定可用的 ACP 命令。WorkBuddy 沿用本機 CLI 的登入能力。上方示範錄自已發行的 0.1.5，公開原始碼未包含這兩個工具的私有憑證橋接。
+CustomBot 以 OpenMausBot 開源版為基礎。Electron 提供桌面視窗，本機服務管理 AI 工具程序與工作階段。本專案的 Windows 適配包括軟體探索、工具連線、安裝精靈及線上更新。 [上游專案](https://github.com/milind-soni/OpenMausBot)
 
-[Apache-2.0](../LICENSE) · [授權與第三方聲明](../NOTICE) · [原儲存庫 MIT 聲明](../docs/upstream/LICENSE-CustomBot-original-MIT.txt)
+示範錄自 Windows 0.1.5 安裝版。公開原始碼透過本機 CLI 連線 WorkBuddy；可辨識 ZCode 桌面版，呼叫模型需手動設定可用的 ACP 命令。
+
+0.1.4 及更早版本需手動覆蓋升級一次。自 0.1.5 起支援應用程式內檢查更新。安裝程式尚未簽署，發行頁提供 SHA-256。 [所有版本與校驗資訊](https://github.com/jiangrui06/CustomBot/releases/latest)
+
+[桌面程序](../electron) · [介面](../src) · [服務與適配器](../server) · [共用協定](../shared)
+
+[Apache-2.0](../LICENSE) · [第三方聲明](../NOTICE) · [原 MIT 聲明](upstream/LICENSE-CustomBot-original-MIT.txt)

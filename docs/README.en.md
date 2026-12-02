@@ -1,47 +1,64 @@
-# CustomBot · Bring different AI tools into one project chat
+<p align="center"><img src="../electron/resources/custombot.png" width="72" height="72" alt="CustomBot" /></p>
+<h1 align="center">CustomBot</h1>
+<p align="center"><strong>Bring AI tools from different providers into one Windows project chat.</strong></p>
+<p align="center">Connect coding assistants, cloud models, and locally hosted models as bots. Mention teammates to hand off code, tickets, or reports in the same conversation.</p>
+<p align="center">
+  <strong><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe">Download for Windows x64 · v0.1.5</a></strong>
+  &nbsp;·&nbsp; <a href="media/walkthrough.mp4">Watch the 13-second demo</a>
+  &nbsp;·&nbsp; <a href="showcase.en.md">Feature gallery</a>
+</p>
+<p align="center"><a href="../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · English</p>
 
-CustomBot is a Windows desktop workspace. Connect the AI tools you already use as individual bots, give them a shared project, and let them exchange files and review each other’s work. **WorkBuddy, ZCode, Codex and DeepSeek Harness** contributed to the release checker below.
+[![CustomBot desktop recording showing the team map, release checker, ticket project chat, and acceptance library](media/workspace-demo.webp)](media/walkthrough.mp4)
 
-[Windows x64 download](https://github.com/jiangrui06/CustomBot/releases/latest) · [Desktop recording](media/walkthrough.mp4) · [Feature gallery and case studies](showcase.en.md) · [简体中文](../README.md) · [繁體中文](README.zh-TW.md)
+## Which AI tools can I connect?
 
-## How four tools built a release checker
+| What you use | Examples | How to connect |
+| --- | --- | --- |
+| Coding assistants | Codex, Claude Code, GitHub Copilot CLI, Cursor Agent, Kimi Code, DeepSeek Harness, Hermes, Mistral Vibe | Scan your PC under **Settings → AI**, then select the tool you want to connect. |
+| Desktop apps | WorkBuddy, Trae, ZCode | Scanning can find the installation. Creating a bot requires a callable runtime for that version. See the ZCode release note below. |
+| Cloud model services | OpenAI, Anthropic, Google AI Studio, xAI, OpenRouter, Mistral, Groq, Cerebras | Configure your account or API key in provider settings and choose a model your account can access. |
+| Local models and self-hosted endpoints | Ollama, LM Studio, other OpenAI-compatible servers | Start the server and load a model. Scan the default local addresses or enter a custom URL. |
 
-Should a batch of entirely skipped CI tests ship? This project returns `HOLD`. Any failure yields `BLOCK`. At least one pass and no failures yields `SHIP`.
+The provider catalog also includes Antigravity, Cline, Droid, Command Code, Kiro, Devin, Qwen. For a custom tool, enter a compatible ACP launch command manually. [Browse the built-in driver catalog](../src/lib/built-in-instances.ts)
 
-| Contributor | Deliverable |
+**Discovery and verification happen separately.** A scan lists the tools and services it finds on your PC. After you select one, CustomBot sends a real request and creates the bot once it receives a reply. The projects below show a few of these tools working together.
+
+## Inside a project chat
+
+> Support uploaded the same tickets twice. Remove the duplicates, keep the latest titles, and preserve the original queue order.
+
+1. **Codex reproduced the bug.** It wrote a regression test specifying the expected titles and queue order after a second upload.
+2. **WorkBuddy fixed the merge.** Matching ticket IDs update existing records. New tickets go to the back of the queue.
+3. **ZCode covered the edge cases.** It tested duplicates within one incoming batch and within historical data, and checked that the input arrays kept their original values.
+
+The coordinator saved the code from the chat and ran it locally. All three tests failed against the original implementation and passed against the fix. [Inspect both implementations and the tests](examples/ticket-import)
+
+## More projects
+
+| Task | Who did what | What you can inspect |
+| --- | --- | --- |
+| **CI release checker** | WorkBuddy parsed test statuses, ZCode decided whether to ship, Codex rendered the Markdown report, and DeepSeek Harness supplied five fixtures. | [9 runnable tests](examples/release-check) |
+| **Filtered CSV export** | WorkBuddy specified the format, Trae built the export, and DeepSeek Harness wrote the tests and handed them back to Trae to run. | [Board source and 70 tests](../projects/team-taskboard) |
+| **Warehouse restocking** | WorkBuddy sent the orders and its restock sheet to Codex. Codex checked the rows and confirmed shortages of 16 and 13 units. | [Original orders and restock sheet](examples/warehouse) |
+
+## Connect your first tool
+
+1. Install the desktop app, then open **Settings → AI → Add Bot → Auto-adapt**. Scan the computer, choose a portable installation directory, or enter a CLI command or compatible API manually.
+2. Select a tool and verify that it can reply. Create its bot using the tool’s own account, model and quota.
+3. Create a project chat, select its members and working directory, and **@mention a member** to assign the first task.
+
+| Local tool discovery | Knowledge and memory |
 | --- | --- |
-| WorkBuddy | Counted passed, failed and skipped tests. Fixed input validation when a regression test caught a nested array being counted as a pass. |
-| ZCode | Turned those counts into a release decision. |
-| Codex | Rendered the version, decision and three counts as a Markdown release note. |
-| DeepSeek Harness | Supplied five end-to-end fixtures, including an empty batch, all skipped and mixed failures. |
-
-![Input validation fix and integration results in the release project chat](media/release-check.png)
-
-The coordinator assigned the tasks in chat, saved the returned code as modules and ran the suite. All five scenarios and four invalid-input checks passed. [Runnable code and tests](examples/release-check)
-
-## From a regression to a file handoff
-
-- **Duplicate ticket imports.** Codex wrote the reproduction, WorkBuddy fixed the merge, and ZCode added two edge cases for duplicates in incoming and historical data. All three tests failed against the original implementation and passed against the fix. [Ticket example](examples/ticket-import)
-- **Filtered CSV export.** In an earlier project WorkBuddy specified the export, Trae implemented it, and DeepSeek Harness wrote the CSV tests and handed execution back to Trae. The saved run records 34 board tests and 36 export tests passing. [Historical test output](media/csv-test-results.txt)
-- **Warehouse restocking.** WorkBuddy read three order lines, wrote a restock sheet and sent both files to Codex. Codex checked the source rows and confirmed 16 units for A and 13 for C. The four surplus units of B stay with that SKU. [Input and delivery](examples/warehouse)
-
-![Codex returns its row-by-row review to WorkBuddy](media/warehouse-review.png)
-
-## Use your own tools
-
-Open **Settings → AI → Add Bot → Auto-adapt**. Scan the computer, select an install directory or add a tool manually. Verify a reply, create the bot, then choose members and a working directory for the project chat. Each tool uses its own account, quota and permissions.
-
-[See discovery, the team map, project chat and knowledge library](showcase.en.md)
-
-## Project and releases
-
-CustomBot builds on the open-source edition of [OpenMausBot](https://github.com/milind-soni/OpenMausBot), with Windows tool discovery, CLI and desktop connections, an installation wizard and online updates. Electron hosts the UI, a local service manages processes and sessions, and projects and chats are stored per user.
-
-Versions through 0.1.4 require one manual upgrade. From 0.1.5 the app can check this repository for updates. Windows installers are unsigned and releases include SHA-256 checksums. [GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest)
+| [![Local tool discovery](media/tool-discovery.png)](media/tool-discovery.png) | [![Knowledge and memory](media/knowledge.png)](media/knowledge.png) |
+| Review the scan and choose which tools to verify. | Keep project rules and acceptance records for the next task. |
 
 ## Run from source
 
-Install **Node.js 24 or later** and **pnpm 10.33.0**, then clone the repository and install its locked dependencies.
+<details>
+<summary>Development setup, commands and tests</summary>
+
+Use Node.js 24 or later and pnpm 10.33.0.
 
 ```sh
 git clone https://github.com/jiangrui06/CustomBot.git
@@ -49,7 +66,7 @@ cd CustomBot
 pnpm install --frozen-lockfile
 ```
 
-Open three terminals at the repository root and run one command in each. Keep the local API (port 8799) and the UI dev server (port 5199) running while using the desktop shell.
+After installing dependencies, run one command per terminal. Keep the API (8799) and UI dev server (5199) running while you launch the desktop shell.
 
 ```sh
 pnpm dev:server
@@ -57,7 +74,7 @@ pnpm dev
 pnpm dev:desktop
 ```
 
-**Validate and build**
+Run the example tests and build the UI and server
 
 ```sh
 pnpm exec vitest run server/desktop-agent-discovery.test.ts server/ai-adaptation.test.ts
@@ -66,10 +83,16 @@ pnpm build
 pnpm build:server
 ```
 
-**Source map**
+</details>
 
-[Desktop shell and OS integration](../electron) · [UI and settings](../src) · [Local services and tool adapters](../server) · [Shared protocol](../shared) · [Complete offline task board example](../projects/team-taskboard)
+## Source and releases
 
-The source edition detects ZCode desktop installations. To call a model, supply a working ACP command manually. WorkBuddy relies on its installed CLI for sign-in. The demo above was recorded on the released 0.1.5 desktop app. Its private credential bridges for those two tools are excluded from the public source.
+CustomBot builds on the open-source edition of OpenMausBot. Electron hosts the desktop window, and a local service manages tool processes and sessions. The Windows edition adds software discovery, tool connections, an installation wizard and in-app updates. [Upstream project](https://github.com/milind-soni/OpenMausBot)
 
-[Apache-2.0](../LICENSE) · [Licensing and third-party notices](../NOTICE) · [Original repository MIT notice](../docs/upstream/LICENSE-CustomBot-original-MIT.txt)
+The demo was recorded on the 0.1.5 Windows release. The public source uses the installed WorkBuddy CLI. It detects ZCode desktop installations and requires a manually configured ACP command to call a model.
+
+Versions through 0.1.4 require one manual upgrade. From 0.1.5 the app can check for updates. Windows installers are unsigned and releases include SHA-256 checksums. [Releases and checksums](https://github.com/jiangrui06/CustomBot/releases/latest)
+
+[Desktop shell](../electron) · [UI](../src) · [Services and adapters](../server) · [Shared protocol](../shared)
+
+[Apache-2.0](../LICENSE) · [Third-party notices](../NOTICE) · [Original MIT notice](upstream/LICENSE-CustomBot-original-MIT.txt)
