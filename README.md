@@ -1,35 +1,40 @@
-# CustomBot · 多个 AI 软件，一个项目群
+# CustomBot · 让不同的 AI 工具在一个项目群里交付
 
-把电脑上的 **Codex、Hermes、DeepSeek Harness、ZCode、WorkBuddy** 接到同一个 Windows 工作台。每个工具都可以成为独立的 Bot：你可以在左侧点名找它，也可以把几个 Bot 加进项目群，让它们分工处理同一项交付。
+CustomBot 是一个 Windows 桌面工作台。你可以把已经在用的 AI 工具接成独立 Bot，在同一个项目群里分工、传文件和复核结果。下面这次开发用到了 **WorkBuddy、ZCode、Codex 和 DeepSeek Harness**。
 
-[下载 Windows 版](https://github.com/jiangrui06/CustomBot/releases/latest) · [看真实协作记录](docs/showcase.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [English](docs/README.en.md)
+[下载 Windows x64](https://github.com/jiangrui06/CustomBot/releases/latest) · [实机操作短片](docs/media/walkthrough.mp4) · [功能图解与案例](docs/showcase.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [English](docs/README.en.md)
 
-![CustomBot 实机界面，左侧同时列出 Hermes、DeepSeek Harness、ZCode、WorkBuddy 和 Codex](docs/media/multi-tool-workspace.png)
+## 四个工具怎样做出一个发布检查台？
 
-*看左侧成员栏。每个工具有自己的会话；右侧是当前选中的 Miso。切到项目群后，成员可以在同一段记录里领取任务、汇报和交接。*
+一批 CI 测试全部跳过，能放行吗？这个项目要求它返回 `HOLD`。出现失败就返回 `BLOCK`，至少有一项通过且没有失败才返回 `SHIP`。
 
-## 三个软件怎样一起交付一个功能？
+| 项目成员 | 交给下一步的内容 |
+| --- | --- |
+| WorkBuddy | 将原始测试状态解析成通过、失败、跳过三项计数。回归测试发现嵌套数组会被误计为成功后，修正了输入校验。 |
+| ZCode | 读取计数，按上述规则给出发布决定。 |
+| Codex | 将版本号、决定和三项计数写成可贴进发布记录的 Markdown。 |
+| DeepSeek Harness | 交付五组端到端测试数据，覆盖空批次、全部跳过、部分失败等情况。 |
 
-需求很具体：**运营开周会时，希望从任务看板只导出高优先级任务。** 这个项目群用 WorkBuddy、Trae 和 DeepSeek Harness 完成了从规格到验收的交接。
+![发布检查台项目群中的校验修复与集成结果](docs/media/release-check.png)
 
-| 谁接手 | 做了什么 | 下一位拿到什么 |
-| --- | --- | --- |
-| **WorkBuddy** | 明确 CSV 字段、顺序和筛选规则，随后参与评审 | Trae 拿到可实现的规格 |
-| **Trae** | 实现看板导出，让下载内容跟随当前筛选 | DeepSeek 拿到可测试的功能 |
-| **DeepSeek Harness → Trae → DeepSeek Harness** | DeepSeek 编写 36 项 CSV 测试。本机 shell 遇到 Windows 权限限制后，交给 Trae 执行，再读回日志核对 | 项目群拿到 34 项看板回归和 36 项 CSV 测试的结果 |
+协调者在群里分派任务，将成员回复的代码保存为模块并运行。五组业务数据和四项异常输入检查全部通过。读者可以直接复跑这些示例。[代码与测试](docs/examples/release-check)
 
-![真实项目群里不同软件汇报工作和交接结果](docs/media/collaboration-handoff.png)
+## 从修 Bug 到交接业务文件
 
-**交付验证。** 浏览器中导入 6 条示例业务记录，刷新后仍然保留。筛选高优先级后，下载的 CSV 正好包含对应的 3 条。示例项目的 70 项自动化测试全部通过。[看交付成果截图](docs/media/operations-board.png) · [看测试输出](docs/media/csv-test-results.txt)
+- **修复工单重复导入。** Codex 写复现测试，WorkBuddy 修合并逻辑，ZCode 增补同批重复和历史重复两种边界。三条测试在旧实现上全部失败，在修复后全部通过。[工单示例](docs/examples/ticket-import)
+- **过滤看板并导出 CSV。** 较早的一次开发中，WorkBuddy 定规格，Trae 实现导出，DeepSeek Harness 写 CSV 测试并将执行交回 Trae。留存日志记录了 34 项看板回归和 36 项导出测试通过。[历史测试输出](docs/media/csv-test-results.txt)
+- **核对仓库补货单。** WorkBuddy 读取三行订单、写出补货表，主动把两份文件发给 Codex。Codex 查回原表，确认 A 补 16 件、C 补 13 件，B 富余的 4 件留在本 SKU。[订单和交付表](docs/examples/warehouse)
 
-## 自己组一个 AI 项目组
+![Codex 在群内向 WorkBuddy 返回逐行复核结论](docs/media/warehouse-review.png)
 
-1. 在 **设置 → AI → 添加 Bot → 自动适配** 找到已安装的工具。便携版可以指定文件夹，也可以手动填写 CLI 或兼容 API。
-2. 验证工具能够回复，再创建 Bot。不同工具沿用各自的账号、模型、额度和权限。
-3. 创建项目群，选好成员和工作目录，写清楚任务与验收条件。规格、文件和测试日志让下一位成员能接着做；原生工具需要审批时，仍由人确认。
+## 在自己的电脑上使用
 
-## 项目实现与发行
+打开 **设置 → AI → 添加 Bot → 自动适配**，扫描本机工具。也可以指定安装目录或手动添加。选中工具、验证回复后创建 Bot，再建项目群并选择成员与工作目录。各工具沿用自己的账号、额度与权限。
 
-CustomBot 基于 [OpenMausBot](https://github.com/milind-soni/OpenMausBot) 开源版。本项目在其协作能力上适配了 Windows 软件发现、CLI 与桌面工具连接、安装向导和在线更新。Electron 负责桌面交互；本机服务管理工具进程和会话；Bot、项目与聊天数据按用户保存。
+[查看工具扫描、团队地图、项目群和知识库实机截图](docs/showcase.zh-CN.md)
 
-从 [GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest) 下载 Windows x64 安装包。0.1.4 及更早版本需手动覆盖升级一次，自 0.1.5 起支持在应用内检查本仓库的更新。安装包尚未签名，发行页提供 SHA-256。
+## 项目与发行
+
+CustomBot 基于 [OpenMausBot](https://github.com/milind-soni/OpenMausBot) 开源版，在 Windows 上适配工具发现、CLI 与桌面连接、安装向导和在线更新。Electron 提供桌面界面，本机服务管理工具进程与会话，项目和聊天数据按用户保存。
+
+0.1.4 及更早版本需手动覆盖升级一次，从 0.1.5 起可在应用内检查本仓库的更新。Windows 安装包尚未签名，发行页提供 SHA-256。[GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest)

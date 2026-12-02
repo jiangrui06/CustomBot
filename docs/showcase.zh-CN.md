@@ -1,17 +1,56 @@
-# CustomBot · CSV collaboration
+# CustomBot · 从扫描工具到交付
 
-最新结果：三方协作已经完成本轮 CSV 任务。DeepSeek 后续请求恢复，写出36项测试并通过 coordinate_bots 交接 Trae；Trae 执行70项全部通过，DeepSeek 回读日志更新三语报告。协调者独立复跑70项通过。早先余额不足是中间事件，不再是本轮最终阻塞。
+[项目首页](../README.md) · [13 秒桌面录屏](media/walkthrough.mp4) · [繁體中文](showcase.zh-TW.md) · [English](showcase.en.md)
 
-流程：WorkBuddy 规格 → Trae 实现 → WorkBuddy 评审/澄清 → DeepSeek 测试 → Trae 执行 → DeepSeek 核对日志。
+以下截图来自 Windows 上运行的 CustomBot 0.1.5。开发任务使用隔离工作目录，仓库订单使用示例数据。
 
-验证：70项业务测试、7项协调者CSV边界检查、62项既有图标测试、5项完成识别测试、6项ACP协议检查；真实Chrome验收通过。
+## 找到本机工具
 
-限制：本机实验性适配；原生审批需要协调者处理；DeepSeek shell存在ACL限制，通过成员交接完成执行。Excel/WPS未实测。截图展示群中的汇报有先后顺序，早期“未完成”反映当时状态。
+点击自动适配后，列表里的 WorkBuddy 和 ZCode 标为“已发现 · 待验证”。选择其中一项后仍需验证它能回复，再创建 Bot。图中遮盖了本机安装路径。
 
-本次仅发布图文介绍和脱敏测试输出，无安装包、无账号配置。
+![找到本机工具](media/tool-discovery.png)
 
-![Collaboration](media/collaboration-handoff.png)
+## 查看团队成员
 
-[Raw test log](media/csv-test-results.txt)
+团队地图列出主助手与四个独立 Bot。为不同项目组队时，可以从这里查看每个助手使用的引擎。
 
-![Connected group members](media/collaboration-members.png)
+![查看团队成员](media/team-map.png)
+
+## 开发一个发布检查台
+
+WorkBuddy 先定义三项计数，ZCode 消费这个接口。下图是 ZCode 在群内返回的可执行函数：即便没有失败，全跳过也要暂缓发布。Codex 用该决定生成 Markdown，DeepSeek Harness 再提供五组测试向量。
+
+![开发一个发布检查台](media/release-rules.png)
+
+协调者把三段模块和五组数据串起来运行。测试还捕捉到一个 JavaScript 类型转换问题：嵌套数组 `[['pass']]` 被当成成功。WorkBuddy 修复后，五组业务样例和四项输入校验一起通过。
+
+本轮的 DeepSeek Harness 首次通过 Windows 批处理入口启动时失败，改用其已安装桌面版自带的 CLI 入口后返回了五组测试数据。
+
+## 复现并修复重复导入
+
+Codex 先把重复上传后的预期顺序写进测试；WorkBuddy 改为按 ID 合并；ZCode 补测同批和历史重复。下图是 ZCode 的测试代码和协调者跑完新旧实现后回传的结果。
+
+![复现并修复重复导入](media/ticket-regression.png)
+
+## 核对业务交付
+
+WorkBuddy 算完库存后主动附上原始订单与补货表，Codex 逐行检查。A 与 C 共缺 29 件，两者都不能用 B 的余货补足。
+
+![核对业务交付](media/warehouse-review.png)
+
+## 把验收记录留给下一次任务
+
+把本轮的发布规则、工单回归和仓库复核整理成三份 Markdown，导入“开发验收手册”。下面打开的是实际保存的发布检查台记录。
+
+![把验收记录留给下一次任务](media/knowledge.png)
+
+## 复跑开发示例
+
+在仓库根目录用 Node.js 运行。两个示例共 12 项测试，均使用 Node.js 内置测试框架。
+
+```sh
+node --test docs/examples/release-check/release.test.mjs
+node --test docs/examples/ticket-import/merge.test.mjs docs/examples/ticket-import/edge.test.mjs
+```
+
+[发布检查台](examples/release-check) · [工单修复及旧实现](examples/ticket-import) · [仓库输入与输出](examples/warehouse)

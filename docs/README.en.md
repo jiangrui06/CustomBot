@@ -1,31 +1,40 @@
-# CustomBot · Different AI tools, one project chat
+# CustomBot · Bring different AI tools into one project chat
 
-Connect **Codex, Hermes, DeepSeek Harness, ZCode and WorkBuddy** to a single Windows workspace. Each tool can be a bot with its own conversation. Put several bots in a project chat to share specifications, implementation work and test results.
+CustomBot is a Windows desktop workspace. Connect the AI tools you already use as individual bots, give them a shared project, and let them exchange files and review each other’s work. **WorkBuddy, ZCode, Codex and DeepSeek Harness** contributed to the release checker below.
 
-[Download for Windows](https://github.com/jiangrui06/CustomBot/releases/latest) · [Collaboration record](showcase.en.md) · [简体中文](../README.md) · [繁體中文](README.zh-TW.md)
+[Windows x64 download](https://github.com/jiangrui06/CustomBot/releases/latest) · [Desktop recording](media/walkthrough.mp4) · [Feature gallery and case studies](showcase.en.md) · [简体中文](../README.md) · [繁體中文](README.zh-TW.md)
 
-![The running Windows app with five AI tools listed in the sidebar](media/multi-tool-workspace.png)
+## How four tools built a release checker
 
-*The left sidebar shows the connected tools. Miso is selected on the right. A project chat brings individual members into the same conversation.*
+Should a batch of entirely skipped CI tests ship? This project returns `HOLD`. Any failure yields `BLOCK`. At least one pass and no failures yields `SHIP`.
 
-## How three tools shipped filtered CSV export
+| Contributor | Deliverable |
+| --- | --- |
+| WorkBuddy | Counted passed, failed and skipped tests. Fixed input validation when a regression test caught a nested array being counted as a pass. |
+| ZCode | Turned those counts into a release decision. |
+| Codex | Rendered the version, decision and three counts as a Markdown release note. |
+| DeepSeek Harness | Supplied five end-to-end fixtures, including an empty batch, all skipped and mixed failures. |
 
-An operations team wanted to export just the high-priority tasks for its weekly review.
+![Input validation fix and integration results in the release project chat](media/release-check.png)
 
-| Member | Contribution | Handoff |
-| --- | --- | --- |
-| WorkBuddy | Specified the columns, ordering and filter behavior; reviewed the implementation | A specification for Trae |
-| Trae | Implemented CSV downloads for the current view | A working feature for DeepSeek |
-| DeepSeek Harness → Trae → DeepSeek Harness | DeepSeek wrote 36 CSV tests. Windows permissions blocked its shell, so Trae ran them and returned the log for DeepSeek to check | Results for 34 board regressions and 36 CSV tests |
+The coordinator assigned the tasks in chat, saved the returned code as modules and ran the suite. All five scenarios and four invalid-input checks passed. [Runnable code and tests](examples/release-check)
 
-![Members reporting and handing off work in the project chat](media/collaboration-handoff.png)
+## From a regression to a file handoff
 
-All 70 example-project tests passed. In the browser, six sample tasks survived a reload and the filtered CSV contained exactly the three high-priority records. [Delivery screenshot](media/operations-board.png) · [Test output](media/csv-test-results.txt)
+- **Duplicate ticket imports.** Codex wrote the reproduction, WorkBuddy fixed the merge, and ZCode added two edge cases for duplicates in incoming and historical data. All three tests failed against the original implementation and passed against the fix. [Ticket example](examples/ticket-import)
+- **Filtered CSV export.** In an earlier project WorkBuddy specified the export, Trae implemented it, and DeepSeek Harness wrote the CSV tests and handed execution back to Trae. The saved run records 34 board tests and 36 export tests passing. [Historical test output](media/csv-test-results.txt)
+- **Warehouse restocking.** WorkBuddy read three order lines, wrote a restock sheet and sent both files to Codex. Codex checked the source rows and confirmed 16 units for A and 13 for C. The four surplus units of B stay with that SKU. [Input and delivery](examples/warehouse)
 
-## Build your team
+![Codex returns its row-by-row review to WorkBuddy](media/warehouse-review.png)
 
-Open **Settings → AI → Add Bot → Auto-adapt**. Choose an installed tool, select a portable installation directory or enter a compatible CLI or API manually. Verify a reply, create the bots, then add them to a project chat with a working directory and acceptance criteria. Each tool retains its account, model, quota and approval requirements.
+## Use your own tools
 
-CustomBot builds on [OpenMausBot](https://github.com/milind-soni/OpenMausBot). The Windows edition adds local discovery, tool connections, an installation wizard and online updates. Electron handles desktop interaction, a local service manages processes and sessions, and project data is stored per user.
+Open **Settings → AI → Add Bot → Auto-adapt**. Scan the computer, select an install directory or add a tool manually. Verify a reply, create the bot, then choose members and a working directory for the project chat. Each tool uses its own account, quota and permissions.
 
-[Windows x64 releases](https://github.com/jiangrui06/CustomBot/releases/latest) include SHA-256 checksums. Installers are unsigned. Versions through 0.1.4 need one manual upgrade; from 0.1.5 the app can check this repository for updates.
+[See discovery, the team map, project chat and knowledge library](showcase.en.md)
+
+## Project and releases
+
+CustomBot builds on the open-source edition of [OpenMausBot](https://github.com/milind-soni/OpenMausBot), with Windows tool discovery, CLI and desktop connections, an installation wizard and online updates. Electron hosts the UI, a local service manages processes and sessions, and projects and chats are stored per user.
+
+Versions through 0.1.4 require one manual upgrade. From 0.1.5 the app can check this repository for updates. Windows installers are unsigned and releases include SHA-256 checksums. [GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest)

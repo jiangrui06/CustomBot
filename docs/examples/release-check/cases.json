@@ -1,0 +1,7 @@
+[
+  {"statuses": [], "decision": "HOLD"},
+  {"statuses": ["skip", "skip", "skip"], "decision": "HOLD"},
+  {"statuses": ["pass", "pass", "skip"], "decision": "SHIP"},
+  {"statuses": ["pass", "fail", "skip"], "decision": "BLOCK"},
+  {"statuses": ["fail", "fail"], "decision": "BLOCK"}
+]

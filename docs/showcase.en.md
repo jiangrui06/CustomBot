@@ -1,17 +1,56 @@
-# CustomBot · CSV collaboration
+# CustomBot · From tool discovery to delivery
 
-Final outcome: the three tools completed this CSV task. Later DeepSeek requests worked; it authored 36 tests and handed execution to Trae via coordinate_bots. Trae ran all 70 successfully; DeepSeek read the log and updated its reports. The coordinator independently reran all 70 successfully. Earlier insufficient balance was an intermediate event, not the final blocker.
+[Project home](README.en.md) · [13-second desktop recording](media/walkthrough.mp4) · [简体中文](showcase.zh-CN.md) · [繁體中文](showcase.zh-TW.md)
 
-Flow: WorkBuddy specification → Trae implementation → WorkBuddy review/clarification → DeepSeek tests → Trae execution → DeepSeek log verification.
+These screenshots come from CustomBot 0.1.5 running on Windows. The development projects used isolated working directories. The warehouse orders are sample data.
 
-Validation: 70 business tests, 7 coordinator CSV checks, 62 existing icon tests, 5 completion-detection tests and 6 ACP protocol checks; real Chrome acceptance passed.
+## Discover local tools
 
-Limits: experimental local adapters; native approvals required coordinator intervention. DeepSeek shell has an ACL restriction, handled by handing execution to another member. Excel/WPS untested. Earlier incomplete-status replies in the showcase reflect their point in time.
+A scan found WorkBuddy and ZCode and marked both as awaiting verification. Select a tool and verify that it can reply before creating its bot. Local install paths are masked in this screenshot.
 
-Only introduction materials and sanitized test output are published, without installers or account configuration.
+![Discover local tools](media/tool-discovery.png)
 
-![Collaboration](media/collaboration-handoff.png)
+## See the team
 
-[Raw test log](media/csv-test-results.txt)
+The team map lists the lead assistant and four independent bots. It shows which engine each bot uses when you put together a project team.
 
-![Connected group members](media/collaboration-members.png)
+![See the team](media/team-map.png)
+
+## Build a release checker
+
+WorkBuddy defined the three counts and ZCode consumed that interface. The screenshot shows the function ZCode returned in chat. A fully skipped batch stays on hold even when nothing failed. Codex rendered the decision as Markdown and DeepSeek Harness supplied five test fixtures.
+
+![Build a release checker](media/release-rules.png)
+
+The coordinator saved the three modules and ran them against the fixtures. A regression check caught JavaScript accepting a nested array, `[['pass']]`, as a passing status. After WorkBuddy corrected the parser, all five scenarios and all four input checks passed.
+
+The first attempt to start DeepSeek Harness via its Windows batch entry failed on this machine. The installed desktop app’s CLI entry point successfully returned the five fixtures.
+
+## Reproduce and fix duplicate imports
+
+Codex encoded the expected ticket order after re-upload. WorkBuddy implemented an ID-based merge and ZCode added cases for duplicates in incoming and historical data. The screenshot shows ZCode’s test and the coordinator’s result from running it against both implementations.
+
+![Reproduce and fix duplicate imports](media/ticket-regression.png)
+
+## Review a business delivery
+
+WorkBuddy attached the original orders and its restock sheet for Codex to check row by row. A and C need 29 units between them. Surplus units of B cannot cover either shortage.
+
+![Review a business delivery](media/warehouse-review.png)
+
+## Keep the acceptance record
+
+The release rules, ticket regression and warehouse review were saved as three Markdown documents in the acceptance library. The screenshot shows the stored release-checker record open in the reader.
+
+![Keep the acceptance record](media/knowledge.png)
+
+## Run the development examples
+
+Run these commands from the repository root with Node.js. The two example projects contain 12 tests using the built-in Node.js test runner.
+
+```sh
+node --test docs/examples/release-check/release.test.mjs
+node --test docs/examples/ticket-import/merge.test.mjs docs/examples/ticket-import/edge.test.mjs
+```
+
+[Release checker](examples/release-check) · [Ticket fix and original implementation](examples/ticket-import) · [Warehouse input and output](examples/warehouse)
