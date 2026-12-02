@@ -1,43 +1,35 @@
-# CustomBot
+# CustomBot · 多个 AI 软件，一个项目群
 
-**让本机的 AI 工具在同一个项目群里分工、交接和交付。**
+把电脑上的 **Codex、Hermes、DeepSeek Harness、ZCode、WorkBuddy** 接到同一个 Windows 工作台。每个工具都可以成为独立的 Bot：你可以在左侧点名找它，也可以把几个 Bot 加进项目群，让它们分工处理同一项交付。
 
-[下载 Windows x64 安装包](https://github.com/jiangrui06/CustomBot/releases/latest) · [协作验收记录](docs/showcase.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [English](docs/README.en.md)
+[下载 Windows 版](https://github.com/jiangrui06/CustomBot/releases/latest) · [看真实协作记录](docs/showcase.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [English](docs/README.en.md)
 
-CustomBot 是基于 OpenMausBot 开源版的 Windows 桌面工作台。它把已安装的 AI 工具接成独立 Bot，让需求、实现、评审和验证留在同一条项目记录里。各工具沿用各自的账号、模型和权限。
+![CustomBot 实机界面，左侧同时列出 Hermes、DeepSeek Harness、ZCode、WorkBuddy 和 Codex](docs/media/multi-tool-workspace.png)
 
-![CustomBot 项目群中的分工、交接和验收](docs/media/collaboration-handoff.png)
+*看左侧成员栏。每个工具有自己的会话；右侧是当前选中的 Miso。切到项目群后，成员可以在同一段记录里领取任务、汇报和交接。*
 
-## 一个交付案例：运营看板的 CSV 导出
+## 三个软件怎样一起交付一个功能？
 
-运营人员需要在周会前导出高优先级任务。下面这张图来自本地运行的项目成果：导入 6 条演示业务记录，刷新确认保留，再筛选高优先级并下载 CSV。逐条核对下载文件，3 条目标记录全部出现，其余 3 条被过滤。
+需求很具体：**运营开周会时，希望从任务看板只导出高优先级任务。** 这个项目群用 WorkBuddy、Trae 和 DeepSeek Harness 完成了从规格到验收的交接。
 
-![运营交付看板中的待办、进行中和已完成任务](docs/media/operations-board.png)
+| 谁接手 | 做了什么 | 下一位拿到什么 |
+| --- | --- | --- |
+| **WorkBuddy** | 明确 CSV 字段、顺序和筛选规则，随后参与评审 | Trae 拿到可实现的规格 |
+| **Trae** | 实现看板导出，让下载内容跟随当前筛选 | DeepSeek 拿到可测试的功能 |
+| **DeepSeek Harness → Trae → DeepSeek Harness** | DeepSeek 编写 36 项 CSV 测试。本机 shell 遇到 Windows 权限限制后，交给 Trae 执行，再读回日志核对 | 项目群拿到 34 项看板回归和 36 项 CSV 测试的结果 |
 
-| 项目成员 | 在这次交付中承担的工作 |
-| --- | --- |
-| WorkBuddy | 编写规格，评审字段与导出规则 |
-| Trae | 实现导出，运行测试并交回执行日志 |
-| DeepSeek Harness | 编写边界测试，读取日志核对结果 |
+![真实项目群里不同软件汇报工作和交接结果](docs/media/collaboration-handoff.png)
 
-DeepSeek 的本机 shell 遇到 Windows 权限限制后，将测试执行交给 Trae，再回读日志确认结果。本轮重新运行了示例项目的 **70 项测试，全部通过**，包括 34 项看板回归和 36 项 CSV 测试。[原始测试记录](docs/media/csv-test-results.txt)
+**交付验证。** 浏览器中导入 6 条示例业务记录，刷新后仍然保留。筛选高优先级后，下载的 CSV 正好包含对应的 3 条。示例项目的 70 项自动化测试全部通过。[看交付成果截图](docs/media/operations-board.png) · [看测试输出](docs/media/csv-test-results.txt)
 
-## 从本机工具到可用 Bot
+## 自己组一个 AI 项目组
 
-1. 在 **设置 → AI → 添加 Bot → 自动适配** 中查找工具。Windows 发现逻辑结合命令路径、注册表安装信息、快捷方式和已知安装目录；便携版可以指定目录。
-2. 选择工具，验证回复后创建 Bot。只有桌面程序、缺少调用入口或本地模型服务尚无模型时，界面会说明原因。也支持手动填写 CLI 或兼容 API。
-3. 把 Bot 加入项目群，指定工作目录、分配任务。可以在对话中查看工具活动，并通过 TXT、Markdown 和项目记忆保存交接信息。
+1. 在 **设置 → AI → 添加 Bot → 自动适配** 找到已安装的工具。便携版可以指定文件夹，也可以手动填写 CLI 或兼容 API。
+2. 验证工具能够回复，再创建 Bot。不同工具沿用各自的账号、模型、额度和权限。
+3. 创建项目群，选好成员和工作目录，写清楚任务与验收条件。规格、文件和测试日志让下一位成员能接着做；原生工具需要审批时，仍由人确认。
 
-## 工程实现
+## 项目实现与发行
 
-| 层次 | 职责 |
-| --- | --- |
-| Electron 桌面端 | 应用窗口、托盘、系统通知与安装更新 |
-| 本机服务与工具适配 | 发现工具、复用提供方配置、验证回复、管理子进程与会话 |
-| 项目协作与存储 | Bot、群聊、工作目录与聊天记录分别持久化，升级沿用当前用户的数据目录 |
+CustomBot 基于 [OpenMausBot](https://github.com/milind-soni/OpenMausBot) 开源版。本项目在其协作能力上适配了 Windows 软件发现、CLI 与桌面工具连接、安装向导和在线更新。Electron 负责桌面交互；本机服务管理工具进程和会话；Bot、项目与聊天数据按用户保存。
 
-本仓库展示 CustomBot 的 Windows 发行版和项目案例。底层桌面与协作能力来自 [OpenMausBot](https://github.com/milind-soni/OpenMausBot)。CustomBot 的适配工作集中在 Windows 工具发现、连接流程、安装向导与桌面体验。第三方名称用于标识对应工具。
-
-## 安装与更新
-
-从 [GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest) 下载 Windows x64 安装包。旧版用户退出托盘程序后，沿用原安装范围和目录覆盖安装。0.1.4 及更早版本需手动升级一次；从 0.1.5 开始，应用内更新连接本仓库的 Releases。安装包尚未签名，发行页附有 SHA-256。模型登录、额度和联网要求取决于所选提供方。
+从 [GitHub Releases](https://github.com/jiangrui06/CustomBot/releases/latest) 下载 Windows x64 安装包。0.1.4 及更早版本需手动覆盖升级一次，自 0.1.5 起支持在应用内检查本仓库的更新。安装包尚未签名，发行页提供 SHA-256。
