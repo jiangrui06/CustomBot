@@ -4,10 +4,20 @@
 <p align="center">Codex、Claude Code 等程式設計助手可以和雲端模型、Ollama 或 LM Studio 上的模型一起工作。</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="media/download-windows-zh-TW.svg" width="260" height="56" alt="下載 Windows 版 · Windows x64 桌面安裝程式" /></a></p>
-<p align="center"><a href="media/walkthrough.mp4">觀看 13 秒實機錄影</a> &nbsp;·&nbsp; <a href="showcase.zh-TW.md">功能圖解</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">版本說明</a></p>
+<p align="center"><a href="media/chief-handoff.mp4">觀看 51 秒協作實錄</a> &nbsp;·&nbsp; <a href="showcase.zh-TW.md">功能圖解</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">版本說明</a></p>
 <p align="center"><a href="../README.md">简体中文</a> · 繁體中文 · <a href="README.en.md">English</a></p>
 
-[![CustomBot 實機操作，從團隊地圖切換到發布檢查台、工單群組與驗收知識庫](media/workspace-demo.webp)](media/walkthrough.mp4)
+## 一次真實派單：讓失敗的請求延後重試
+
+在「重试退避 · 开发交付」群組裡，使用者只提了一次需求：重試間隔從 100 毫秒開始加倍，第五次起上限為 1000 毫秒。主助手把實作交給 Codex，把獨立驗收交給 WorkBuddy。
+
+[![主助手派單，Codex 交付檔案，WorkBuddy 驗收，主助手回到原群組](media/chief-handoff.webp)](media/chief-handoff.mp4)
+
+- **00:07 派單** · 主助手分別指派任務給兩個 Bot。
+- **00:17 交接** · 聊天附件不支援直接傳送 `.mjs`，Codex 將實作與測試打包成 ZIP。WorkBuddy 執行測試，並比對收到的兩個檔案與工作區原始碼的 SHA256。
+- **00:41 回到原群組** · 主助手親自執行 `node --test`，回報 **34 項通過、0 失敗、0 略過**，並附上兩個交付檔案。
+
+[51 秒精華](media/chief-handoff.mp4) · [5 分 27 秒原群組連續錄影](media/chief-room-full.mp4) · [實作](examples/retry-delay/retry-delay.mjs) · [測試](examples/retry-delay/retry-delay.test.mjs) · [桌面功能導覽](media/walkthrough.mp4)
 
 ## 一個專案群組，多種 AI 分工
 

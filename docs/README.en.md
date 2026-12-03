@@ -4,10 +4,20 @@
 <p align="center">Bring coding assistants such as Codex and Claude Code into a team with cloud models or models served by Ollama and LM Studio.</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 desktop installer" /></a></p>
-<p align="center"><a href="media/walkthrough.mp4">Watch the 13-second demo</a> &nbsp;·&nbsp; <a href="showcase.en.md">Feature gallery</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">Release notes</a></p>
+<p align="center"><a href="media/chief-handoff.mp4">Watch the 51-second handoff</a> &nbsp;·&nbsp; <a href="showcase.en.md">Feature gallery</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">Release notes</a></p>
 <p align="center"><a href="../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · English</p>
 
-[![CustomBot desktop recording showing the team map, release checker, ticket project chat, and acceptance library](media/workspace-demo.webp)](media/walkthrough.mp4)
+## One request, two bots: ship a retry delay
+
+The user sent one request to the project room: start at 100 ms, double the delay on each retry, and cap it at 1,000 ms from the fifth attempt onward. The chief assigned implementation to Codex and independent review to WorkBuddy.
+
+[![The chief assigns the work, Codex delivers files, WorkBuddy reviews them, and the chief reports back](media/chief-handoff.webp)](media/chief-handoff.mp4)
+
+- **00:07 · Dispatch.** The chief sends a separate assignment to each bot.
+- **00:17 · Handoff.** When chat rejects raw `.mjs` attachments, Codex bundles the implementation and tests into a ZIP. WorkBuddy runs the suite and checks the SHA256 of both received files against the workspace copies.
+- **00:41 · Report back.** The chief runs `node --test` and posts **34 passed, 0 failed, 0 skipped**, with links to both files, in the original room.
+
+[51-second edit](media/chief-handoff.mp4) · [Full 5:27 room recording](media/chief-room-full.mp4) · [Implementation](examples/retry-delay/retry-delay.mjs) · [Tests](examples/retry-delay/retry-delay.test.mjs) · [Desktop tour](media/walkthrough.mp4)
 
 ## One project, several AI teammates
 
