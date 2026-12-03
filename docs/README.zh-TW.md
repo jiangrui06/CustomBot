@@ -66,7 +66,7 @@
 
 ## 多 AI 協作架構
 
-<p align="center"><a href="media/architecture-zh-TW.svg"><img src="media/architecture-zh-TW.svg" width="850" alt="使用者在專案群組提出補貨需求，主助手安排 WorkBuddy 計算、Codex 複核。兩個 Bot 交接訂單與補貨表，複核結果逐級回到原專案群組。" /></a></p>
+<p align="center"><a href="media/team-handoff-zh-TW.svg"><img src="media/team-handoff-zh-TW.svg" width="850" alt="使用者在專案群組提出補貨需求，主助手安排 WorkBuddy 計算、Codex 複核。兩個 Bot 交接訂單與補貨表，複核結果逐級回到原專案群組。" /></a></p>
 
 圖中以倉庫案例說明分工與回報順序。WorkBuddy 與 Codex 的交接有實機紀錄，主助手的派工與彙整依專案群組協調機制繪製。 [查看交接實錄](showcase.zh-TW.md#複核業務交付) · [原始訂單](examples/warehouse/orders.csv) · [補貨表](examples/warehouse/restock.csv)
 

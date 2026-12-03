@@ -66,7 +66,7 @@ The coordinator saved the code from the chat and ran it locally. All three tests
 
 ## Multi-agent collaboration
 
-<p align="center"><a href="media/architecture-en.svg"><img src="media/architecture-en.svg" width="850" alt="A user asks the project chat for a restock plan. The chief assigns the calculation to WorkBuddy and the review to Codex. The bots exchange the orders and restock sheet, then return the checked figures to the original chat." /></a></p>
+<p align="center"><a href="media/team-handoff-en.svg"><img src="media/team-handoff-en.svg" width="850" alt="A user asks the project chat for a restock plan. The chief assigns the calculation to WorkBuddy and the review to Codex. The bots exchange the orders and restock sheet, then return the checked figures to the original chat." /></a></p>
 
 The warehouse run documents the handoff between WorkBuddy and Codex. The chief’s assignment and final report illustrate how project chat coordination works. [See the recorded handoff](showcase.en.md#review-a-business-delivery) · [Original orders](examples/warehouse/orders.csv) · [Restock sheet](examples/warehouse/restock.csv)
 
