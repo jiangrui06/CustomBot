@@ -1,20 +1,81 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 854 489" role="img" aria-labelledby="team-handoff-zh-CN-title team-handoff-zh-CN-desc" id="team-handoff-zh-CN-root">
-<title id="team-handoff-zh-CN-title">一次补货复核，四个参与方</title><desc id="team-handoff-zh-CN-desc">用户在项目群提出补货需求，主助手安排 WorkBuddy 计算、Codex 复核。两位 Bot 交接订单与补货表，复核结果逐级回到原项目群。</desc><defs>
-      <marker id="team-handoff-zh-CN-tip0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#57708a"/></marker><marker id="team-handoff-zh-CN-tip1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#234fc4"/></marker></defs>
-<rect width="854" height="489" rx="14" fill="#f4f7fc"/>
-<text x="35" y="41" text-anchor="start" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="24" font-weight="650" fill="#172943">一次补货复核，四个参与方</text><line x1="121" x2="121" y1="121" y2="467" stroke="#a6b5c8" stroke-width="1.25" stroke-dasharray="3 5"/>
-<rect x="34" y="63" width="174" height="61" rx="9" fill="#fff" stroke="#aebdd0"/>
-<text x="121" y="89" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="19" font-weight="650" fill="#182e50">项目群</text><text x="121" y="110" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="14" font-weight="400" fill="#475c76">提出需求 · 接收结论</text><line x1="325" x2="325" y1="121" y2="467" stroke="#a6b5c8" stroke-width="1.25" stroke-dasharray="3 5"/>
-<rect x="238" y="63" width="174" height="61" rx="9" fill="#e3ecff" stroke="#5679d4"/>
-<text x="325" y="89" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="19" font-weight="650" fill="#182e50">主助手</text><text x="325" y="110" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="14" font-weight="400" fill="#475c76">拆分任务 · 汇总结果</text><line x1="529" x2="529" y1="121" y2="467" stroke="#a6b5c8" stroke-width="1.25" stroke-dasharray="3 5"/>
-<rect x="442" y="63" width="174" height="61" rx="9" fill="#fff" stroke="#aebdd0"/>
-<text x="529" y="89" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="19" font-weight="650" fill="#182e50">WorkBuddy</text><text x="529" y="110" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="14" font-weight="400" fill="#475c76">计算补货量</text><line x1="733" x2="733" y1="121" y2="467" stroke="#a6b5c8" stroke-width="1.25" stroke-dasharray="3 5"/>
-<rect x="646" y="63" width="174" height="61" rx="9" fill="#fff" stroke="#aebdd0"/>
-<text x="733" y="89" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="19" font-weight="650" fill="#182e50">Codex</text><text x="733" y="110" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="14" font-weight="400" fill="#475c76">独立核对</text><text x="223.0" y="161" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="16" font-weight="500" fill="#57708a">哪些商品需要补货？</text><line x1="121" y1="171" x2="325" y2="171" stroke="#57708a" stroke-width="2.3" marker-end="url(#team-handoff-zh-CN-tip0)"/>
-<text x="427.0" y="217" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="16" font-weight="500" fill="#57708a">计算缺口，交 Codex 复核</text><line x1="325" y1="227" x2="529" y2="227" stroke="#57708a" stroke-width="2.3" marker-end="url(#team-handoff-zh-CN-tip0)"/>
-<text x="631.0" y="273" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="16" font-weight="500" fill="#57708a">交接原始订单和补货表</text><line x1="529" y1="283" x2="733" y2="283" stroke="#57708a" stroke-width="2.3" marker-end="url(#team-handoff-zh-CN-tip0)"/>
-<text x="631.0" y="329" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="16" font-weight="500" fill="#57708a">逐项核对：A 缺 16，C 缺 13</text><line x1="733" y1="339" x2="529" y2="339" stroke="#57708a" stroke-width="2.3" stroke-dasharray="6 4" marker-end="url(#team-handoff-zh-CN-tip0)"/>
-<text x="427.0" y="385" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="16" font-weight="500" fill="#57708a">交回复核后的补货表</text><line x1="529" y1="395" x2="325" y2="395" stroke="#57708a" stroke-width="2.3" stroke-dasharray="6 4" marker-end="url(#team-handoff-zh-CN-tip0)"/>
-<text x="223.0" y="441" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Microsoft JhengHei, Arial, sans-serif" font-size="16" font-weight="650" fill="#234fc4">群内汇总：补 A 16 件、C 13 件</text><line x1="325" y1="451" x2="121" y2="451" stroke="#234fc4" stroke-width="2.3" marker-end="url(#team-handoff-zh-CN-tip1)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 938 515" role="img" aria-labelledby="team-handoff-zh-CN-title team-handoff-zh-CN-desc" xml:lang="zh-CN">
+<title id="team-handoff-zh-CN-title">三个 Bot 如何协作完成工单统计</title>
+<desc id="team-handoff-zh-CN-desc">主助手派单给 Codex，Codex 把样例交给 WorkBuddy，WorkBuddy 把实现交给 ZCode。ZCode 编写测试，WorkBuddy 执行，Codex 回报，主助手复跑后在原群交付三个文件。</desc>
+<style>
+ text { font-family: "Segoe UI","Microsoft YaHei","Microsoft JhengHei",sans-serif; fill:#182f48 }
+ .title { font-size:30px; font-weight:700 } .head { font-size:19px; font-weight:650 }
+ .actor { font-size:21px; font-weight:650 } .action { font-size:17px; font-weight:600 }
+ .detail { font-size:15px; fill:#4e6374 } .file { font-family:Consolas,"Liberation Mono",monospace; font-size:15px; fill:#415b70 }
+ .blue { fill:#225baf } .green { fill:#116951 }
+ </style>
+<rect x="1" y="1" width="936" height="513" rx="18" fill="#fbfcfe" stroke="#c9d4df"/>
+<rect x="213" y="72" width="342" height="416" rx="12" fill="#eff5fd"/>
+<rect x="566" y="72" width="351" height="416" rx="12" fill="#edf6f2"/>
+<text x="26" y="47" class="title">三个 Bot 如何协作完成工单统计</text>
+<text x="27" y="106" class="head">参与方</text>
+<text x="260" y="106" class="head blue">派单与文件交接</text>
+<text x="612" y="106" class="head green">结果沿原路回传</text>
+<path d="M237 91v15m-5 -5 5 5 5 -5" fill="none" stroke="#225baf" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M589 107v-15m-5 5 5 -5 5 5" fill="none" stroke="#116951" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="27" y="151" class="actor">原项目群</text>
+<text x="27" y="174" class="detail">工单汇总 · 三方接力</text>
+<text x="259" y="151" class="action">提出工单统计需求</text>
+<text x="259" y="174" class="detail">每张工单只计最后一次状态</text>
+<text x="611" y="151" class="action">收到三个交付文件</text>
+<text x="611" y="174" class="action green">8 项通过，0 项失败</text>
+<circle cx="237" cy="147" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
+<path d="M237 155V206m-4 -5 4 5 4 -5" fill="none" stroke="#3165ac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="589" cy="147" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
+<path d="M589 209V159m-4 5 4 -5 4 5" fill="none" stroke="#187258" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M25 187H194" stroke="#d6e1e7"/>
+<path d="M258 187H538" stroke="#d6e1e7"/>
+<path d="M612 187H898" stroke="#d6e1e7"/>
+<text x="27" y="221" class="actor">主助手</text>
+<text x="27" y="244" class="detail">协调与交付</text>
+<text x="259" y="221" class="action">把规格任务派给 Codex</text>
+<text x="259" y="244" class="detail">约定接力顺序和交付物</text>
+<text x="611" y="221" class="action">亲自复跑，汇总到群里</text>
+<text x="611" y="244" class="file">node --test</text>
+<circle cx="237" cy="217" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
+<path d="M237 225V276m-4 -5 4 5 4 -5" fill="none" stroke="#3165ac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="589" cy="217" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
+<path d="M589 279V229m-4 5 4 -5 4 5" fill="none" stroke="#187258" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M25 257H194" stroke="#d6e1e7"/>
+<path d="M258 257H538" stroke="#d6e1e7"/>
+<path d="M612 257H898" stroke="#d6e1e7"/>
+<text x="27" y="291" class="actor">Codex</text>
+<text x="27" y="314" class="detail">编写规格</text>
+<text x="259" y="291" class="action">把 7 个验收样例交给 WorkBuddy</text>
+<text x="259" y="314" class="file">cases.json</text>
+<text x="611" y="291" class="action">核对文件，向主助手回报</text>
+<text x="611" y="314" class="detail">汇报三方分工和测试结果</text>
+<circle cx="237" cy="287" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
+<path d="M237 295V346m-4 -5 4 5 4 -5" fill="none" stroke="#3165ac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="589" cy="287" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
+<path d="M589 349V299m-4 5 4 -5 4 5" fill="none" stroke="#187258" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M25 327H194" stroke="#d6e1e7"/>
+<path d="M258 327H538" stroke="#d6e1e7"/>
+<path d="M612 327H898" stroke="#d6e1e7"/>
+<text x="27" y="361" class="actor">WorkBuddy</text>
+<text x="27" y="384" class="detail">开发实现</text>
+<text x="259" y="361" class="action">把实现和样例打包发给 ZCode</text>
+<text x="259" y="384" class="file">tickets.mjs + cases.json → ZIP</text>
+<text x="611" y="361" class="action">保存并执行 ZCode 的测试</text>
+<text x="611" y="384" class="detail">8 项通过，回报给 Codex</text>
+<circle cx="237" cy="357" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
+<path d="M237 365V416m-4 -5 4 5 4 -5" fill="none" stroke="#3165ac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="589" cy="357" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
+<path d="M589 419V369m-4 5 4 -5 4 5" fill="none" stroke="#187258" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M25 397H194" stroke="#d6e1e7"/>
+<path d="M258 397H538" stroke="#d6e1e7"/>
+<path d="M612 397H898" stroke="#d6e1e7"/>
+<text x="27" y="431" class="actor">ZCode</text>
+<text x="27" y="454" class="detail">编写测试</text>
+<text x="259" y="431" class="action">收到实现和验收样例</text>
+<text x="259" y="454" class="detail">用重复工单和空 ID 检验计数</text>
+<text x="611" y="431" class="action">在回复中交回测试源码</text>
+<text x="611" y="454" class="file">tickets.test.mjs</text>
+<circle cx="237" cy="427" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
+<circle cx="589" cy="427" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
+<path d="M237 436v26q0 10 10 10h332q10 0 10-10v-26m-4 5 4-5 4 5" fill="none" stroke="#187258" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

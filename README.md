@@ -79,9 +79,9 @@
 
 ## 多 AI 协作架构
 
-<p align="center"><a href="docs/media/team-handoff-zh-CN.svg"><img src="docs/media/team-handoff-zh-CN.svg" width="850" alt="用户在项目群提出补货需求，主助手安排 WorkBuddy 计算、Codex 复核。两位 Bot 交接订单与补货表，复核结果逐级回到原项目群。" /></a></p>
+<p align="center"><a href="docs/media/team-handoff-zh-CN.svg"><img src="docs/media/team-handoff-zh-CN.svg" width="938" alt="主助手派单给 Codex，Codex 把样例交给 WorkBuddy，WorkBuddy 把实现交给 ZCode。ZCode 编写测试，WorkBuddy 执行，Codex 回报，主助手复跑后在原群交付三个文件。" /></a></p>
 
-图中以仓库案例说明分工和回报顺序。WorkBuddy 与 Codex 的交接有实机记录，主助手的派单和汇总按项目群协调机制绘制。 [查看交接实录](docs/showcase.zh-CN.md#核对业务交付) · [原始订单](docs/examples/warehouse/orders.csv) · [补货表](docs/examples/warehouse/restock.csv)
+按左侧蓝线向下读交接，再沿右侧绿线向上读回报。ZCode 通过回复交付测试源码，WorkBuddy 将其保存为文件并运行。 [看 67 秒接力实录](docs/media/three-bot-relay.mp4) · [查看三个交付文件](docs/examples/ticket-status)
 
 [连接管理界面](src/components/AiConnectionHub.tsx) · [本机发现逻辑](server/ai-adaptation.ts) · [提供方驱动](server/drivers) · [群聊协作测试](server/room-coordination.e2e.test.ts)
 

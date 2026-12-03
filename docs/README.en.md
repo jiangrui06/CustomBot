@@ -79,9 +79,9 @@ The coordinator saved the code from the chat and ran it locally. All three tests
 
 ## Multi-agent collaboration
 
-<p align="center"><a href="media/team-handoff-en.svg"><img src="media/team-handoff-en.svg" width="850" alt="A user asks the project chat for a restock plan. The chief assigns the calculation to WorkBuddy and the review to Codex. The bots exchange the orders and restock sheet, then return the checked figures to the original chat." /></a></p>
+<p align="center"><a href="media/team-handoff-en.svg"><img src="media/team-handoff-en.svg" width="938" alt="The chief assigns Codex, which sends seven fixtures to WorkBuddy. WorkBuddy sends the implementation to ZCode, runs the tests ZCode writes and reports back via Codex. The chief reruns the tests and posts three files in the original room." /></a></p>
 
-The warehouse run documents the handoff between WorkBuddy and Codex. The chief’s assignment and final report illustrate how project chat coordination works. [See the recorded handoff](showcase.en.md#review-a-business-delivery) · [Original orders](examples/warehouse/orders.csv) · [Restock sheet](examples/warehouse/restock.csv)
+Follow the blue arrows down for assignments and files, then the green arrows up for results. ZCode returned test source in chat. WorkBuddy saved and ran it. [Watch the 67-second relay](media/three-bot-relay.mp4) · [Inspect the three files](examples/ticket-status)
 
 [Connection settings](../src/components/AiConnectionHub.tsx) · [Tool discovery](../server/ai-adaptation.ts) · [Provider drivers](../server/drivers) · [Project chat integration test](../server/room-coordination.e2e.test.ts)
 
