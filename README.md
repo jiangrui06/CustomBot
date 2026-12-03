@@ -1,12 +1,10 @@
-<p align="center"><img src="electron/resources/custombot.png" width="72" height="72" alt="CustomBot" /></p>
+<p align="center"><img src="electron/resources/custombot.png" width="88" height="88" alt="CustomBot" /></p>
 <h1 align="center">CustomBot</h1>
 <p align="center"><strong>在一个 Windows 项目群里，让不同厂商的 AI 分工、交接和复核。</strong></p>
 <p align="center">Codex、Claude Code 等编程助手可以和云端模型、Ollama 或 LM Studio 上的模型一起工作。</p>
-<p align="center">
-  <strong><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe">下载 Windows x64 安装包 · v0.1.5</a></strong>
-  &nbsp;·&nbsp; <a href="docs/media/walkthrough.mp4">观看 13 秒实机录屏</a>
-  &nbsp;·&nbsp; <a href="docs/showcase.zh-CN.md">功能图解</a>
-</p>
+<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="docs/media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
+<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="docs/media/download-windows-zh-CN.svg" width="260" height="56" alt="下载 Windows 版 · Windows x64 桌面安装包" /></a></p>
+<p align="center"><a href="docs/media/walkthrough.mp4">观看 13 秒实机录屏</a> &nbsp;·&nbsp; <a href="docs/showcase.zh-CN.md">功能图解</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">发行说明</a></p>
 <p align="center">简体中文 · <a href="docs/README.zh-TW.md">繁體中文</a> · <a href="docs/README.en.md">English</a></p>
 
 [![CustomBot 实机操作，从团队地图切换到发布检查台、工单项目群和验收知识库](docs/media/workspace-demo.webp)](docs/media/walkthrough.mp4)
@@ -68,13 +66,7 @@
 
 ## 技术架构
 
-~~~mermaid
-flowchart TD
-  A["桌面设置与项目群"] --> B["本机服务"]
-  B --> C["工具适配器"]
-  C --> D["本机 CLI 或 ACP 工具"]
-  C --> E["云 API 或本机模型服务"]
-~~~
+<p align="center"><a href="docs/media/architecture-zh-CN.svg"><img src="docs/media/architecture-zh-CN.svg" width="850" alt="项目群通过本机服务将任务交给成员的适配器，再由适配器调用编程工具或模型服务。" /></a></p>
 
 群聊消息由本机服务交给对应成员。使用云模型时，请求会发往所选提供方。
 

@@ -1,12 +1,10 @@
-<p align="center"><img src="../electron/resources/custombot.png" width="72" height="72" alt="CustomBot" /></p>
+<p align="center"><img src="../electron/resources/custombot.png" width="88" height="88" alt="CustomBot" /></p>
 <h1 align="center">CustomBot</h1>
 <p align="center"><strong>在同一個 Windows 專案群組裡，讓不同廠商的 AI 分工、交接與複核。</strong></p>
 <p align="center">Codex、Claude Code 等程式設計助手可以和雲端模型、Ollama 或 LM Studio 上的模型一起工作。</p>
-<p align="center">
-  <strong><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe">下載 Windows x64 安裝程式 · v0.1.5</a></strong>
-  &nbsp;·&nbsp; <a href="media/walkthrough.mp4">觀看 13 秒實機錄影</a>
-  &nbsp;·&nbsp; <a href="showcase.zh-TW.md">功能圖解</a>
-</p>
+<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
+<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="media/download-windows-zh-TW.svg" width="260" height="56" alt="下載 Windows 版 · Windows x64 桌面安裝程式" /></a></p>
+<p align="center"><a href="media/walkthrough.mp4">觀看 13 秒實機錄影</a> &nbsp;·&nbsp; <a href="showcase.zh-TW.md">功能圖解</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">版本說明</a></p>
 <p align="center"><a href="../README.md">简体中文</a> · 繁體中文 · <a href="README.en.md">English</a></p>
 
 [![CustomBot 實機操作，從團隊地圖切換到發布檢查台、工單群組與驗收知識庫](media/workspace-demo.webp)](media/walkthrough.mp4)
@@ -68,13 +66,7 @@
 
 ## 技術架構
 
-~~~mermaid
-flowchart TD
-  A["桌面設定與專案群組"] --> B["本機服務"]
-  B --> C["工具配接器"]
-  C --> D["本機 CLI 或 ACP 工具"]
-  C --> E["雲端 API 或本機模型服務"]
-~~~
+<p align="center"><a href="media/architecture-zh-TW.svg"><img src="media/architecture-zh-TW.svg" width="850" alt="專案群組透過本機服務將任務交給成員的配接器，再由配接器呼叫開發工具或模型服務。" /></a></p>
 
 本機服務會將群組訊息交給對應的成員。使用雲端模型時，請求會傳給選定的供應商。
 

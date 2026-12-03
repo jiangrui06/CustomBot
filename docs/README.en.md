@@ -1,12 +1,10 @@
-<p align="center"><img src="../electron/resources/custombot.png" width="72" height="72" alt="CustomBot" /></p>
+<p align="center"><img src="../electron/resources/custombot.png" width="88" height="88" alt="CustomBot" /></p>
 <h1 align="center">CustomBot</h1>
 <p align="center"><strong>Give AI tools from different providers a shared project chat on Windows.</strong></p>
 <p align="center">Bring coding assistants such as Codex and Claude Code into a team with cloud models or models served by Ollama and LM Studio.</p>
-<p align="center">
-  <strong><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe">Download for Windows x64 · v0.1.5</a></strong>
-  &nbsp;·&nbsp; <a href="media/walkthrough.mp4">Watch the 13-second demo</a>
-  &nbsp;·&nbsp; <a href="showcase.en.md">Feature gallery</a>
-</p>
+<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
+<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 desktop installer" /></a></p>
+<p align="center"><a href="media/walkthrough.mp4">Watch the 13-second demo</a> &nbsp;·&nbsp; <a href="showcase.en.md">Feature gallery</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">Release notes</a></p>
 <p align="center"><a href="../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · English</p>
 
 [![CustomBot desktop recording showing the team map, release checker, ticket project chat, and acceptance library](media/workspace-demo.webp)](media/walkthrough.mp4)
@@ -68,13 +66,7 @@ The coordinator saved the code from the chat and ran it locally. All three tests
 
 ## Architecture
 
-~~~mermaid
-flowchart TD
-  A["Desktop settings and project chat"] --> B["Local service"]
-  B --> C["Tool adapters"]
-  C --> D["Local CLI or ACP agent"]
-  C --> E["Cloud API or local model server"]
-~~~
+<p align="center"><a href="media/architecture-en.svg"><img src="media/architecture-en.svg" width="850" alt="The project chat sends a task through the local service to the member’s adapter, which calls a coding tool or model endpoint." /></a></p>
 
 The local service routes each chat message to its assigned member. When that member uses a cloud model, its request goes to the selected provider.
 
