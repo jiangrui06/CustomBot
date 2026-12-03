@@ -64,11 +64,11 @@
 | **看板篩選與匯出** | WorkBuddy 定義 CSV 規格，Trae 實作，DeepSeek Harness 撰寫測試並交回 Trae 執行。 | [看板原始碼與 70 項測試](../projects/team-taskboard) |
 | **倉庫補貨複核** | WorkBuddy 把原始訂單與補貨表交給 Codex。Codex 逐列對照，確認兩種商品各補 16 件與 13 件。 | [原始訂單與補貨表](examples/warehouse) |
 
-## 技術架構
+## 多 AI 協作架構
 
-<p align="center"><a href="media/architecture-zh-TW.svg"><img src="media/architecture-zh-TW.svg" width="850" alt="專案群組透過本機服務將任務交給成員的配接器，再由配接器呼叫開發工具或模型服務。" /></a></p>
+<p align="center"><a href="media/architecture-zh-TW.svg"><img src="media/architecture-zh-TW.svg" width="850" alt="使用者在專案群組提出補貨需求，主助手安排 WorkBuddy 計算、Codex 複核。兩個 Bot 交接訂單與補貨表，複核結果逐級回到原專案群組。" /></a></p>
 
-本機服務會將群組訊息交給對應的成員。使用雲端模型時，請求會傳給選定的供應商。
+圖中以倉庫案例說明分工與回報順序。WorkBuddy 與 Codex 的交接有實機紀錄，主助手的派工與彙整依專案群組協調機制繪製。 [查看交接實錄](showcase.zh-TW.md#複核業務交付) · [原始訂單](examples/warehouse/orders.csv) · [補貨表](examples/warehouse/restock.csv)
 
 [連線管理介面](../src/components/AiConnectionHub.tsx) · [本機探索邏輯](../server/ai-adaptation.ts) · [供應商驅動程式](../server/drivers) · [群組協作測試](../server/room-coordination.e2e.test.ts)
 

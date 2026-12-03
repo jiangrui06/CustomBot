@@ -64,11 +64,11 @@ The coordinator saved the code from the chat and ran it locally. All three tests
 | **Filtered CSV export** | WorkBuddy specified the format, Trae built the export, and DeepSeek Harness wrote the tests and handed them back to Trae to run. | [Board source and 70 tests](../projects/team-taskboard) |
 | **Warehouse restocking** | WorkBuddy sent the orders and its restock sheet to Codex. Codex checked the rows and confirmed shortages of 16 and 13 units. | [Original orders and restock sheet](examples/warehouse) |
 
-## Architecture
+## Multi-agent collaboration
 
-<p align="center"><a href="media/architecture-en.svg"><img src="media/architecture-en.svg" width="850" alt="The project chat sends a task through the local service to the member’s adapter, which calls a coding tool or model endpoint." /></a></p>
+<p align="center"><a href="media/architecture-en.svg"><img src="media/architecture-en.svg" width="850" alt="A user asks the project chat for a restock plan. The chief assigns the calculation to WorkBuddy and the review to Codex. The bots exchange the orders and restock sheet, then return the checked figures to the original chat." /></a></p>
 
-The local service routes each chat message to its assigned member. When that member uses a cloud model, its request goes to the selected provider.
+The warehouse run documents the handoff between WorkBuddy and Codex. The chief’s assignment and final report illustrate how project chat coordination works. [See the recorded handoff](showcase.en.md#review-a-business-delivery) · [Original orders](examples/warehouse/orders.csv) · [Restock sheet](examples/warehouse/restock.csv)
 
 [Connection settings](../src/components/AiConnectionHub.tsx) · [Tool discovery](../server/ai-adaptation.ts) · [Provider drivers](../server/drivers) · [Project chat integration test](../server/room-coordination.e2e.test.ts)
 
