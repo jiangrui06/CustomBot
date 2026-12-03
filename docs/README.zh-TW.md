@@ -1,7 +1,7 @@
 <p align="center"><img src="../electron/resources/custombot.png" width="72" height="72" alt="CustomBot" /></p>
 <h1 align="center">CustomBot</h1>
-<p align="center"><strong>讓不同廠商的 AI 在同一個 Windows 專案群組裡協作。</strong></p>
-<p align="center">把現有的程式設計助手、雲端模型和本機模型接成 Bot。在群組裡 @ 成員分工，讓它們圍繞同一份程式碼、工單或報表交接成果。</p>
+<p align="center"><strong>在同一個 Windows 專案群組裡，讓不同廠商的 AI 分工、交接與複核。</strong></p>
+<p align="center">Codex、Claude Code 等程式設計助手可以和雲端模型、Ollama 或 LM Studio 上的模型一起工作。</p>
 <p align="center">
   <strong><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe">下載 Windows x64 安裝程式 · v0.1.5</a></strong>
   &nbsp;·&nbsp; <a href="media/walkthrough.mp4">觀看 13 秒實機錄影</a>
@@ -10,6 +10,10 @@
 <p align="center"><a href="../README.md">简体中文</a> · 繁體中文 · <a href="README.en.md">English</a></p>
 
 [![CustomBot 實機操作，從團隊地圖切換到發布檢查台、工單群組與驗收知識庫](media/workspace-demo.webp)](media/walkthrough.mp4)
+
+## 一個專案群組，多種 AI 分工
+
+你可以讓 Codex 寫迴歸測試，請另一位助手審查變更，再把驗收規則存入專案知識庫。每個 Bot 都能單獨設定模型、指令、MCP 工具與技能。
 
 ## 可以連接哪些 AI？
 
@@ -23,6 +27,26 @@
 供應商目錄也包含 Antigravity、Cline、Droid、Command Code、Kiro、Devin、Qwen 等工具。使用自訂工具時，可手動輸入相容的 ACP 啟動命令。[查看內建驅動程式目錄](../src/lib/built-in-instances.ts)
 
 **掃描與驗證分兩步進行。** 掃描會顯示在這台電腦上找到的工具與服務。選取後，自動適配會送出一次實際請求，收到回覆才建立 Bot。下方案例展示其中幾種工具如何協作。
+
+## 從安裝到第一個專案群組
+
+1. 安裝桌面版，在 **設定 → AI → 新增 Bot → 自動適配** 掃描電腦。可指定可攜版的安裝目錄，也可手動輸入 CLI 或相容 API。
+2. 選取工具，讓它實際回覆一次。驗證通過後建立 Bot，沿用該工具的帳號、模型與額度。
+3. 建立專案群組，選擇成員和工作目錄。在群組裡用 **@成員名稱** 分派第一項任務。
+
+在群組裡試試這句話，把成員名稱換成你建立的兩個 Bot。
+
+> @開發 找出這個儲存庫的測試指令，附上檔案路徑。@複核 根據這個路徑核對指令，並指出執行前要安裝哪些相依套件。
+
+## 在桌面上看一次完整交接
+
+| 探索工具 · 選擇本機入口 | 團隊地圖 · 查看成員與引擎 |
+| --- | --- |
+| [![探索工具 · 選擇本機入口](media/tool-discovery.png)](media/tool-discovery.png) | [![團隊地圖 · 查看成員與引擎](media/team-map.png)](media/team-map.png) |
+| 工單修正 · 比對新舊測試結果 | 專案知識 · 保存下次要用的驗收規則 |
+| [![工單修正 · 比對新舊測試結果](media/ticket-regression.png)](media/ticket-regression.png) | [![專案知識 · 保存下次要用的驗收規則](media/knowledge.png)](media/knowledge.png) |
+
+[查看完整實機圖解](showcase.zh-TW.md)
 
 ## 一次真實的協作
 
@@ -42,16 +66,19 @@
 | **看板篩選與匯出** | WorkBuddy 定義 CSV 規格，Trae 實作，DeepSeek Harness 撰寫測試並交回 Trae 執行。 | [看板原始碼與 70 項測試](../projects/team-taskboard) |
 | **倉庫補貨複核** | WorkBuddy 把原始訂單與補貨表交給 Codex。Codex 逐列對照，確認兩種商品各補 16 件與 13 件。 | [原始訂單與補貨表](examples/warehouse) |
 
-## 接上你的第一個工具
+## 技術架構
 
-1. 安裝桌面版，在 **設定 → AI → 新增 Bot → 自動適配** 掃描電腦。可指定可攜版的安裝目錄，也可手動輸入 CLI 或相容 API。
-2. 選取工具，讓它實際回覆一次。驗證通過後建立 Bot，沿用該工具的帳號、模型與額度。
-3. 建立專案群組，選擇成員和工作目錄。在群組裡用 **@成員名稱** 分派第一項任務。
+~~~mermaid
+flowchart TD
+  A["桌面設定與專案群組"] --> B["本機服務"]
+  B --> C["工具配接器"]
+  C --> D["本機 CLI 或 ACP 工具"]
+  C --> E["雲端 API 或本機模型服務"]
+~~~
 
-| 探索本機工具 | 知識與記憶 |
-| --- | --- |
-| [![探索本機工具](media/tool-discovery.png)](media/tool-discovery.png) | [![知識與記憶](media/knowledge.png)](media/knowledge.png) |
-| 檢視掃描結果，再選擇要驗證的工具。 | 為下一次任務保留專案規則與驗收紀錄。 |
+本機服務會將群組訊息交給對應的成員。使用雲端模型時，請求會傳給選定的供應商。
+
+[連線管理介面](../src/components/AiConnectionHub.tsx) · [本機探索邏輯](../server/ai-adaptation.ts) · [供應商驅動程式](../server/drivers) · [群組協作測試](../server/room-coordination.e2e.test.ts)
 
 ## 從原始碼執行
 
@@ -93,6 +120,9 @@ CustomBot 以 OpenMausBot 開源版為基礎。Electron 提供桌面視窗，本
 
 0.1.4 及更早版本需手動覆蓋升級一次。自 0.1.5 起支援應用程式內檢查更新。安裝程式尚未簽署，發行頁提供 SHA-256。 [所有版本與校驗資訊](https://github.com/jiangrui06/CustomBot/releases/latest)
 
-[桌面程序](../electron) · [介面](../src) · [服務與適配器](../server) · [共用協定](../shared)
 
 [Apache-2.0](../LICENSE) · [第三方聲明](../NOTICE) · [原 MIT 聲明](upstream/LICENSE-CustomBot-original-MIT.txt)
+
+## 文件與支援
+
+[使用手冊](custombot-guide.zh-TW.md) · [查看完整實機圖解](showcase.zh-TW.md) · [版本與校驗值](https://github.com/jiangrui06/CustomBot/releases/latest) · [問題回報](https://github.com/jiangrui06/CustomBot/issues)

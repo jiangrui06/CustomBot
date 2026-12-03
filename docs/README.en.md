@@ -1,7 +1,7 @@
 <p align="center"><img src="../electron/resources/custombot.png" width="72" height="72" alt="CustomBot" /></p>
 <h1 align="center">CustomBot</h1>
-<p align="center"><strong>Bring AI tools from different providers into one Windows project chat.</strong></p>
-<p align="center">Connect coding assistants, cloud models, and locally hosted models as bots. Mention teammates to hand off code, tickets, or reports in the same conversation.</p>
+<p align="center"><strong>Give AI tools from different providers a shared project chat on Windows.</strong></p>
+<p align="center">Bring coding assistants such as Codex and Claude Code into a team with cloud models or models served by Ollama and LM Studio.</p>
 <p align="center">
   <strong><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe">Download for Windows x64 · v0.1.5</a></strong>
   &nbsp;·&nbsp; <a href="media/walkthrough.mp4">Watch the 13-second demo</a>
@@ -10,6 +10,10 @@
 <p align="center"><a href="../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · English</p>
 
 [![CustomBot desktop recording showing the team map, release checker, ticket project chat, and acceptance library](media/workspace-demo.webp)](media/walkthrough.mp4)
+
+## One project, several AI teammates
+
+Ask Codex to write a regression test, hand the changes to another assistant for review, and save the acceptance rules in the project knowledge base. Each bot has its own model, instructions, MCP tools, and skills.
 
 ## Which AI tools can I connect?
 
@@ -23,6 +27,26 @@
 The provider catalog also includes Antigravity, Cline, Droid, Command Code, Kiro, Devin, Qwen. For a custom tool, enter a compatible ACP launch command manually. [Browse the built-in driver catalog](../src/lib/built-in-instances.ts)
 
 **Discovery and verification happen separately.** A scan lists the tools and services it finds on your PC. After you select one, CustomBot sends a real request and creates the bot once it receives a reply. The projects below show a few of these tools working together.
+
+## Start your first project chat
+
+1. Install the desktop app, then open **Settings → AI → Add Bot → Auto-adapt**. Scan the computer, choose a portable installation directory, or enter a CLI command or compatible API manually.
+2. Select a tool and verify that it can reply. Create its bot using the tool’s own account, model and quota.
+3. Create a project chat, select its members and working directory, and **@mention a member** to assign the first task.
+
+Try this in the project chat. Substitute the names of two bots you have connected.
+
+> @Developer Find the test command for this repository and give me the file path. @Reviewer Check that file and list the dependencies I need before running the tests.
+
+## Follow a handoff on the desktop
+
+| Discovery · Choose a local tool | Team map · See each member and its engine |
+| --- | --- |
+| [![Discovery · Choose a local tool](media/tool-discovery.png)](media/tool-discovery.png) | [![Team map · See each member and its engine](media/team-map.png)](media/team-map.png) |
+| Ticket fix · Compare test results before and after | Project knowledge · Save acceptance rules for the next task |
+| [![Ticket fix · Compare test results before and after](media/ticket-regression.png)](media/ticket-regression.png) | [![Project knowledge · Save acceptance rules for the next task](media/knowledge.png)](media/knowledge.png) |
+
+[Explore the full walkthrough](showcase.en.md)
 
 ## Inside a project chat
 
@@ -42,16 +66,19 @@ The coordinator saved the code from the chat and ran it locally. All three tests
 | **Filtered CSV export** | WorkBuddy specified the format, Trae built the export, and DeepSeek Harness wrote the tests and handed them back to Trae to run. | [Board source and 70 tests](../projects/team-taskboard) |
 | **Warehouse restocking** | WorkBuddy sent the orders and its restock sheet to Codex. Codex checked the rows and confirmed shortages of 16 and 13 units. | [Original orders and restock sheet](examples/warehouse) |
 
-## Connect your first tool
+## Architecture
 
-1. Install the desktop app, then open **Settings → AI → Add Bot → Auto-adapt**. Scan the computer, choose a portable installation directory, or enter a CLI command or compatible API manually.
-2. Select a tool and verify that it can reply. Create its bot using the tool’s own account, model and quota.
-3. Create a project chat, select its members and working directory, and **@mention a member** to assign the first task.
+~~~mermaid
+flowchart TD
+  A["Desktop settings and project chat"] --> B["Local service"]
+  B --> C["Tool adapters"]
+  C --> D["Local CLI or ACP agent"]
+  C --> E["Cloud API or local model server"]
+~~~
 
-| Local tool discovery | Knowledge and memory |
-| --- | --- |
-| [![Local tool discovery](media/tool-discovery.png)](media/tool-discovery.png) | [![Knowledge and memory](media/knowledge.png)](media/knowledge.png) |
-| Review the scan and choose which tools to verify. | Keep project rules and acceptance records for the next task. |
+The local service routes each chat message to its assigned member. When that member uses a cloud model, its request goes to the selected provider.
+
+[Connection settings](../src/components/AiConnectionHub.tsx) · [Tool discovery](../server/ai-adaptation.ts) · [Provider drivers](../server/drivers) · [Project chat integration test](../server/room-coordination.e2e.test.ts)
 
 ## Run from source
 
@@ -93,6 +120,9 @@ The demo was recorded on the 0.1.5 Windows release. The public source uses the i
 
 Versions through 0.1.4 require one manual upgrade. From 0.1.5 the app can check for updates. Windows installers are unsigned and releases include SHA-256 checksums. [Releases and checksums](https://github.com/jiangrui06/CustomBot/releases/latest)
 
-[Desktop shell](../electron) · [UI](../src) · [Services and adapters](../server) · [Shared protocol](../shared)
 
 [Apache-2.0](../LICENSE) · [Third-party notices](../NOTICE) · [Original MIT notice](upstream/LICENSE-CustomBot-original-MIT.txt)
+
+## Documentation and support
+
+[User guide](custombot-guide.en.md) · [Explore the full walkthrough](showcase.en.md) · [Releases and checksums](https://github.com/jiangrui06/CustomBot/releases/latest) · [Report an issue](https://github.com/jiangrui06/CustomBot/issues)
