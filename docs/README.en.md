@@ -1,15 +1,15 @@
 <p align="center"><img src="../electron/resources/custombot.png" width="88" height="88" alt="CustomBot" /></p>
 <h1 align="center">CustomBot</h1>
-<p align="center"><strong>Give AI tools from different providers a shared project chat on Windows.</strong></p>
-<p align="center">Bring coding assistants such as Codex and Claude Code into a team with cloud models or models served by Ollama and LM Studio.</p>
+<p align="center"><strong>Give a project to a team of AI assistants from different providers. One builds, another reviews, and the results come back to your project chat.</strong></p>
+<p align="center">In separate AI chats, you repeat the brief and carry files between tools. CustomBot brings those assistants into one Windows desktop app. Give the chief a goal in the project chat. It assigns the work, and teammates pass files and findings directly to one another.</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 desktop installer" /></a></p>
 <p align="center"><a href="media/three-bot-relay.mp4">Watch the three-bot relay</a> &nbsp;·&nbsp; <a href="showcase.en.md">Feature gallery</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">Release notes</a></p>
 <p align="center"><a href="../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · English</p>
 
-## Three AI tools build a ticket status report
+## Watch three AI assistants deliver working code
 
-A ticket moves to “doing” and later reopens. Which column should count it? In the project room, the chief assigns the request to Codex. The workers themselves initiate the next two handoffs.
+The task was to count tickets by their latest status. Codex wrote acceptance cases, WorkBuddy implemented the function, and ZCode wrote an edge-case test. The original room received three files and the chief’s test result: eight passed, zero failed.
 
 [![The chief dispatches to Codex, WorkBuddy implements the counter, ZCode writes tests, and the chief reports to the original room](media/three-bot-relay.webp)](media/three-bot-relay.mp4)
 
@@ -22,9 +22,33 @@ A ticket moves to “doing” and later reopens. Which column should count it? I
 
 Recorded in an isolated Windows workspace. The demo connection used GLM-5.3-Flash through the local ZCode account, with low reasoning effort and a 600-second reply timeout (default 180 seconds). The original room later confirmed that WorkBuddy would execute the tests written by ZCode.
 
-## One project, several AI teammates
+## What does a bot handoff contain?
 
-Ask Codex to write a regression test, hand the changes to another assistant for review, and save the acceptance rules in the project knowledge base. Each bot has its own model, instructions, MCP tools, and skills.
+Describe your goal in ordinary language. When the chief delegates, it names the recipient, gives the task, attaches the inputs and states the acceptance criteria in separate tool fields. Each teammate gets the context it needs for its step. Results follow the assignment chain back.
+
+<details>
+<summary>See an example assignment and reply</summary>
+
+`coordinate_bots`
+
+```json
+{
+  "bot_ids": ["Reviewer"],
+  "message": "Rerun the ticket-counter tests using the attached files.",
+  "files": ["E:/demo/cases.json", "E:/demo/tickets.mjs", "E:/demo/tickets.test.mjs"],
+  "done_when": "Run the tests. Return passed, failed and failing_cases as JSON."
+}
+```
+
+For bot-to-bot assignments, the default reply prompt asks for `result`, `files`, `checks` and `gaps`. A test task can request its own fields, as in this example. Verify the counts against the test run.
+
+```json
+{"passed": 8, "failed": 0, "failing_cases": []}
+```
+
+The recipient gets a copy of the attachment. Keeping constraints in the brief and longer material in files avoids restating the full conversation at every handoff.
+
+</details>
 
 ## Which AI tools can I connect?
 

@@ -64,11 +64,23 @@ describe("composeEnvelope: assignment with person lineage", () => {
   });
 
   it("says who waits on the reply, and to end with what was done and what stays unverified", () => {
-    expect(envelope).toContain("@Chief is resumed with your reply when your turn ends; end it with what you did and what stays unverified.");
+    expect(envelope).toContain("@Chief is resumed with your reply when your turn ends; default JSON keys: result, files, checks, gaps.");
     expect(composeEnvelope(assignment({ reply: "poll" }), names))
-      .toContain("@Chief reads your reply from its inbox when it asks; end it with what you did and what stays unverified.");
+      .toContain("@Chief reads your reply from its inbox when it asks; default JSON keys: result, files, checks, gaps.");
     expect(composeEnvelope(assignment({ reply: "none", mode: "notify" }), names))
       .toContain("Ownership is yours: results, failures and questions stay in this thread; @Chief is not waiting and will not be resumed.");
+  });
+
+  it("keeps structured receipts on bot assignments and carries task-specific output requirements", () => {
+    const custom = composeEnvelope(assignment({ doneWhen: "Return passed and failed as JSON." }), names);
+    expect(custom).toContain('Done when: "Return passed and failed as JSON."');
+    for (const other of [
+      assignment({ mode: "consult" }),
+      assignment({ requester: { kind: "person" } }),
+      assignment({ mode: "notify", reply: "none" }),
+    ]) {
+      expect(composeEnvelope(other, names)).not.toContain("default JSON keys");
+    }
   });
 
   it("tells work handed on with reply none how to answer back into its requester's thread, outside a room only", () => {

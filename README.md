@@ -1,15 +1,15 @@
 <p align="center"><img src="electron/resources/custombot.png" width="88" height="88" alt="CustomBot" /></p>
 <h1 align="center">CustomBot</h1>
-<p align="center"><strong>在一个 Windows 项目群里，让不同厂商的 AI 分工、交接和复核。</strong></p>
-<p align="center">Codex、Claude Code 等编程助手可以和云端模型、Ollama 或 LM Studio 上的模型一起工作。</p>
+<p align="center"><strong>让不同厂商的 AI 助手一起交付一个项目：一个写代码，另一个做复核，结果回到项目群。</strong></p>
+<p align="center">分别和几个 AI 聊天，你得自己转述需求、来回传文件。CustomBot 把它们接进同一个 Windows 桌面应用：你在群里给主助手一个目标，它负责分工，Bot 之间直接交接文件和结果。</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="docs/media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="docs/media/download-windows-zh-CN.svg" width="260" height="56" alt="下载 Windows 版 · Windows x64 桌面安装包" /></a></p>
 <p align="center"><a href="docs/media/three-bot-relay.mp4">观看三方接力实录</a> &nbsp;·&nbsp; <a href="docs/showcase.zh-CN.md">功能图解</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">发行说明</a></p>
 <p align="center">简体中文 · <a href="docs/README.zh-TW.md">繁體中文</a> · <a href="docs/README.en.md">English</a></p>
 
-## 三家 AI 接力开发一个工单统计函数
+## 看看三个 AI 怎样交付一份能运行的代码
 
-同一张工单从待处理转到处理中，又被重新打开，报表该算在哪一栏？在「工单汇总 · 三方接力」群里，主助手把这个需求发给 Codex。接下来的两次交接由执行 Bot 自己发起。
+这次要做的是一个工单状态统计函数。Codex 写验收样例，WorkBuddy 实现，ZCode 编写边界测试。最后你在原群拿到三个文件，以及主助手复跑的结果：8 项通过、0 项失败。
 
 [![主助手向 Codex 派单，WorkBuddy 接过样例，ZCode 编写测试，主助手回到原群交付](docs/media/three-bot-relay.webp)](docs/media/three-bot-relay.mp4)
 
@@ -22,9 +22,33 @@
 
 演示在 E 盘隔离工作区录制。ZCode 使用本机账户的 GLM-5.3-Flash；演示连接使用 low 推理档，并把单次回复等待上限从 180 秒调至 600 秒。原群随后确认由 WorkBuddy 执行 ZCode 编写的测试。
 
-## 一个项目群，多种 AI 分工
+## Bot 之间具体怎么交接？
 
-你可以让 Codex 写回归测试，请另一位助手审查改动，再把验收规则存进项目知识库。每个 Bot 可以单独设置模型、指令、MCP 工具和技能。
+用户可以一直用自然语言提需求。派单时，主助手把接收者、本次任务、所需文件和验收条件分别写入工具字段。下一位拿到完成这一步所需的上下文，结果沿派单链返回。
+
+<details>
+<summary>展开一个派单与回执示例</summary>
+
+`coordinate_bots`
+
+```json
+{
+  "bot_ids": ["复核"],
+  "message": "按附件复跑工单统计测试。",
+  "files": ["E:/demo/cases.json", "E:/demo/tickets.mjs", "E:/demo/tickets.test.mjs"],
+  "done_when": "运行测试，用 JSON 返回 passed、failed 和 failing_cases。"
+}
+```
+
+Bot 间默认用 `result`（结果）、`files`（文件）、`checks`（检查）、`gaps`（待核实项）组织交付回执。测试任务也可以指定自己的字段。下面是格式示例，实际数字要对照测试记录。
+
+```json
+{"passed": 8, "failed": 0, "failing_cases": []}
+```
+
+传文件时，接收方收到附件副本。把必要约束写清楚，长材料放在附件里，可避免每一棒都重述原始对话。
+
+</details>
 
 ## 可以接入哪些 AI？
 

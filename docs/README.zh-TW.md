@@ -1,15 +1,15 @@
 <p align="center"><img src="../electron/resources/custombot.png" width="88" height="88" alt="CustomBot" /></p>
 <h1 align="center">CustomBot</h1>
-<p align="center"><strong>在同一個 Windows 專案群組裡，讓不同廠商的 AI 分工、交接與複核。</strong></p>
-<p align="center">Codex、Claude Code 等程式設計助手可以和雲端模型、Ollama 或 LM Studio 上的模型一起工作。</p>
+<p align="center"><strong>讓不同廠商的 AI 助手一起交付一個專案：一個寫程式，另一個做複核，結果回到專案群組。</strong></p>
+<p align="center">分別和幾個 AI 聊天，你得自己轉述需求、來回傳檔。CustomBot 把它們接進同一個 Windows 桌面應用程式：你在群組裡給主助手一個目標，它負責分工，Bot 之間直接交接檔案和結果。</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="media/download-windows-zh-TW.svg" width="260" height="56" alt="下載 Windows 版 · Windows x64 桌面安裝程式" /></a></p>
 <p align="center"><a href="media/three-bot-relay.mp4">觀看三方接力實錄</a> &nbsp;·&nbsp; <a href="showcase.zh-TW.md">功能圖解</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">版本說明</a></p>
 <p align="center"><a href="../README.md">简体中文</a> · 繁體中文 · <a href="README.en.md">English</a></p>
 
-## 三家 AI 接力開發一個工單統計函式
+## 看看三個 AI 如何交付可執行的程式碼
 
-同一張工單從待處理轉為處理中，又被重新開啟，報表該計入哪一欄？在「工单汇总 · 三方接力」群組裡，主助手把需求指派給 Codex。接下來兩次交接由執行任務的 Bot 自行發起。
+這次要做的是一個工單狀態統計函式。Codex 寫驗收案例，WorkBuddy 實作，ZCode 撰寫邊界測試。最後你在原群組拿到三個檔案，以及主助手複測的結果：8 項通過、0 項失敗。
 
 [![主助手指派 Codex，WorkBuddy 接手樣例，ZCode 撰寫測試，主助手回到原群組交付](media/three-bot-relay.webp)](media/three-bot-relay.mp4)
 
@@ -22,9 +22,33 @@
 
 本次以 E 槽隔離工作區錄製。ZCode 使用本機帳戶的 GLM-5.3-Flash；示範連線使用 low 推理層級，並將單次回覆的等待上限從 180 秒調至 600 秒。原群組隨後確認由 WorkBuddy 執行 ZCode 撰寫的測試。
 
-## 一個專案群組，多種 AI 分工
+## Bot 之間如何交接？
 
-你可以讓 Codex 寫迴歸測試，請另一位助手審查變更，再把驗收規則存入專案知識庫。每個 Bot 都能單獨設定模型、指令、MCP 工具與技能。
+使用者可以一直用自然語言提需求。派工時，主助手將接收者、本次任務、所需檔案與驗收條件分別填入工具欄位。下一位取得這一步所需的上下文，結果沿原指派路徑回傳。
+
+<details>
+<summary>展開派工與回覆範例</summary>
+
+`coordinate_bots`
+
+```json
+{
+  "bot_ids": ["複核"],
+  "message": "使用附件重新執行工單統計測試。",
+  "files": ["E:/demo/cases.json", "E:/demo/tickets.mjs", "E:/demo/tickets.test.mjs"],
+  "done_when": "執行測試，以 JSON 回傳 passed、failed 和 failing_cases。"
+}
+```
+
+Bot 之間預設以 `result`（結果）、`files`（檔案）、`checks`（檢查）、`gaps`（待核實項目）整理交付回覆。測試任務也可以指定自己的欄位。以下是格式範例，實際數字應與測試紀錄核對。
+
+```json
+{"passed": 8, "failed": 0, "failing_cases": []}
+```
+
+接收方取得附件副本。寫清必要限制，把長篇資料放進附件，可避免每一棒都重述原始對話。
+
+</details>
 
 ## 可以連接哪些 AI？
 

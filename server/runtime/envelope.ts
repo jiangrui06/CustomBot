@@ -92,7 +92,10 @@ function askLine(a: Assignment, person: string, askTool: string | undefined): st
 }
 
 function replyLine(a: Assignment, requester: string, parent?: Assignment): string {
-  const close = a.mode === "consult" ? "" : "; end it with what you did and what stays unverified";
+  const report = a.requester.kind === "bot_turn"
+    ? "; default JSON keys: result, files, checks, gaps"
+    : "; end it with what you did and what stays unverified";
+  const close = a.mode === "consult" ? "" : report;
   if (a.reply === "resume") {
     const ask = a.requester.kind === "bot_turn"
       ? ` Ask ${requester} or anyone above it by ending your turn with the question, never coordinate_bots.`
