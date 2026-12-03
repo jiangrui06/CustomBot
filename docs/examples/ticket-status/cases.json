@@ -1,0 +1,37 @@
+[
+  {
+    "name": "空输入返回三个零",
+    "rows": [],
+    "expected": {"open": 0, "doing": 0, "done": 0}
+  },
+  {
+    "name": "三种状态分别计数",
+    "rows": [{"id":"A","status":"open"},{"id":"B","status":"doing"},{"id":"C","status":"done"}],
+    "expected": {"open": 1, "doing": 1, "done": 1}
+  },
+  {
+    "name": "未出现的状态为零",
+    "rows": [{"id":"A","status":"doing"},{"id":"B","status":"doing"}],
+    "expected": {"open": 0, "doing": 2, "done": 0}
+  },
+  {
+    "name": "同一工单以最后状态覆盖",
+    "rows": [{"id":"A","status":"open"},{"id":"A","status":"doing"},{"id":"A","status":"done"}],
+    "expected": {"open": 0, "doing": 0, "done": 1}
+  },
+  {
+    "name": "多个工单交错更新",
+    "rows": [{"id":"A","status":"open"},{"id":"B","status":"doing"},{"id":"C","status":"done"},{"id":"A","status":"done"},{"id":"B","status":"open"},{"id":"D","status":"doing"},{"id":"C","status":"doing"}],
+    "expected": {"open": 1, "doing": 2, "done": 1}
+  },
+  {
+    "name": "最终状态允许从完成回退到待处理",
+    "rows": [{"id":"A","status":"done"},{"id":"A","status":"doing"},{"id":"A","status":"open"}],
+    "expected": {"open": 1, "doing": 0, "done": 0}
+  },
+  {
+    "name": "不同工单处于同一状态分别计数",
+    "rows": [{"id":"A","status":"done"},{"id":"B","status":"done"},{"id":"C","status":"done"}],
+    "expected": {"open": 0, "doing": 0, "done": 3}
+  }
+]

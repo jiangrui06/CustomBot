@@ -4,20 +4,23 @@
 <p align="center">Codex、Claude Code 等编程助手可以和云端模型、Ollama 或 LM Studio 上的模型一起工作。</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="docs/media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="docs/media/download-windows-zh-CN.svg" width="260" height="56" alt="下载 Windows 版 · Windows x64 桌面安装包" /></a></p>
-<p align="center"><a href="docs/media/chief-handoff.mp4">观看 51 秒协作实录</a> &nbsp;·&nbsp; <a href="docs/showcase.zh-CN.md">功能图解</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">发行说明</a></p>
+<p align="center"><a href="docs/media/three-bot-relay.mp4">观看三方接力实录</a> &nbsp;·&nbsp; <a href="docs/showcase.zh-CN.md">功能图解</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">发行说明</a></p>
 <p align="center">简体中文 · <a href="docs/README.zh-TW.md">繁體中文</a> · <a href="docs/README.en.md">English</a></p>
 
-## 一次真实派单：给失败的请求加上重试退避
+## 三家 AI 接力开发一个工单统计函数
 
-在「重试退避 · 开发交付」群里，用户只发了一条需求：重试间隔从 100 毫秒开始翻倍，第五次起封顶 1000 毫秒。主助手把实现交给 Codex，把独立验收交给 WorkBuddy。
+同一张工单从待处理转到处理中，又被重新打开，报表该算在哪一栏？在「工单汇总 · 三方接力」群里，主助手把这个需求发给 Codex。接下来的两次交接由执行 Bot 自己发起。
 
-[![主助手派单，Codex 交付文件，WorkBuddy 验收，主助手回到原群](docs/media/chief-handoff.webp)](docs/media/chief-handoff.mp4)
+[![主助手向 Codex 派单，WorkBuddy 接过样例，ZCode 编写测试，主助手回到原群交付](docs/media/three-bot-relay.webp)](docs/media/three-bot-relay.mp4)
 
-- **00:07 派单** · 主助手给两个 Bot 分别发出任务。
-- **00:17 交接** · `.mjs` 不能直接作为聊天附件发送，Codex 把实现和测试装进 ZIP。WorkBuddy 运行测试，并核对收到的两个文件与工作区源码的 SHA256。
-- **00:41 回到原群** · 主助手亲自运行 `node --test`，报告 **34 项通过、0 失败、0 跳过**，并给出两个交付文件。
+- **00:07 主助手 → Codex。** Codex 把“每张工单只计最后一次状态”写成 7 个验收样例，把 `cases.json` 发给 WorkBuddy。
+- **00:24 WorkBuddy → ZCode。** WorkBuddy 实现 `summarizeTickets`，验证 7 个样例，把实现和样例装进 ZIP 发给 ZCode。
+- **00:39 ZCode → WorkBuddy。** ZCode 的原生确认中断了第一次验收。录制中调整了交付方式，由 ZCode 在回复里编写边界测试，WorkBuddy 保存并运行。
+- **00:57 主助手 → 原群。** 结果沿派单链返回。主助手在同一目录复跑测试，并在原群列出文件和结果（8 项通过）。
 
-[51 秒精剪](docs/media/chief-handoff.mp4) · [5 分 27 秒原群连续录屏](docs/media/chief-room-full.mp4) · [实现](docs/examples/retry-delay/retry-delay.mjs) · [测试](docs/examples/retry-delay/retry-delay.test.mjs) · [桌面功能导览](docs/media/walkthrough.mp4)
+[67 秒精剪](docs/media/three-bot-relay.mp4) · [原群连续录屏](docs/media/three-bot-room.mp4) · [7 个样例](docs/examples/ticket-status/cases.json) · [实现](docs/examples/ticket-status/tickets.mjs) · [ZCode 编写的测试](docs/examples/ticket-status/tickets.test.mjs) · [之前的双 Bot 实录](docs/media/chief-handoff.mp4)
+
+演示在 E 盘隔离工作区录制。ZCode 使用本机账户的 GLM-5.3-Flash；演示连接使用 low 推理档，并把单次回复等待上限从 180 秒调至 600 秒。原群随后确认由 WorkBuddy 执行 ZCode 编写的测试。
 
 ## 一个项目群，多种 AI 分工
 

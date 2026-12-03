@@ -4,20 +4,23 @@
 <p align="center">Bring coding assistants such as Codex and Claude Code into a team with cloud models or models served by Ollama and LM Studio.</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 desktop installer" /></a></p>
-<p align="center"><a href="media/chief-handoff.mp4">Watch the 51-second handoff</a> &nbsp;·&nbsp; <a href="showcase.en.md">Feature gallery</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">Release notes</a></p>
+<p align="center"><a href="media/three-bot-relay.mp4">Watch the three-bot relay</a> &nbsp;·&nbsp; <a href="showcase.en.md">Feature gallery</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">Release notes</a></p>
 <p align="center"><a href="../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · English</p>
 
-## One request, two bots: ship a retry delay
+## Three AI tools build a ticket status report
 
-The user sent one request to the project room: start at 100 ms, double the delay on each retry, and cap it at 1,000 ms from the fifth attempt onward. The chief assigned implementation to Codex and independent review to WorkBuddy.
+A ticket moves to “doing” and later reopens. Which column should count it? In the project room, the chief assigns the request to Codex. The workers themselves initiate the next two handoffs.
 
-[![The chief assigns the work, Codex delivers files, WorkBuddy reviews them, and the chief reports back](media/chief-handoff.webp)](media/chief-handoff.mp4)
+[![The chief dispatches to Codex, WorkBuddy implements the counter, ZCode writes tests, and the chief reports to the original room](media/three-bot-relay.webp)](media/three-bot-relay.mp4)
 
-- **00:07 · Dispatch.** The chief sends a separate assignment to each bot.
-- **00:17 · Handoff.** When chat rejects raw `.mjs` attachments, Codex bundles the implementation and tests into a ZIP. WorkBuddy runs the suite and checks the SHA256 of both received files against the workspace copies.
-- **00:41 · Report back.** The chief runs `node --test` and posts **34 passed, 0 failed, 0 skipped**, with links to both files, in the original room.
+- **00:07 · Chief → Codex.** Codex turns “count only the latest status of each ticket” into seven acceptance cases and sends `cases.json` to WorkBuddy.
+- **00:24 · WorkBuddy → ZCode.** WorkBuddy implements `summarizeTickets`, checks all seven cases, and sends the code and fixtures to ZCode as a ZIP.
+- **00:39 · ZCode → WorkBuddy.** A native confirmation dialog interrupts the first review. After a clarification during the recording, ZCode delivers its edge-case tests in a chat reply. WorkBuddy saves and runs them.
+- **00:57 · Chief → original room.** The results travel back along the assignment chain. The chief reruns the suite in the shared workspace and posts the files and outcome (8 passed).
 
-[51-second edit](media/chief-handoff.mp4) · [Full 5:27 room recording](media/chief-room-full.mp4) · [Implementation](examples/retry-delay/retry-delay.mjs) · [Tests](examples/retry-delay/retry-delay.test.mjs) · [Desktop tour](media/walkthrough.mp4)
+[67-second edit](media/three-bot-relay.mp4) · [Continuous room recording](media/three-bot-room.mp4) · [Seven fixtures](examples/ticket-status/cases.json) · [Implementation](examples/ticket-status/tickets.mjs) · [Tests by ZCode](examples/ticket-status/tickets.test.mjs) · [Earlier two-bot recording](media/chief-handoff.mp4)
+
+Recorded in an isolated Windows workspace. The demo connection used GLM-5.3-Flash through the local ZCode account, with low reasoning effort and a 600-second reply timeout (default 180 seconds). The original room later confirmed that WorkBuddy would execute the tests written by ZCode.
 
 ## One project, several AI teammates
 
