@@ -1,81 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 938 515" role="img" aria-labelledby="team-handoff-zh-CN-title team-handoff-zh-CN-desc" xml:lang="zh-CN">
-<title id="team-handoff-zh-CN-title">三个 Bot 如何协作完成工单统计</title>
-<desc id="team-handoff-zh-CN-desc">主助手派单给 Codex，Codex 把样例交给 WorkBuddy，WorkBuddy 把实现交给 ZCode。ZCode 编写测试，WorkBuddy 执行，Codex 回报，主助手复跑后在原群交付三个文件。</desc>
-<style>
- text { font-family: "Segoe UI","Microsoft YaHei","Microsoft JhengHei",sans-serif; fill:#182f48 }
- .title { font-size:30px; font-weight:700 } .head { font-size:19px; font-weight:650 }
- .actor { font-size:21px; font-weight:650 } .action { font-size:17px; font-weight:600 }
- .detail { font-size:15px; fill:#4e6374 } .file { font-family:Consolas,"Liberation Mono",monospace; font-size:15px; fill:#415b70 }
- .blue { fill:#225baf } .green { fill:#116951 }
- </style>
-<rect x="1" y="1" width="936" height="513" rx="18" fill="#fbfcfe" stroke="#c9d4df"/>
-<rect x="213" y="72" width="342" height="416" rx="12" fill="#eff5fd"/>
-<rect x="566" y="72" width="351" height="416" rx="12" fill="#edf6f2"/>
-<text x="26" y="47" class="title">三个 Bot 如何协作完成工单统计</text>
-<text x="27" y="106" class="head">参与方</text>
-<text x="260" y="106" class="head blue">派单与文件交接</text>
-<text x="612" y="106" class="head green">结果沿原路回传</text>
-<path d="M237 91v15m-5 -5 5 5 5 -5" fill="none" stroke="#225baf" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M589 107v-15m-5 5 5 -5 5 5" fill="none" stroke="#116951" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="27" y="151" class="actor">原项目群</text>
-<text x="27" y="174" class="detail">工单汇总 · 三方接力</text>
-<text x="259" y="151" class="action">提出工单统计需求</text>
-<text x="259" y="174" class="detail">每张工单只计最后一次状态</text>
-<text x="611" y="151" class="action">收到三个交付文件</text>
-<text x="611" y="174" class="action green">8 项通过，0 项失败</text>
-<circle cx="237" cy="147" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
-<path d="M237 155V206m-4 -5 4 5 4 -5" fill="none" stroke="#3165ac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="589" cy="147" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
-<path d="M589 209V159m-4 5 4 -5 4 5" fill="none" stroke="#187258" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M25 187H194" stroke="#d6e1e7"/>
-<path d="M258 187H538" stroke="#d6e1e7"/>
-<path d="M612 187H898" stroke="#d6e1e7"/>
-<text x="27" y="221" class="actor">主助手</text>
-<text x="27" y="244" class="detail">协调与交付</text>
-<text x="259" y="221" class="action">把规格任务派给 Codex</text>
-<text x="259" y="244" class="detail">约定接力顺序和交付物</text>
-<text x="611" y="221" class="action">亲自复跑，汇总到群里</text>
-<text x="611" y="244" class="file">node --test</text>
-<circle cx="237" cy="217" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
-<path d="M237 225V276m-4 -5 4 5 4 -5" fill="none" stroke="#3165ac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="589" cy="217" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
-<path d="M589 279V229m-4 5 4 -5 4 5" fill="none" stroke="#187258" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M25 257H194" stroke="#d6e1e7"/>
-<path d="M258 257H538" stroke="#d6e1e7"/>
-<path d="M612 257H898" stroke="#d6e1e7"/>
-<text x="27" y="291" class="actor">Codex</text>
-<text x="27" y="314" class="detail">编写规格</text>
-<text x="259" y="291" class="action">把 7 个验收样例交给 WorkBuddy</text>
-<text x="259" y="314" class="file">cases.json</text>
-<text x="611" y="291" class="action">核对文件，向主助手回报</text>
-<text x="611" y="314" class="detail">汇报三方分工和测试结果</text>
-<circle cx="237" cy="287" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
-<path d="M237 295V346m-4 -5 4 5 4 -5" fill="none" stroke="#3165ac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="589" cy="287" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
-<path d="M589 349V299m-4 5 4 -5 4 5" fill="none" stroke="#187258" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M25 327H194" stroke="#d6e1e7"/>
-<path d="M258 327H538" stroke="#d6e1e7"/>
-<path d="M612 327H898" stroke="#d6e1e7"/>
-<text x="27" y="361" class="actor">WorkBuddy</text>
-<text x="27" y="384" class="detail">开发实现</text>
-<text x="259" y="361" class="action">把实现和样例打包发给 ZCode</text>
-<text x="259" y="384" class="file">tickets.mjs + cases.json → ZIP</text>
-<text x="611" y="361" class="action">保存并执行 ZCode 的测试</text>
-<text x="611" y="384" class="detail">8 项通过，回报给 Codex</text>
-<circle cx="237" cy="357" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
-<path d="M237 365V416m-4 -5 4 5 4 -5" fill="none" stroke="#3165ac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="589" cy="357" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
-<path d="M589 419V369m-4 5 4 -5 4 5" fill="none" stroke="#187258" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M25 397H194" stroke="#d6e1e7"/>
-<path d="M258 397H538" stroke="#d6e1e7"/>
-<path d="M612 397H898" stroke="#d6e1e7"/>
-<text x="27" y="431" class="actor">ZCode</text>
-<text x="27" y="454" class="detail">编写测试</text>
-<text x="259" y="431" class="action">收到实现和验收样例</text>
-<text x="259" y="454" class="detail">用重复工单和空 ID 检验计数</text>
-<text x="611" y="431" class="action">在回复中交回测试源码</text>
-<text x="611" y="454" class="file">tickets.test.mjs</text>
-<circle cx="237" cy="427" r="5" fill="white" stroke="#3165ac" stroke-width="2.5"/>
-<circle cx="589" cy="427" r="5" fill="white" stroke="#187258" stroke-width="2.5"/>
-<path d="M237 436v26q0 10 10 10h332q10 0 10-10v-26m-4 5 4-5 4 5" fill="none" stroke="#187258" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 606" role="img" aria-labelledby="team-handoff-zh-CN-title team-handoff-zh-CN-desc" xml:lang="zh-CN">
+<title id="team-handoff-zh-CN-title">CustomBot 协作架构</title>
+<desc id="team-handoff-zh-CN-desc">主助手从项目群接收目标，向选定的 Bot 派单。不同厂商的 Bot 可交接任务、文件和中间结果，并通过各自配置的引擎与工具工作。结果沿派单链回到主助手，由主助手汇总到原群。</desc>
+<style>text{font-family:"Segoe UI","Microsoft YaHei","Microsoft JhengHei",sans-serif}</style>
+<defs>
+<marker id="team-handoff-zh-CN-dispatch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#235cab"/></marker>
+<marker id="team-handoff-zh-CN-return" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#13694f"/></marker>
+<marker id="team-handoff-zh-CN-tool" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#66518d"/></marker>
+</defs>
+<rect x="1" y="1" width="958" height="604" rx="19" fill="#fcfdff" stroke="#cbd8e1"/>
+<text x="36" y="51" font-size="30" fill="#172f49" font-weight="700" text-anchor="start">CustomBot 协作架构</text>
+<rect x="35" y="79" width="257" height="88" rx="12" fill="#fff" stroke="#adbfcd"/>
+<rect x="628" y="79" width="297" height="88" rx="12" fill="#e9f1fc" stroke="#91b2df"/>
+<g transform="translate(54 98)" fill="none" stroke="#235cab" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2h19a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H10l-6 5v-5H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M6 8h13 M6 12h8"/></g>
+<g transform="translate(650 98)" fill="none" stroke="#235cab" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h10v7H8z M13 9v4 M4 17v-4h18v4 M1 17h6v6H1z M19 17h6v6h-6z"/></g>
+<text x="89" y="119" font-size="22" fill="#172f49" font-weight="650" text-anchor="start">项目群</text>
+<text x="54" y="148" font-size="16" fill="#465e72" font-weight="400" text-anchor="start">用户与 Bot 的共享对话</text>
+<text x="688" y="119" font-size="22" fill="#172f49" font-weight="650" text-anchor="start">主助手</text>
+<text x="650" y="148" font-size="16" fill="#465e72" font-weight="400" text-anchor="start">拆分任务、选择成员、核对结果</text>
+<path d="M294 106H625" fill="none" stroke="#235cab" stroke-width="2.2" stroke-linecap="round" marker-end="url(#team-handoff-zh-CN-dispatch)"/>
+<text x="459" y="99" font-size="16" fill="#235cab" font-weight="600" text-anchor="middle">提出目标与约束</text>
+<path d="M626 150H295" fill="none" stroke="#13694f" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="5 4" marker-end="url(#team-handoff-zh-CN-return)"/>
+<text x="459" y="143" font-size="16" fill="#13694f" font-weight="600" text-anchor="middle">将结论和文件发回原群</text>
+<rect x="35" y="232" width="890" height="166" rx="14" fill="#eff5fc" stroke="#b1c8e1"/>
+<path d="M683 169V229" fill="none" stroke="#235cab" stroke-width="2.2" stroke-linecap="round" marker-end="url(#team-handoff-zh-CN-dispatch)"/>
+<text x="671" y="204" font-size="16" fill="#235cab" font-weight="600" text-anchor="end">派发子任务</text>
+<path d="M882 230V170" fill="none" stroke="#13694f" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="5 4" marker-end="url(#team-handoff-zh-CN-return)"/>
+<text x="870" y="204" font-size="16" fill="#13694f" font-weight="600" text-anchor="end">沿派单链回报</text>
+<text x="58" y="267" font-size="22" fill="#172f49" font-weight="650" text-anchor="start">跨厂商 Bot 团队</text>
+<text x="901" y="266" font-size="16" fill="#465e72" font-weight="400" text-anchor="end">成员示例，可按项目组合</text>
+<rect x="59" y="301" width="173" height="66" rx="10" fill="#fff" stroke="#a7bed3"/>
+<text x="145.5" y="342" font-size="21" fill="#172f49" font-weight="650" text-anchor="middle">Codex Bot</text>
+<rect x="392" y="301" width="176" height="66" rx="10" fill="#fff" stroke="#a7bed3"/>
+<text x="480.0" y="342" font-size="21" fill="#172f49" font-weight="650" text-anchor="middle">WorkBuddy Bot</text>
+<rect x="728" y="301" width="173" height="66" rx="10" fill="#fff" stroke="#a7bed3"/>
+<text x="814.5" y="342" font-size="21" fill="#172f49" font-weight="650" text-anchor="middle">ZCode Bot</text>
+<path d="M235 343H389" fill="none" stroke="#235cab" stroke-width="2.2" stroke-linecap="round" marker-start="url(#team-handoff-zh-CN-dispatch)" marker-end="url(#team-handoff-zh-CN-dispatch)"/>
+<text x="312.0" y="332" font-size="16" fill="#235cab" font-weight="600" text-anchor="middle">任务说明与附件</text>
+<path d="M571 343H725" fill="none" stroke="#235cab" stroke-width="2.2" stroke-linecap="round" marker-start="url(#team-handoff-zh-CN-dispatch)" marker-end="url(#team-handoff-zh-CN-dispatch)"/>
+<text x="648.0" y="332" font-size="16" fill="#235cab" font-weight="600" text-anchor="middle">中间结果与反馈</text>
+<rect x="35" y="463" width="890" height="116" rx="14" fill="#f5f2fa" stroke="#cec2dc"/>
+<path d="M315 400V460" fill="none" stroke="#66518d" stroke-width="2.2" stroke-linecap="round" marker-end="url(#team-handoff-zh-CN-tool)"/>
+<text x="301" y="438" font-size="16" fill="#66518d" font-weight="600" text-anchor="end">调用引擎或工具</text>
+<path d="M647 461V401" fill="none" stroke="#66518d" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="5 4" marker-end="url(#team-handoff-zh-CN-tool)"/>
+<text x="661" y="438" font-size="16" fill="#66518d" font-weight="600" text-anchor="start">返回输出、文件或错误</text>
+<text x="58" y="495" font-size="22" fill="#172f49" font-weight="650" text-anchor="start">工具接入层</text>
+<text x="901" y="494" font-size="16" fill="#465e72" font-weight="400" text-anchor="end">按 Bot 配置及引擎能力启用</text>
+<text x="58" y="533" font-size="18" fill="#172f49" font-weight="600" text-anchor="start">本机 AI 工具</text>
+<text x="58" y="558" font-size="16" fill="#465e72" font-weight="400" text-anchor="start">CLI 或 ACP 适配器</text>
+<text x="353" y="533" font-size="18" fill="#172f49" font-weight="600" text-anchor="start">模型服务</text>
+<text x="353" y="558" font-size="16" fill="#465e72" font-weight="400" text-anchor="start">云端 API 或本地模型</text>
+<text x="648" y="533" font-size="18" fill="#172f49" font-weight="600" text-anchor="start">外部工具与技能</text>
+<text x="648" y="558" font-size="16" fill="#465e72" font-weight="400" text-anchor="start">MCP 服务、已启用的 Skill</text>
+<path d="M328 515v44" stroke="#cfc8d9"/>
+<path d="M623 515v44" stroke="#cfc8d9"/>
 </svg>

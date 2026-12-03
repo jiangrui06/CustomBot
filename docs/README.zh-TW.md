@@ -79,9 +79,9 @@
 
 ## 多 AI 協作架構
 
-<p align="center"><a href="media/team-handoff-zh-TW.svg"><img src="media/team-handoff-zh-TW.svg" width="938" alt="主助手指派 Codex，Codex 將案例交給 WorkBuddy，WorkBuddy 將實作交給 ZCode。ZCode 撰寫測試，WorkBuddy 執行，Codex 回報，主助手複測後在原群組交付三個檔案。" /></a></p>
+<p align="center"><a href="media/team-handoff-zh-TW.svg"><img src="media/team-handoff-zh-TW.svg" width="960" alt="主助手從專案群組接收目標，向選定的 Bot 指派任務。不同供應商的 Bot 可交接任務、檔案與中間產出，並使用各自設定的引擎和工具。結果沿指派鏈回到主助手，再由主助手彙整至原群組。" /></a></p>
 
-沿左側藍線向下看交接，再沿右側綠線向上看回報。ZCode 在回覆中交付測試原始碼，WorkBuddy 將其存檔並執行。 [觀看 67 秒接力實錄](media/three-bot-relay.mp4) · [查看三個交付檔案](examples/ticket-status)
+Bot 可以繼續指派任務，也可以直接回報。每次交接都保留接收方自己的引擎與工具設定。 [查看群組協調測試](../server/room-coordination.e2e.test.ts) · [查看檔案交接測試](../server/handoff-files.e2e.test.ts)
 
 [連線管理介面](../src/components/AiConnectionHub.tsx) · [本機探索邏輯](../server/ai-adaptation.ts) · [供應商驅動程式](../server/drivers) · [群組協作測試](../server/room-coordination.e2e.test.ts)
 

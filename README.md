@@ -79,9 +79,9 @@
 
 ## 多 AI 协作架构
 
-<p align="center"><a href="docs/media/team-handoff-zh-CN.svg"><img src="docs/media/team-handoff-zh-CN.svg" width="938" alt="主助手派单给 Codex，Codex 把样例交给 WorkBuddy，WorkBuddy 把实现交给 ZCode。ZCode 编写测试，WorkBuddy 执行，Codex 回报，主助手复跑后在原群交付三个文件。" /></a></p>
+<p align="center"><a href="docs/media/team-handoff-zh-CN.svg"><img src="docs/media/team-handoff-zh-CN.svg" width="960" alt="主助手从项目群接收目标，向选定的 Bot 派单。不同厂商的 Bot 可交接任务、文件和中间结果，并通过各自配置的引擎与工具工作。结果沿派单链回到主助手，由主助手汇总到原群。" /></a></p>
 
-按左侧蓝线向下读交接，再沿右侧绿线向上读回报。ZCode 通过回复交付测试源码，WorkBuddy 将其保存为文件并运行。 [看 67 秒接力实录](docs/media/three-bot-relay.mp4) · [查看三个交付文件](docs/examples/ticket-status)
+Bot 可继续委派，也可以直接回报。每次交接保留接收方自己的引擎和工具配置。 [查看群内协调测试](server/room-coordination.e2e.test.ts) · [查看文件交接测试](server/handoff-files.e2e.test.ts)
 
 [连接管理界面](src/components/AiConnectionHub.tsx) · [本机发现逻辑](server/ai-adaptation.ts) · [提供方驱动](server/drivers) · [群聊协作测试](server/room-coordination.e2e.test.ts)
 

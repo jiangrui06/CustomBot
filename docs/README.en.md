@@ -79,9 +79,9 @@ The coordinator saved the code from the chat and ran it locally. All three tests
 
 ## Multi-agent collaboration
 
-<p align="center"><a href="media/team-handoff-en.svg"><img src="media/team-handoff-en.svg" width="938" alt="The chief assigns Codex, which sends seven fixtures to WorkBuddy. WorkBuddy sends the implementation to ZCode, runs the tests ZCode writes and reports back via Codex. The chief reruns the tests and posts three files in the original room." /></a></p>
+<p align="center"><a href="media/team-handoff-en.svg"><img src="media/team-handoff-en.svg" width="960" alt="The chief takes a request from the project room and assigns work to selected bots. Bots hand off briefs, files and intermediate results, using their own configured engines and tools. Results return up the assignment chain for the chief to report to the original room." /></a></p>
 
-Follow the blue arrows down for assignments and files, then the green arrows up for results. ZCode returned test source in chat. WorkBuddy saved and ran it. [Watch the 67-second relay](media/three-bot-relay.mp4) · [Inspect the three files](examples/ticket-status)
+A bot can delegate again or report directly to its requester. At each handoff, the receiving bot uses its own engine and tool configuration. [Room coordination tests](../server/room-coordination.e2e.test.ts) · [File handoff tests](../server/handoff-files.e2e.test.ts)
 
 [Connection settings](../src/components/AiConnectionHub.tsx) · [Tool discovery](../server/ai-adaptation.ts) · [Provider drivers](../server/drivers) · [Project chat integration test](../server/room-coordination.e2e.test.ts)
 
