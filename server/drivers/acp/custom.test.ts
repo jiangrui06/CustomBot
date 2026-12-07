@@ -13,6 +13,12 @@ import { removeTempDir } from "../../testing/cleanup.ts";
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "testing", "fake-acp-cli.ts");
 
 describe("CustomAcpDriver config", () => {
+  it("does not launch a native Trae desktop for background model checks", async () => {
+    const instance = await CustomAcpDriver.create({ instanceId: "trae", displayName: undefined, environment: {}, enabled: true,
+      config: CustomAcpDriver.decodeConfig({ cli: 'node "D:/CustomBot/server/trae-desktop-launch.ts" "D:/Trae CN/Trae CN.exe"' }) });
+    try { expect(instance.generateMemoryText).toBeUndefined(); expect(instance.generateText).toBeUndefined(); }
+    finally { await instance.dispose(); }
+  });
   it("teaches instead of ENOENT when the command is missing or blank", async () => {
     expect(() => CustomAcpDriver.decodeConfig({})).toThrow(/Set CLI|config\.json/);
     expect(() => CustomAcpDriver.decodeConfig({ cli: "   " })).toThrow(/<your-agent> acp/);

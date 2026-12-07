@@ -6,7 +6,7 @@
 
 ## 1. Goal and scope
 
-Add "Export CSV" to the existing offline task board. Reuse the already-committed `domain.mjs` / `app.mjs` / `index.html`. No dependencies introduced, nothing installed; changes are confined to the project directory `projects/team-taskboard`.
+Add "Export CSV" to the existing offline task board. Reuse the already-committed `domain.mjs` / `app.mjs` / `index.html`. No dependencies introduced, nothing installed; changes are confined to the project directory `D:/CustomBot/projects/team-taskboard`.
 
 Key constraints:
 

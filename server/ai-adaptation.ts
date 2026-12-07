@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
-import { delimiter, isAbsolute, join } from "node:path";
+import { basename, delimiter, isAbsolute, join } from "node:path";
 import { z } from "zod";
-import type { AiCandidate } from "../shared/ai-adaptation.ts";
+import type { AiCandidate, AiScanDiagnostic } from "../shared/ai-adaptation.ts";
 import type { InstanceConfig, InstanceConfigMap } from "./contracts.ts";
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { augmentedPath, findCliCandidates, resetPathCache, splitCliString } from "./env-path.ts";
-import { detectLocalAiApps, folderDesktopPaths, windowsAiInventory, localAiInstance, scanLocalAiApps } from "./local-ai-apps.ts";
+import { detectLocalAiApps, folderDesktopInventory, windowsAiInventory, localAiInstance, scanLocalAiApps } from "./local-ai-apps.ts";
 import { endpointBaseUrl } from "./openai-compat-endpoints.ts";
 import { resolveAntigravityRuntime } from "./drivers/antigravity-runtime.ts";
 import { serverMayRunFrom } from "./bot-box/program-trust.ts";
@@ -50,7 +50,7 @@ export function aiConfigIdentity(entry: InstanceConfig): string {
   return adaptationHash({ driver: entry.driver, config, environment: entry.environment ?? {} });
 }
 
-export interface DiscoveredAi { candidate: AiCandidate; config?: InstanceConfig; instanceId?: string; installKimi?: boolean }
+export interface DiscoveredAi { candidate: AiCandidate; config?: InstanceConfig; instanceId?: string; installKimi?: boolean; runtime?:{fingerprint:string;complete:boolean} }
 
 export interface AdaptationProviderStatus {
   instanceId: string;
@@ -82,6 +82,9 @@ export function includeProviderCandidates(found: DiscoveredAi[], instances: Inst
     }
     const candidate = existing.candidate;
     candidate.setupInstanceId = status.instanceId;
+    // Generic ACP's ready flag only means its launcher is configured; it does
+    // not probe the underlying desktop account's authentication.
+    candidate.authenticated = config.driver === "customAcp" ? undefined : status.snapshot.authenticated;
     candidate.models = status.models.options.map(m => m.id).slice(0, 128);
     if (status.readOnly || status.policy) {
       candidate.selectable = false;
@@ -97,19 +100,45 @@ function installedFile(path: string): boolean {
   try { return statSync(path).isFile(); } catch { return false; }
 }
 
-export async function discoverAi(instances: InstanceConfigMap, folder?: string): Promise<DiscoveredAi[]> {
-  resetPathCache();
-  const inventory = process.platform === "win32" && !folder ? await windowsAiInventory() : { executables: [], dirs: [] };
-  const paths = folder ? folderDesktopPaths(folder) : inventory.executables;
-  const desktopApps = process.platform === "win32" ? (folder ? detectDesktopAgents(paths) : await scanDesktopAgents(paths)) : [];
-  const desktopPaths = new Set(desktopApps.map(app => app.location.toLowerCase()));
-  const searchPath = (folder ? [folder, join(folder, "bin"), join(folder, "resources", "runtime", "cli", "bin")] : [augmentedPath(), ...inventory.dirs.filter(serverMayRunFrom)]).join(delimiter);
+export async function discoverAi(instances: InstanceConfigMap, folder?: string, report: (event: AiScanDiagnostic) => void = () => {}, source?: "local-tools" | "local-api"): Promise<DiscoveredAi[]> {
   const found = new Map<string, DiscoveredAi>();
   const add = (config: InstanceConfig, source: AiCandidate["source"], location: string, instanceId?: string, models?: string[]) => {
     const id = aiConfigIdentity(config);
     const name = config.displayName || BUILT_IN_DRIVERS.find(d => d.driverKind === config.driver)?.metadata.displayName || config.driver;
     if (!found.has(id)) found.set(id, { candidate: { id, name, driver: config.driver, location, source, selectable: true, ...(models ? { models } : {}) }, config, instanceId });
   };
+  if (source !== "local-api") {
+  resetPathCache();
+  const started = Date.now();
+  const inventory = process.platform === "win32" && !folder ? await windowsAiInventory().catch(() => ({executables: [], dirs: [], failed: true})) : { executables: [], dirs: [], failed: false };
+  if (process.platform === "win32" && !folder) report({source:"windows",state:inventory.failed ? "failed" : "ok",elapsedMs:Date.now()-started});
+  const folderSearchPath = folder ? [folder, join(folder, "bin"), join(folder, "resources", "runtime", "cli", "bin")].join(delimiter) : undefined;
+  const searchPath = folderSearchPath ?? [augmentedPath(), ...inventory.dirs.filter(serverMayRunFrom)].join(delimiter);
+  // One bounded pass shared by all existing CLI drivers, not one traversal per vendor.
+  const nestedNames = BUILT_IN_DRIVERS.flatMap(driver=>{
+    const cli=(driver.defaultConfig() as {cli?:string}).cli;
+    const command=cli ? splitCliString(cli)[0] : "";
+    if(!command || /[\\/]/.test(command) || /^(node|python\d*|bash|powershell|cmd)(\.exe)?$/i.test(command)) return [];
+    return [command,command+".exe",command+".cmd"];
+  });
+  // Classify the very same inventory as desktop and CLI: differing traversal
+  // limits must never turn an unclassified desktop executable into a CLI.
+  const desktopInventory = folder ? folderDesktopInventory(folder,[...nestedNames,"traecli.exe","traecli.cmd"]) : undefined;
+  const paths = desktopInventory?.matches ?? inventory.executables;
+  const nested = desktopInventory;
+  const cliCandidates = (command:string) => {
+    const names=new Set([command,command+".exe",command+".cmd"].map(name=>name.toLowerCase()));
+    return [...new Map([...findCliCandidates(command,searchPath).filter(installedFile),...(nested?.matches.filter(path=>names.has(basename(path).toLowerCase()))??[])].map(path=>[process.platform==="win32"?path.toLowerCase():path,path])).values()];
+  };
+  let desktopApps: Awaited<ReturnType<typeof scanDesktopAgents>> = [];
+  if (process.platform === "win32") {
+    const at=Date.now();
+    const kimi=cliCandidates("kimi");
+    try { desktopApps=folder ? detectDesktopAgents(paths, findCliCandidates("kimi",folderSearchPath)[0] ?? (!nested?.partial && kimi.length===1 ? kimi[0] : "")) : await scanDesktopAgents(paths); report({source:"desktop",state:desktopInventory?.partial?"partial":"ok",elapsedMs:Date.now()-at}); }
+    catch { report({source:"desktop",state:"failed",elapsedMs:Date.now()-at}); }
+  }
+  const desktopPaths = new Set(desktopApps.map(app => app.location.toLowerCase()));
+  const pathStarted = Date.now();
   for (const [id, config] of Object.entries(folder ? {} as InstanceConfigMap : instances)) {
     if (config.enabled === false || config.hidden) continue;
     const raw = config.config as { cli?: string; url?: string } | undefined;
@@ -124,6 +153,10 @@ export async function discoverAi(instances: InstanceConfigMap, folder?: string):
     const [command, ...args] = splitCliString(cli);
     const path = findCliCandidates(command).find(installedFile);
     if (path && !desktopPaths.has(path.toLowerCase()) && args.every(arg => !isAbsolute(arg) || existsSync(arg))) add(config, "configured", path, id);
+    else if (!path || args.some(arg=>isAbsolute(arg)&&!existsSync(arg))) {
+      const candidateId=`configured-${adaptationHash(id)}`;
+      found.set(candidateId,{instanceId:id,config,candidate:{id:candidateId,name:config.displayName||driver?.metadata.displayName||config.driver,driver:config.driver,source:"configured",location:path||command,selectable:false,reason:"path-missing",setupInstanceId:id}});
+    }
   }
   for (const driver of BUILT_IN_DRIVERS) {
     if (driver.driverKind === "antigravityAgent") {
@@ -137,16 +170,19 @@ export async function discoverAi(instances: InstanceConfigMap, folder?: string):
     if (!cli) continue;
     const [command, ...args] = splitCliString(cli);
     if (folder && /[\\/]/.test(command)) continue;
-    for (const path of findCliCandidates(command, searchPath).filter(installedFile)) {
+    const candidates=cliCandidates(command);
+    for (const path of candidates) {
       if (desktopPaths.has(path.toLowerCase())) continue;
       add({ driver: driver.driverKind, displayName: driver.metadata.displayName, config: { cli: [`"${path}"`, ...args].join(" ") } }, "cli", path);
     }
   }
+  report({source:"path",state:nested?.partial?"partial":"ok",elapsedMs:Date.now()-pathStarted,locations:[...new Set(searchPath.split(delimiter).filter(Boolean))].slice(0,128)});
   if (process.platform === "win32") {
     for (const app of desktopApps) {
+      if(app.installKimi && [...found.values()].some(item=>item.config?.driver==="kimiAgent")) continue;
       if (app.desktopOnly) {
-        if (![...found.values()].some(item => item.candidate.driver === app.config.driver)) {
-          const id = adaptationHash([app.config.driver, "desktop"]);
+        {
+          const id = adaptationHash([app.config.driver, "desktop", app.location.toLowerCase()]);
           found.set(id, { candidate: { id, driver: app.config.driver, name: app.name, source: "desktop", location: app.location,
             selectable: false, reason: "missing-runtime", setupInstanceId: Object.keys(instances).find(key =>
               instances[key].driver === app.config.driver && !instances[key].hidden && instances[key].enabled !== false) } });
@@ -170,21 +206,34 @@ export async function discoverAi(instances: InstanceConfigMap, folder?: string):
     }
     const dsh = join(process.env.LOCALAPPDATA ?? "", "Programs", "DeepSeek Harness", "resources", "runtime", "cli", "bin", "dsh.cmd");
     if (!folder && installedFile(dsh)) add({ driver: "deepseekAgent", displayName: "DeepSeek Harness", config: { cli: `"${dsh}"` } }, "desktop", dsh);
-    for (const app of folder ? detectLocalAiApps({ env: {}, paths, traeCli: findCliCandidates("traecli", searchPath) }) : await scanLocalAiApps(undefined, paths)) {
+    const localPrimary = await Promise.resolve().then(() => folder ? detectLocalAiApps({ env: {}, paths, traeCli: cliCandidates("traecli") }) : scanLocalAiApps(undefined, paths)).catch(() => { report({source:"desktop",state:"partial",elapsedMs:0}); return []; });
+    const localApps = localPrimary.flatMap(app=>{
+      const traeCandidates=app.id==="trae"?cliCandidates("traecli"):[];
+      if(traeCandidates.length) return traeCandidates.map(cli=>({...app,cli,state:"ready" as const}));
+      const executables=[...new Map(app.scanned.filter(installedFile).map(path=>[path.toLowerCase(),path])).values()];
+      return executables.length ? executables.map(executable=>executable===app.executable?app:detectLocalAiApps({env:{},paths:[executable],preferredExecutable:executable,traeCli:app.cli&&app.id==="trae"?[app.cli]:[]}).find(row=>row.id===app.id)!) : [app];
+    });
+    for (const app of localApps) {
       if (app.state === "ready") add(localAiInstance(app), "desktop", app.cli!);
-      else if (app.executable) found.set(app.id, { candidate: { id: app.id, name: app.name, driver: "customAcp", location: app.executable, source: "desktop", selectable: false, reason: "missing-runtime" } });
+      else if (app.executable) {
+        const id=adaptationHash([app.id,app.executable.toLowerCase()]);
+        found.set(id, { candidate: { id, name: app.name, driver: "customAcp", location: app.executable, source: "desktop", selectable: false, reason: app.id === "trae" ? "desktop-experimental" : "missing-runtime", desktopSetup: { id: app.id, executable: app.executable, runtimePaths: app.runtimePaths, componentIssue: app.componentInventory?.partial ? "partial" : (app.componentInventory?.matches.length ?? 0) > 1 ? "ambiguous" : app.componentInventory?.packedArchive ? "packed" : undefined } } });
+      }
     }
   }
-  if (folder) return [...found.values()];
+  }
+  if (folder || source === "local-tools") return [...found.values()];
   await Promise.all([ ["Ollama", "http://127.0.0.1:11434/v1"], ["LM Studio", "http://127.0.0.1:1234/v1"] ].map(async ([name, url]) => {
+    const at=Date.now();
     try {
       const response = await fetch(`${url}/models`, { signal: AbortSignal.timeout(2000), redirect: "error" });
-      if (!response.ok) return;
+      if (!response.ok) { report({source:"local-api",state:"failed",elapsedMs:Date.now()-at,locations:[url]}); return; }
       const data = await response.json() as { data?: { id?: string }[] };
-      const models = Array.isArray(data.data) ? data.data.slice(0, 128).map(m => m.id).filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 200) : [];
+      const models = Array.isArray(data.data) ? data.data.slice(0, 128).map(m => m?.id).filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 200) : [];
       if (models.length) add({ driver: "openai-compat", displayName: name, config: { url, key: "local-no-key", model: models[0], managedModels: models } }, "local-api", url, undefined, models);
       else found.set(url, { candidate: { id: adaptationHash(url), name, driver: "openai-compat", location: url, source: "local-api", selectable: false, reason: "no-models" } });
-    } catch { /* Offline services are not discoveries. Manual addresses remain available. */ }
+      report({source:"local-api",state:"ok",elapsedMs:Date.now()-at,locations:[url]});
+    } catch (error) { const code=(error as {cause?:{code?:string}})?.cause?.code;report({source:"local-api",state:code==="ECONNREFUSED"?"unavailable":"failed",elapsedMs:Date.now()-at,locations:[url]}); }
   }));
   return [...found.values()];
 }

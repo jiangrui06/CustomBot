@@ -1,5 +1,6 @@
 import { Select } from "@/components/Select";
 import { DocumentEditor } from "./DocumentEditor";
+import { ContentHistory } from "./ContentHistory";
 import { useEffect, useMemo, useState } from 'react';
 import { api, useStore } from '@/state/store';
 import { t } from '@/lib/i18n';
@@ -12,6 +13,7 @@ const emptyHash='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85
 export function AssistantMemory({onEditingChange}:{onEditingChange?:(value:boolean)=>void} = {}) {
  const {state}=useStore(); const [bot,setBot]=useState(state.bots.filter(x=>!x.hidden)[0]?.id ?? '');
  const [entries,setEntries]=useState<Entry[]>([]),[filter,setFilter]=useState('active'),[query,setQuery]=useState('');
+ const [history,setHistory]=useState(false);
  const [selected,setSelected]=useState<Entry>(),[text,setText]=useState(''),[path,setPath]=useState(''),[editing,setEditing]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  useEffect(()=>{onEditingChange?.(editing);return()=>onEditingChange?.(false);},[editing,onEditingChange]);
  const [graphVisible,setGraphVisible]=useState(()=>{try{return localStorage.getItem('custombot.memory.graph-visible')==='true';}catch{return false;}});
@@ -28,6 +30,7 @@ export function AssistantMemory({onEditingChange}:{onEditingChange?:(value:boole
  <div className="knowledge-editor-actions">{editing?<><button disabled={busy||!text.trim()} onClick={()=>void act('save')}>{t('common.save')}</button><button disabled={busy} onClick={()=>setEditing(false)}>{t('common.cancel')}</button></>:selected?.state==='active'?<><button disabled={busy} onClick={()=>setEditing(true)}>{t('custombot.editContent')}</button><button disabled={busy} onClick={()=>void act('disable')}>{t('custombot.disableEntry')}</button><button disabled={busy} onClick={()=>void act('delete')}>{t('custombot.moveTrash')}</button></>:<><button disabled={busy} onClick={()=>void act('restore')}>{t('custombot.restoreEntry')}</button>{selected?.state==='disabled'&&<button disabled={busy} onClick={()=>void act('trash')}>{t('custombot.moveTrash')}</button>}</>}</div>
  {editing?<>{!selected&&<input aria-label={t('custombot.documentName')} className={field} value={path} onChange={e=>setPath(e.target.value)} placeholder="preferences.md"/>}<DocumentEditor aria-label={t('custombot.memoryContent')} value={text} onChange={e=>setText(e.target.value)}/></>:<pre>{selected?.text}</pre>}
 
+ <p className="mt-2 text-xs text-ink-secondary">{t('custombot.memoryOwner')}: {state.bots.find(b=>b.id===bot)?.name} · {selected?.path} · {t('custombot.memoryImpact')}</p>
  </article>:<div className="knowledge-page-empty">{t('custombot.chooseMemory')}</div>);
  return <div className="knowledge-page-body"><aside className="knowledge-page-sidebar">
  <label>{t('custombot.memoryOwner')}<Select className="w-full" value={bot} disabled={busy||editing} onChange={e=>setBot(e.target.value)}>{state.bots.filter(x=>!x.hidden).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</Select></label>
@@ -38,5 +41,7 @@ export function AssistantMemory({onEditingChange}:{onEditingChange?:(value:boole
  </aside><section className="knowledge-page-content"><div className="knowledge-canvas-heading"><Network size={16}/><span>{t(graphVisible?'custombot.graph':'custombot.graphList')}</span><button data-graph-toggle data-memory-graph-toggle disabled={editing||busy} aria-expanded={graphVisible} onClick={toggleGraph}>{t(graphVisible?'custombot.graphHide':'custombot.graphShow')}</button></div><details className="memory-boundary"><summary><Info size={14}/>{t('custombot.assistantMemory')}</summary><p>{t('custombot.memoryBoundary')}</p></details>{error&&<p role="alert">{error}</p>}
  {<KnowledgeGraph documents={graphDocuments} providedDocuments={graphDocuments} visible={graphVisible} selectedId={selected?.id ?? (editing ? 'new' : '')} onSelect={id=>selectNode(id)} onOpen={id=>selectNode(id,true)} renderReader={()=>reader}/>}
 
+ <button className="mt-3 text-accent underline" disabled={editing||busy} aria-expanded={history} onClick={()=>setHistory(v=>!v)}>{t('custombot.contentHistory')}</button>
+ {history&&!editing&&bot&&<ContentHistory key={bot} botId={bot} onChanged={async()=>{await refresh();setSelected(undefined);}}/>}
  </section></div>;
 }

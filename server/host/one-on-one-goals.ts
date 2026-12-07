@@ -14,7 +14,7 @@ import type { GoalTurns } from "./goal-turns.ts";
 
 export interface OneOnOneGoalDeps {
   store: Pick<Store, "appendMessage" | "bot" | "onChange" | "taskByThread" | "titleTaskFromFirstMessage">;
-  cards: GoalCards;
+  cards: Pick<GoalCards, "start" | "progress" | "finish">;
   turns: GoalTurns;
   /** startTurn would admit a turn in this conversation now, and no teammate it handed work to is still working on it. */
   canStart(botId: string, threadId: string): boolean;

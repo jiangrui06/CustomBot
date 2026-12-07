@@ -22,8 +22,7 @@ describe("desktop agent discovery", () => {
     mkdirSync(join(root, "resources", "glm"), { recursive: true });
     writeFileSync(join(root, "resources", "glm", "zcode.cjs"), "fixture"); writeFileSync(join(root, "resources", "app.asar"), "fixture");
     const [app] = detectDesktopAgents([exe, exe], "", root);
-    expect(app.config.driver).toBe("customAcp"); expect(app.desktopOnly).toBe(true);
-    expect(app.config.config).toBeUndefined();
+    expect(app.config.driver).toBe("customAcp"); expect(app.config.config).toEqual({ cli: expect.stringContaining("zcode-launch.ts") });
     expect(app.installKimi).toBeUndefined();
   });
   it("detects a custom drive installation and prepares the official Kimi CLI without installing", () => {

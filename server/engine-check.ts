@@ -11,11 +11,11 @@ export type EngineCheck = { ok: true } | ({ ok: false; reason?: AiTestReason } &
 
 const PROMPT = "This is a connection check. Reply with the single word OK.";
 const TIMEOUT_MS = 90_000;
-const SIGNED_OUT = /not logged in|please run \/login|\blogin required\b|not signed in|sign in again|invalid api key|invalid_api_key|\b401\b|unauthori[sz]ed/i;
+const SIGNED_OUT = /not logged in|please run \/login|\blogin required\b|\bauthentication required\b|\bauthentication_required\b|\bauth_required\b|not signed in|sign in again|invalid api key|invalid_api_key|\b401\b|unauthori[sz]ed/i;
 
 /** What a failed check says: the provider's own refusal in plain words, a sign-in to make again, or its own short text. */
 export function engineCheckError(name: string, message: string): string {
-  if (SIGNED_OUT.test(message)) return `${name} isn't signed in on this computer anymore. Sign in again, then check again.`;
+  if (SIGNED_OUT.test(message)) return `${name} is not signed in on this computer. Sign in, then check again.`;
   const plain = engineFailureMessage(name, message);
   if (plain) return plain;
   const said = redactSecretsInText(message.replace(/\s+/g, " ").trim()).slice(0, 300);

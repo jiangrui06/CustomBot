@@ -1,9 +1,14 @@
 // A finished sign-in step changes what an engine reports: the next engine list probes its CLI again.
 import { createServer, type Server } from "node:http";
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {acquireTraeDesktop,readTraeTask} from '../trae-desktop-state.ts';
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { instanceConfigs, type AppConfig } from "../config.ts";
+import { AiVerificationRecords,verificationFingerprint } from "../ai-verification-records.ts";
 import type { ProviderAuthenticationStart, ProviderAuthenticationStatus } from "../contracts.ts";
 import { ENGINE_LIST_REUSE_MS, ProviderRegistry } from "../harness/registry.ts";
 import { json, readBody } from "../harness/http.ts";
@@ -14,9 +19,79 @@ import { createInstanceRoutes, type InstanceRouteDeps } from "./instances.ts";
 import { dispatchRoutes } from "./table.ts";
 
 const servers: Server[] = [];
+it('recovers inspection by original task identity when installations moved or disappeared',async()=>{
+ const base=mkdtempSync(join(tmpdir(),'trae-route-'));const first=join(base,'a'.repeat(16)),second=join(base,'b'.repeat(16));
+ try{acquireTraeDesktop(first,'original',{cwd:'C:/test',title:'original',executable:'C:/missing/Trae.exe'});acquireTraeDesktop(second,'other',{cwd:'D:/test',title:'other',executable:'D:/missing/Trae.exe'});
+ const scan=vi.fn(async()=>[]);const fx=await serve({traeRecoveryBase:base,scanLocalApps:scan});
+ const list=await fx.call('GET','/api/instances/trae-desktop/recovery');expect(list.reason).toBe('select-task');expect(list.targets).toHaveLength(2);
+ const selected=await fx.call('GET','/api/instances/trae-desktop/recovery?targetId='+ 'a'.repeat(16));expect(selected.task.task).toBe('original');expect(selected.recoverable).toBe(false);expect(scan).not.toHaveBeenCalled();
+ const refusal=await fetch(fx.base+'/api/instances/trae-desktop/recovery',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({confirmed:true,revision:readTraeTask(first)!.revision})});expect(refusal.status).toBe(409);expect(readTraeTask(first)?.task).toBe('original');
+ }finally{rmSync(base,{recursive:true,force:true});}
+});
+describe('staged CLI changes',()=>{
+ const configured=()=>({instances:{a:{driver:'customAcp',config:{cli:'old-cli'}}}} as AppConfig);
+ const temporary=()=>({load:vi.fn(async()=>{}),get:vi.fn(()=>({instanceId:'a',driverKind:'customAcp',displayName:'Test',models:{default:'default',options:[]}} as never)),disposeAll:vi.fn(async()=>{})});
+ it('writes staged validation results to the shared history',async()=>{
+  const cfg=configured(),records=new AiVerificationRecords();
+  const fx=await serve({cfg,verificationRecords:records,cliChangeRegistry:temporary,cliChangeCheck:async()=>({ok:true}),persistProviderInstance:async(_id,instances)=>{cfg.instances=instances;}});
+  await fx.call('POST','/api/instances/a/cli-change',{cli:'new-cli',expectedCli:'old-cli'});
+  expect(records.view('a',verificationFingerprint(instanceConfigs(cfg).a))?.[0]).toMatchObject({ok:true,state:'historical'});
+ });
+ it('retains the original on failed model validation',async()=>{
+  const cfg=configured(),persist=vi.fn(),temp=temporary();const fx=await serve({cfg,persistProviderInstance:persist,cliChangeRegistry:()=>temp,cliChangeCheck:async()=>({ok:false,reason:'signed_out',error:'login required'})});
+  const res=await fetch(fx.base+'/api/instances/a/cli-change',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cli:'new-cli',expectedCli:'old-cli'})});
+  expect(res.status).toBe(422);expect((await res.json() as any).retained).toBe(true);expect(persist).not.toHaveBeenCalled();expect(cfg.instances?.a.config).toEqual({cli:'old-cli'});expect(temp.disposeAll).toHaveBeenCalled();
+ });
+ it('commits only after validation and restores once without replacing unrelated settings',async()=>{
+  const cfg=configured(),temp=temporary();const fx=await serve({cfg,cliChangeRegistry:()=>temp,cliChangeCheck:async()=>({ok:true}),persistProviderInstance:async(_id,instances)=>{cfg.instances=instances;}});
+  const body=await fx.call('POST','/api/instances/a/cli-change',{cli:'new-cli',expectedCli:'old-cli'});expect(body.verified).toBe(true);expect(cfg.instances?.a.config).toEqual({cli:'new-cli'});
+  expect((await fx.call('GET','/api/instances/a/cli-undo')).undo.token).toBe(body.undoToken);
+  cfg.instances!.other={driver:'customAcp',config:{cli:'unrelated'}};
+  await fx.call('POST','/api/instances/a/cli-restore',{token:body.undoToken});expect(cfg.instances?.a.config).toEqual({cli:'old-cli'});expect(cfg.instances?.other.config).toEqual({cli:'unrelated'});
+  expect((await fx.call('GET','/api/instances/a/cli-undo')).undo).toBeNull();
+  const res=await fetch(fx.base+'/api/instances/a/cli-restore',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:body.undoToken})});expect(res.status).toBe(409);
+ });
+ it('rejects stale settings and permits an explicit unverified save with undo',async()=>{
+  const cfg=configured(),check=vi.fn();const fx=await serve({cfg,cliChangeCheck:check,persistProviderInstance:async(_id,instances)=>{cfg.instances=instances;}});
+  const res=await fetch(fx.base+'/api/instances/a/cli-change',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cli:'new-cli',expectedCli:'stale'})});expect(res.status).toBe(409);
+  const body=await fx.call('POST','/api/instances/a/cli-change',{cli:'new-cli',expectedCli:'old-cli',verify:false});expect(body.verified).toBe(false);expect(body.undoToken).toBeTruthy();expect(check).not.toHaveBeenCalled();
+ });
+ it('validates restoring the default and retains the custom path on failure',async()=>{
+  const cfg=configured(),persist=vi.fn(),check=vi.fn(async()=>({ok:false as const,error:'default unavailable'}));
+  const fx=await serve({cfg,persistProviderInstance:persist,cliChangeRegistry:temporary,cliChangeCheck:check});
+  const res=await fetch(fx.base+'/api/instances/a/cli-change',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cli:'',expectedCli:'old-cli'})});
+  expect(res.status).toBe(422);expect(check).toHaveBeenCalledOnce();expect(persist).not.toHaveBeenCalled();
+ });
+ it('does not overwrite a configuration changed during validation',async()=>{
+  const cfg=configured(),persist=vi.fn();const fx=await serve({cfg,persistProviderInstance:persist,cliChangeRegistry:temporary,cliChangeCheck:async()=>{cfg.instances!.a.config={cli:'concurrent-edit'};return {ok:true};}});
+  const res=await fetch(fx.base+'/api/instances/a/cli-change',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cli:'new-cli',expectedCli:'old-cli'})});
+  expect(res.status).toBe(409);expect(persist).not.toHaveBeenCalled();expect(cfg.instances!.a.config).toEqual({cli:'concurrent-edit'});
+ });
+ it('cancels verification on disconnect without committing',async()=>{
+  const cfg=configured(),persist=vi.fn(),temp=temporary();let started!:()=>void,aborted!:()=>void;
+  const began=new Promise<void>(r=>started=r),cancelled=new Promise<void>(r=>aborted=r);
+  const fx=await serve({cfg,persistProviderInstance:persist,cliChangeRegistry:()=>temp,cliChangeCheck:async(_instance,options)=>{started();await new Promise<void>(r=>options!.signal!.addEventListener('abort',()=>{aborted();r();},{once:true}));return {ok:true};}});
+  const controller=new AbortController();const request=fetch(fx.base+'/api/instances/a/cli-change',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cli:'new-cli',expectedCli:'old-cli'}),signal:controller.signal}).catch(()=>undefined);
+  await began;controller.abort();await request;await cancelled;await new Promise(r=>setImmediate(r));expect(persist).not.toHaveBeenCalled();expect(temp.disposeAll).toHaveBeenCalled();
+ });
+});
 
 describe("local app connection routes", () => {
+  it("rejects service access to desktop recovery before discovery", async () => {
+    const scan = vi.fn(async () => []);
+    const fx = await serve({ scanLocalApps: scan }, { kind: "loopback", scopes: ["admin"], trust: "service" });
+    expect((await fetch(`${fx.base}/api/instances/trae-desktop/recovery`)).status).toBe(403);
+    expect(scan).not.toHaveBeenCalled();
+  });
   const apps = [{ id: "trae" as const, name: "Trae", cli: "C:/Apps/traecli.exe", state: "ready" as const, scanned: [] }];
+  it("does not report a different installation as connected or overwrite the existing one", async () => {
+    const cfg:AppConfig={instances:{"local-trae":{driver:"customAcp",config:{cli:'"D:/old/traecli.exe" --acp'}}}};
+    const persist=vi.fn();const before=JSON.stringify(cfg);
+    const fx=await serve({cfg,scanLocalApps:async()=>apps,persistProviderInstance:persist});
+    const response=await fetch(`${fx.base}/api/instances/local-apps`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:"trae"})});
+    expect(response.status).toBe(409);expect(((await response.json()) as {instanceId:string}).instanceId).toBe("local-trae");
+    expect(JSON.stringify(cfg)).toBe(before);expect(persist).not.toHaveBeenCalled();
+  });
   it("discovers without changing configuration and connects idempotently", async () => {
     const cfg: AppConfig = { instances: {} };
     const persist = vi.fn(async (_id, instances) => { cfg.instances = instances; });
@@ -221,9 +296,11 @@ describe("whether the server can start a bot", () => {
 describe("an engine's check", () => {
   it("goes through the server's tested-AI record, so the welcome's test also settles the new-bot default", async () => {
     const asked: string[] = [];
-    const { call } = await serve({ checkInstance: async (instance) => { asked.push(instance.instanceId); return { ok: false, error: "no answer" }; } });
+    const records=new AiVerificationRecords(),cfg={instances:{a:{driver:'customAcp',config:{cli:'fixture-cli'}}}} as AppConfig;
+    const { call } = await serve({cfg,verificationRecords:records, checkInstance: async (instance) => { asked.push(instance.instanceId); return { ok: false, error: "no answer" }; } });
     expect(await call("POST", "/api/instances/a/check", {})).toEqual({ ok: false, error: "no answer" });
     expect(asked).toEqual(["a"]);
+    expect(records.view('a',verificationFingerprint(instanceConfigs(cfg).a))?.[0]).toMatchObject({ok:false,state:'historical'});
   });
 });
 

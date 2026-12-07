@@ -23,6 +23,7 @@ const args = process.argv.slice(2);
 const mode = process.env.FAKE_NPM_MODE || 'ok';
 appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify({ args, cwd: process.cwd(), secret: process.env.XAI_API_KEY ?? null }) + '\\n');
 if (mode === 'fail') { console.error('npm ERR! code E404\\nnpm ERR! 404 Not Found - registry-token-fixture'); process.exit(1); }
+if (mode === 'old-node') { console.error('npm ERR! code EBADENGINE\\nnpm ERR! engine Required: {"node":">=24.9.0"}\\nnpm ERR! engine Actual: {"node":"v18.18.0","npm":"9.8.1"}'); process.exit(1); }
 if (mode === 'hang' || mode === 'stubborn') { setInterval(() => {}, 1000); }
 else {
   const prefix = args[args.indexOf('--prefix') + 1];
@@ -126,7 +127,7 @@ describe("installing with npm", () => {
     registerPathDir(enginesBinDir(ctx.base));
     await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin", env: { ...process.env, XAI_API_KEY: "workspace-secret" } });
     expect(calls()).toHaveLength(1);
-    expect(calls()[0]!.args).toEqual(["install", "-g", "--prefix", enginesPrefix(ctx.base), "--loglevel=error", "--include=optional", "--allow-scripts=fake-engine", "fake-engine@latest"]);
+    expect(calls()[0]!.args).toEqual(["install", "-g", "--prefix", enginesPrefix(ctx.base), "--loglevel=error", "--engine-strict", "--force=false", "--include=optional", "--allow-scripts=fake-engine", "fake-engine@latest"]);
     // The child reports its cwd resolved; macOS puts the temp dir under /private.
     expect(realpathSync(calls()[0]!.cwd)).toBe(realpathSync(enginesPrefix(ctx.base)));
     expect(calls()[0]!.secret).toBeNull();
@@ -137,6 +138,16 @@ describe("installing with npm", () => {
   it("coalesces concurrent clicks into one npm run", async () => {
     process.env.FAKE_NPM_MODE = "slow";
     await Promise.all([installNpmEngine("fake-engine", { baseDir: ctx.base }), installNpmEngine("fake-engine", { baseDir: ctx.base })]);
+    expect(calls()).toHaveLength(1);
+  });
+
+  it("reports incompatible runtime requirements without retrying installation", async () => {
+    process.env.FAKE_NPM_MODE = "old-node";
+    const failure = await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin" }).catch((error: Error) => error.message);
+    expect(failure).toContain("Node.js or npm version");
+    expect(failure).toContain("reopen CustomBot");
+    expect(failure).toContain(">=24.9.0");
+    expect(failure).toContain("v18.18.0");
     expect(calls()).toHaveLength(1);
   });
 

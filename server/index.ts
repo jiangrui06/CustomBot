@@ -1,3 +1,4 @@
+import { ProjectLeaseStore } from "./project-lease-store.ts";
 import { claimProjectFolder } from "./project-folder-lease.ts";
 import { KnowledgeStore } from "./knowledge.ts";
 import { createKnowledgeRoutes } from "./routes/knowledge.ts";
@@ -620,6 +621,7 @@ import { createAntigravityAccountRoutes } from "./routes/antigravity-accounts.ts
 import { createConfigRoutes } from "./routes/config.ts";
 import { createInstanceRoutes } from "./routes/instances.ts";
 import { createAiAdaptationRoutes } from "./routes/ai-adaptation.ts";
+import { AiVerificationRecords } from "./ai-verification-records.ts";
 import { createMcpConfig } from "./host/mcp-config.ts";
 import { createMcpServerRoutes } from "./routes/mcp-servers.ts";
 import { teamAdminSummary } from "./cloud-team-admin.ts"; import { createConnectionHealthHost } from "./host/connection-health-host.ts"; import { teamVaultReport } from "./host/team-vault-report.ts"; import { createBitwardenVault } from "./host/bitwarden-vault.ts"; import { createBitwardenSecrets } from "./host/bitwarden-secrets.ts";
@@ -2067,7 +2069,8 @@ function settleDirectFollowup(generation: string | undefined, outcome: DirectTur
 const directTurnBots = new Map<string, BotRecord>();
 const turnPromptBytes = new Map<string, { stable: number; volatile: number }>();
 let providerFleetReloading = false;
-const turnResources = new TurnResources(); engineMemory.useTurnOrder(createTurnOrder({ turn: (threadId) => directRequestOwners.get(threadId), unattended: (threadId) => isUnattended(store.botByThread(threadId)?.id, threadId), running: (threadId) => coordinator.runningIn(threadId), roomLine: (threadId) => [...(groupTurnOperations.get(store.groupByThread(threadId)?.id ?? "") ?? [])].some((operation) => operation.threadId === threadId && operation.requestMessageId !== undefined) })); const waitWords = createWaitWords({ language: (threadId) => threadLanguage(threadId), starter: () => cloudPlanTier.starter(), held: (threadId, why) => { coordinator.held(threadId, why); perf.noteHeld(threadId, why.startsWith("plan") ? "plan-limit" : "memory"); }, changed: () => broadcast({ kind: "config", ...configStatus() }) }); engineMemory.useWaits(waitWords);
+const projectLeases = new ProjectLeaseStore(join(process.env.OMB_PROJECT_LEASE_DIR || (process.env.OMB_TEST_SEALED_PATH === "1" ? DATA_DIR : join(process.env.LOCALAPPDATA || DATA_DIR, "CustomBot", "project-leases")), "leases.db"));
+const turnResources = new TurnResources(projectLeases); engineMemory.useTurnOrder(createTurnOrder({ turn: (threadId) => directRequestOwners.get(threadId), unattended: (threadId) => isUnattended(store.botByThread(threadId)?.id, threadId), running: (threadId) => coordinator.runningIn(threadId), roomLine: (threadId) => [...(groupTurnOperations.get(store.groupByThread(threadId)?.id ?? "") ?? [])].some((operation) => operation.threadId === threadId && operation.requestMessageId !== undefined) })); const waitWords = createWaitWords({ language: (threadId) => threadLanguage(threadId), starter: () => cloudPlanTier.starter(), held: (threadId, why) => { coordinator.held(threadId, why); perf.noteHeld(threadId, why.startsWith("plan") ? "plan-limit" : "memory"); }, changed: () => broadcast({ kind: "config", ...configStatus() }) }); engineMemory.useWaits(waitWords);
 const sharedComputerControl = new SharedComputerControl(turnResources, (owner) => store.botByThread(owner.threadId)?.name);
 const phoneHold = createPhoneHold({ onChange: (held) => { phoneGate.holdChanged(held); phoneScreen.holdChanged(held); } });
 const phoneGate = createPhoneGate({ enabled: usbPhoneTakeoverOn, hold: phoneHold, resources: turnResources, claim: claimTurnResource }); onConfigSaved((_before, after) => endHoldUnlessOn(phoneHold, after));
@@ -4472,6 +4475,11 @@ function pageIfThreadChanged(id: string, threadId: string) {
   return messagePage(threadId, DEFAULT_PAGE);
 }
 store.onChange((change) => {
+  if (change.type === "message" || change.type === "message.patch") {
+    for (const operations of groupTurnOperations.values()) for (const operation of operations) {
+      if (operation.threadId === change.threadId) goalCards.observeEvidence(change.threadId, operation.goalRun, change.message);
+    }
+  }
   if (change.type !== "message" && change.type !== "message.patch" && change.type !== "thread" && change.type !== "sections") forgetVisibility();
   personRooms.forgetDeleted(change);
   switch (change.type) {
@@ -6665,6 +6673,7 @@ bus.subscribe((event: RuntimeEvent) => {
       }
       break;
     case "turn.completed": {
+      const projectOwner=turnResourceOwners.get(event.threadId);if(projectOwner)projectOwner.projectSettled=true;
       askCards.settleWaitingOnPersonChips(event.threadId);
       const internal = isInternalTurn(event.threadId);
       clearInternalTurn(event.threadId);
@@ -8347,7 +8356,7 @@ async function beginTurn(
       const startupRecovery = (opts?.automaticRecoveryIndex ?? 0) < startupBackups(liveBot ?? bot, cfg.automaticRecovery).length; const posted = unreadThreadPosts(store.activePath(threadId)); // post_to_thread messages left here since its last run
       const held = limitTakeover.heldAtStart(bot, { instanceId, model }, startupRecovery); // a limit or a sign-out already known: straight to an AI that can carry on, with the reset only when one was named
       if (held) throw held.scope === "signed-out" ? Object.assign(new TurnAuthenticationRefusedError(`signed-out-${randomUUID()}`, `${engineName(instanceId)} is signed out.`, true), userErrorFields(userError("serverError.engine.signedOut", { name: engineName(instanceId) }))) : new TurnUsageLimitRefusedError(`limit-${randomUUID()}`, `${engineName(instanceId)} is at its usage limit.`, held.resetsAt, held.scope, true); perf.noteSetup(threadId, setup.done());
-      await claimProjectFolder(turnResources, resourceOwner, cwd, () => directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId), () => store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: "等待其他成员完成当前项目文件操作" } }));
+      await claimProjectFolder(turnResources, resourceOwner, cwd, () => directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId), (reason) => store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: reason ?? "等待其他成员完成当前项目文件操作" } }));
       const dispatch = await guardTurnDispatch(shareNote.after(savedSteps.dispatch.sendTurn(instance, personLine && !opts?.unattended && !opts?.app?.context && !guestConfined ? { botId: bot.id, message: userMessage, turnText: text, placePicked: wants === "local" && placeSource !== "auto-pin" } : null, {
         threadId,
         botId: bot.id,
@@ -10140,7 +10149,7 @@ async function runClaimedGroupMemberTurn(
   );
   // A setup stall already carries its user-facing reason. Preserve it if the folder wait is cancelled.
   try {
-    if (setupStallReason === undefined) await claimProjectFolder(turnResources, resourceOwner, cwd, () => activeInternalGenerationByThread.get(threadId) === internalGeneration && !isCancelled?.(), () => store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: "等待其他成员完成当前项目文件操作" } }));
+    if (setupStallReason === undefined) await claimProjectFolder(turnResources, resourceOwner, cwd, () => activeInternalGenerationByThread.get(threadId) === internalGeneration && !isCancelled?.(), (reason) => store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: reason ?? "等待其他成员完成当前项目文件操作" } }));
   } catch (error) {
     if (setupStallReason === undefined) throw error;
   }
@@ -10524,6 +10533,7 @@ async function runGroupGoalStep(args: {
   }
   for (;;) {
     const availability = await waitForGroupMemberBot(args.bot, args.operation, (detail) => {
+      run.waitingFor=args.bot.name;
       updateGroupGoalRunProgress(args.operation, `${detail} This goal will continue when they are available.`);
     });
     if (availability === "cancelled") return { ran: false, replyText: "", outcome: "cancelled" };
@@ -10573,12 +10583,18 @@ async function runGroupGoalStep(args: {
             );
           },
           onTurnStarted: (turnId) => {
+            run.responsibleName=args.bot.name;run.waitingFor=undefined;
+            run.evidenceTurns ??= [];
+            if(!run.evidenceTurns.some(step=>step.turnId===turnId))run.evidenceTurns.push({turnId,member:args.bot.name});
+            updateGroupGoalRunProgress(args.operation, `${args.bot.name} is working on team turn ${run.turnCount} of ${run.maxTurns}.`);
             if (coordinatorTurn && !coordinatorTurn.turnId) coordinatorTurn.turnId = turnId;
           },
         },
       );
       // Busy here is a lost claim race, so retry in-step; a parked member is deliberately not retried.
       if (result.outcome === "busy") continue;
+      const evidenceStep=run.evidenceTurns?.at(-1);if(evidenceStep && evidenceStep.member===args.bot.name)evidenceStep.outcome=result.outcome;
+      updateGroupGoalRunProgress(args.operation, `${args.bot.name} is working on team turn ${run.turnCount} of ${run.maxTurns}.`);
       return {
         ran,
         replyText: result.replyText ?? "",
@@ -12032,7 +12048,8 @@ const botCreateRoutes = createBotCreateRoutes({
   storedAvatarExists, defaultSelection, checkedModelSelection, cloudOwnerSession, wireBot, team: CLOUD_TEAM && teamOwners.people ? { name: CLOUD_TEAM.name, people: teamOwners.people } : null,
   personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), chiefChanged: (changed) => chiefRooms.moved(changed),
 });
-ROUTES.push(botCreateRoutes, createAiAdaptationRoutes({ cfg, store, wireBot, describe: describeInstances, createBot: botCreateRoutes, hosted: HOSTED_WORKSPACE || Boolean(CLOUD_HOME), busy: { get: () => providerConfigBusy, set: value => { providerConfigBusy = value; } }, persist: persistProviderInstance }), createTeamOwnerRoutes({ team: CLOUD_TEAM, people: teamOwners.people, store, presence: teamPresence.of, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot,
+const aiVerificationRecords = new AiVerificationRecords(join(DATA_DIR, "ai-verification.json"));
+ROUTES.push(botCreateRoutes, createAiAdaptationRoutes({ projectLeases, verificationRecords: aiVerificationRecords, cfg, store, wireBot, describe: describeInstances, createBot: botCreateRoutes, hosted: HOSTED_WORKSPACE || Boolean(CLOUD_HOME), busy: { get: () => providerConfigBusy, set: value => { providerConfigBusy = value; } }, persist: persistProviderInstance }), createTeamOwnerRoutes({ team: CLOUD_TEAM, people: teamOwners.people, store, presence: teamPresence.of, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot,
   profileOf: (email) => teamHost.people.profile(personKey({ id: "", email })) }));
 ROUTES.push(createBotSettingsRoutes({
   store, cfg, registry, commandAllowlist, commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS, modelSwitched: noTerminal.modelSwitched,
@@ -12277,6 +12294,7 @@ const postiz = createPostiz({ cfg: () => cfg, mcpOAuth, persistMcpServers: persi
   resyncOpenCodeProviderKeys, revokeEngineCapabilities, reloadProviders, broadcast, drainQueuedSends, postiz,
 }); ROUTES.push(createPostizRoutes({ postiz }), configRoutes);
 const instanceRoutes = createInstanceRoutes({
+  verificationRecords: aiVerificationRecords,
   store, cfg, registry, sessions, providerAuthSessions,
   hostedModels: Boolean(hostedModels),
   providerConfigBusy: { get: () => providerConfigBusy, set: (busy) => { providerConfigBusy = busy; } },

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { AiAdaptation } from "./AiAdaptation";
 import { LocalAiApps } from "./LocalAiApps";
+import { ProjectLeaseRecovery } from "./ProjectLeaseRecovery";
 
 /** Keep visited forms mounted: switching views must not abandon a running verification or draft. */
 export function AiConnectionHub({ children, readOnly = false, onConfigure }: { children: ReactNode; readOnly?: boolean; onConfigure?: (instanceId: string) => void }) {
@@ -27,7 +28,7 @@ export function AiConnectionHub({ children, readOnly = false, onConfigure }: { c
     </div>
     {!readOnly && <div id="ai-hub-add" hidden={active !== "add"}>{visited.includes("add") && <AiAdaptation onBrowse={() => setView("connections")} onConfigure={id => { setView("connections"); onConfigure?.(id); }} />}</div>}
     {!readOnly && <div id="ai-hub-desktop" hidden={active !== "desktop"}>
-      {visited.includes("desktop") && <><p className="mb-4 px-4 text-sm text-ink-secondary">{t("aiHub.desktopHint")}</p><LocalAiApps /></>}
+      {visited.includes("desktop") && <><p className="mb-4 px-4 text-sm text-ink-secondary">{t("aiHub.desktopHint")}</p><LocalAiApps /><ProjectLeaseRecovery /></>}
     </div>}
   </div>;
 }

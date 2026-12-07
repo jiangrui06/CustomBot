@@ -15,6 +15,7 @@ import type { GroupGoalRunCardData } from "../../shared/group-goal-run";
 import type { LocaleKey } from "@/locales";
 
 const DETAIL_LIMIT = 280;
+const OUTCOMES: Record<string,LocaleKey> = {settled:"goalOutcome.settled",provider_failed:"goalOutcome.failed",dispatch_failed:"goalOutcome.failed",failed:"goalOutcome.failed",spend_capped:"goalOutcome.limited",stalled:"goalOutcome.blocked",timed_out:"goalOutcome.timedOut",cancelled:"goalOutcome.cancelled",busy:"goalOutcome.waiting",parked:"goalOutcome.paused",unavailable:"goalOutcome.unavailable"};
 
 const COPY = {
   working: { label: "routines.goal.working", tone: "text-accent", border: "border-accent/30" },
@@ -56,7 +57,7 @@ function StatusIcon({ status }: { status: GroupGoalRunCardData["status"] }) {
 }
 
 /** `solo` is a one-on-one chat's run, where the bot works alone; `onStop` ends a working run from the card. */
-export function GoalRunCard({ message, solo = false, onStop }: { message: Message; solo?: boolean; onStop?: () => void }) {
+export function GoalRunCard({ message, solo = false, onStop, onEvidence }: { message: Message; solo?: boolean; onStop?: () => void; onEvidence?: (messageId:string)=>void }) {
   const run = message.goalRun;
   if (!run) {
     const fallback = compact(message.text, DETAIL_LIMIT);
@@ -91,6 +92,15 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
             </span>
           </div>
           {detail && <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-ink-secondary">{detail}</p>}
+          {run.status === "completed" && <p className="mt-1 text-[12px] text-ink-secondary">{t("custombot.goalEvidence")}</p>}
+          {run.responsibleName && <p className="text-xs">{t("custombot.goalResponsible",{name:run.responsibleName})}</p>}
+          {run.waitingFor && <p className="text-xs">{t("custombot.goalWaiting",{name:run.waitingFor})}</p>}
+          {run.evidence && <details className="mt-2 text-xs" data-goal-evidence><summary>{t("custombot.goalReceipts")}</summary><p>{t("custombot.goalReceiptScope")}</p>
+            {run.evidence.turns.map(turn=><p key={turn.turnId}>{turn.member} · {turn.outcome ? t(OUTCOMES[turn.outcome] ?? "goalOutcome.unknown") : t("routines.goal.working")}</p>)}
+            {run.evidence.files.map((file,index)=><p key={`${file.messageId}-${index}`}>{t("custombot.goalAttachment")} · {file.name} {onEvidence && <button className="text-accent underline" onClick={()=>onEvidence(file.messageId)}>{t("custombot.goalSource")}</button>}</p>)}
+            {run.evidence.tools.map(tool=><details key={tool.messageId}><summary>{tool.name} · {t(tool.ok===true?"custombot.goalToolPassed":tool.ok===false?"custombot.goalToolFailed":"custombot.goalToolUnknown")}</summary><pre className="max-h-48 overflow-auto whitespace-pre-wrap">{tool.output}</pre>{onEvidence && <button className="text-accent underline" onClick={()=>onEvidence(tool.messageId)}>{t("custombot.goalSource")}</button>}</details>)}
+            {run.evidence.truncated && <p>{t("custombot.goalMoreEvidence")}</p>}
+          </details>}
           <p className="mt-1 text-[12px] text-ink-tertiary">
             {solo ? `${run.coordinatorName} · ${turns}` : t("routines.goal.coordinating", { name: run.coordinatorName, turns })}
           </p>

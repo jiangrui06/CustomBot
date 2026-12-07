@@ -1,6 +1,6 @@
 # CSV 匯出 · 獨立測試報告（繁體中文）
 
-- 專案：`projects/team-taskboard`
+- 專案：`D:/CustomBot/projects/team-taskboard`
 - 測試負責人：DeepSeek 測試
 - 報告日期：2026-11-27
 - 被測功能：`exportTasksCsv(tasks)` 與「匯出 CSV」UI 入口

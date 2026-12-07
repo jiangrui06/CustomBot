@@ -39,6 +39,17 @@ export function createKnowledgeRoutes(store: KnowledgeStore, allowed: (auth: Par
         return json(res, 200, { hits: store.search(scope, (url.searchParams.get("q") ?? "").slice(0, 4000)) });
       }
       const doc = path.match(/^\/api\/custombot\/knowledge\/documents\/([\w-]+)$/);
+      const history = path.match(/^\/api\/custombot\/knowledge\/documents\/([\w-]+)\/history$/);
+      const revision = path.match(/^\/api\/custombot\/knowledge\/documents\/([\w-]+)\/history\/([\w-]+)$/);
+      if (revision && method === "GET") {
+        const result = store.documentRevision(revision[1]!, revision[2]!);
+        return json(res, result ? 200 : 404, result ?? { error: "修改记录不存在或资料已删除" });
+      }
+      if (history && method === "GET") return json(res, 200, { entries: store.documentHistory(history[1]!, url.searchParams.get("summary") === "1") });
+      if (history && method === "POST") {
+        const body = z.object({ revision: z.string().uuid(), expectedText: z.string() }).parse(await readBody(req, 8 * 1024 * 1024));
+        return json(res, 200, store.revertDocument(history[1]!, body.revision, body.expectedText));
+      }
       if (doc && method === "PUT") {
         const body = z.object({ text: z.string(), expectedText: z.string() }).parse(await readBody(req, 8 * 1024 * 1024));
         return json(res, 200, store.updateDocument(doc[1]!, body.text, body.expectedText));

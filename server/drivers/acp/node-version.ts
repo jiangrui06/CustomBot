@@ -1,9 +1,16 @@
-import { execCli } from "../../procs.ts";
+import { execCli, resolveCli } from "../../procs.ts";
+import { basename } from "node:path";
 
 /** The Node.js version the `node` on `env`'s PATH reports ("20.19.4"); undefined when it can't be read. */
-export function readNodeVersion(env: Record<string, string | undefined>): Promise<string | undefined> {
+export function readNodeVersion(env: Record<string, string | undefined>, cli?: string): Promise<string | undefined> {
+  let node = "node";
+  if (cli && process.platform === "win32") {
+    const command = resolveCli(cli).command;
+    if (!/^node(?:\.exe)?$/i.test(basename(command))) return Promise.resolve(undefined);
+    node = command;
+  }
   return new Promise((resolve) => {
-    execCli("node", ["--version"], { env: env as NodeJS.ProcessEnv, timeout: 5_000 }, (error, stdout) => {
+    execCli(node, ["--version"], { env: env as NodeJS.ProcessEnv, timeout: 5_000 }, (error, stdout) => {
       resolve(error ? undefined : /^v?(\d+\.\d+\.\d+)/.exec(stdout.trim())?.[1]);
     });
   });

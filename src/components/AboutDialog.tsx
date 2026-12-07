@@ -59,6 +59,8 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
         </h2>
         <p className="mt-1 text-[13px] text-ink-secondary">{version}</p>
         {connected && <p className="mt-0.5 text-[13px] text-ink-secondary">{connected}</p>}
+        <p className="mt-2 break-words text-[11px] text-ink-secondary">{t(window.ogb?.app?.source === "installed" ? "about.installedSource" : window.ogb?.app?.source === "development" ? "about.developmentSource" : window.ogb ? "about.unknownSource" : "about.browserSource")}</p>
+        <p className="mt-1 break-words text-[11px] text-ink-secondary">{t("about.bundleBuild", { version: appVersion(), at: typeof __APP_BUILD_TIME__ === "string" ? __APP_BUILD_TIME__ : "unknown" })}</p>
         <p className="mt-3 text-[13px] leading-relaxed text-ink-secondary">
           {t("custombot.aboutDescription")}
         </p>

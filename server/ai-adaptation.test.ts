@@ -19,6 +19,11 @@ describe("AI configuration identity and manual input", () => {
     const rows = includeProviderCandidates([{ instanceId: "managed", config, candidate: { id: "found", name: "Managed", driver: "customAcp", location: "fixture", source: "cli", selectable: true } }], { managed: config }, [{ instanceId: "managed", readOnly: true, snapshot: { state: "available" }, models: { options: [] } }]);
     expect(rows[0].candidate).toMatchObject({ selectable: false, reason: "managed-provider" });
   });
+  it("does not equate generic ACP launcher readiness with account authentication", () => {
+    const config = { driver: "customAcp", config: { cli: "fixture acp" } };
+    const rows = includeProviderCandidates([{ instanceId: "custom", config, candidate: { id: "found", name: "Custom", driver: "customAcp", location: "fixture", source: "cli", selectable: true } }], { custom: config }, [{ instanceId: "custom", snapshot: { state: "available", authenticated: true }, models: { options: [] } }]);
+    expect(rows[0].candidate.authenticated).toBeUndefined();
+  });
   it("ignores display names and key order but distinguishes credentials and launch arguments", () => {
     const a = { driver: "customAcp", displayName: "A", config: { cli: "agent acp" }, environment: { A: "1", B: "2" } };
     expect(aiConfigIdentity(a)).toBe(aiConfigIdentity({ ...a, displayName: "B", environment: { B: "2", A: "1" } }));

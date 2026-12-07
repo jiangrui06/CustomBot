@@ -30,3 +30,8 @@ test("main passes the app's version to the window it opens", () => {
   assert.ok(start >= 0);
   assert.ok(MAIN.slice(start, MAIN.indexOf("],\n", start)).includes("`--omb-app-version=${app.getVersion()}`"));
 });
+test("reports the native source only when explicitly supplied by main", () => {
+  assert.equal(app(LOCAL, ["--omb-app-source=development"]).source, "development");
+  assert.equal(app(LOCAL, ["--omb-app-source=installed"]).source, "installed");
+  assert.equal(app(LOCAL, []).source, undefined);
+});

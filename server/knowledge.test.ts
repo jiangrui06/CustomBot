@@ -8,6 +8,23 @@ const opened: Array<{ store: KnowledgeStore; dir: string }> = [];
 function fixture() { const dir = mkdtempSync(join(tmpdir(), "custombot-knowledge-")); const store = new KnowledgeStore(join(dir, "knowledge.db")); opened.push({ store, dir }); return store; }
 afterEach(() => { for (const { store, dir } of opened.splice(0)) { store.close(); rmSync(dir, { recursive: true, force: true }); } });
 describe("project knowledge", () => {
+  it("tracks edits and imports, supports undo, and protects newer content and other documents", () => {
+    const store = fixture(), library = store.create("History");
+    const doc = store.import(library, "note.md", "before"), other = store.import(library, "other.md", "other");
+    store.import(library, "note.md", "after");
+    const entry = store.documentHistory(doc)[0]!;
+    expect(entry).toMatchObject({ beforeText: "before", canRevert: 1 });
+    expect(() => store.revertDocument(other, String(entry.id), "after")).toThrow();
+    store.updateDocument(doc, "later", "after");
+    expect(() => store.revertDocument(doc, String(entry.id), "after")).toThrow();
+    expect(() => store.revertDocument(doc, String(entry.id), "later")).toThrow();
+    const latest = store.documentHistory(doc)[0]!;
+    expect(store.revertDocument(doc, String(latest.id), "later")).toMatchObject({ text: "after" });
+    for (let i = 0; i < 25; i++) store.import(library, "note.md", `revision ${i}`);
+    expect(store.documentHistory(doc)).toHaveLength(20);
+    store.deleteDocument(doc); expect(store.documentHistory(doc)).toEqual([]);
+    store.lifecycle("documents", doc, "restore"); expect(store.documentHistory(doc)).toHaveLength(20);
+  });
   it("retrieves Chinese facts only inside the explicitly bound scope", () => {
     const store = fixture(); const id = store.create("项目资料");
     store.import(id, "产品说明.md", "海鸥项目的主题颜色是琥珀色，交付日期为十二月八日。");
@@ -42,6 +59,18 @@ describe("project knowledge", () => {
   });
 });
 
+it("loads history summaries without text and restricts revision details to their document", () => {
+ const store=fixture(), lib=store.create("资料"), doc=store.import(lib,"历史.md","旧内容");
+ store.updateDocument(doc,"新内容","旧内容");
+ const entry=store.documentHistory(doc,true)[0]!;
+ expect(entry).not.toHaveProperty("beforeText");
+ expect(entry).toMatchObject({beforeCharacters:3,afterCharacters:3,canRevert:1});
+ expect(store.documentRevision(doc,String(entry.id))).toMatchObject({beforeText:"旧内容",afterText:"新内容"});
+ const other=store.import(lib,"其他.md","其他");
+ expect(store.documentRevision(other,String(entry.id))).toBeUndefined();
+ store.deleteDocument(doc);
+ expect(store.documentRevision(doc,String(entry.id))).toBeUndefined();
+});
 it("edits the existing file, refreshes search and rejects stale/deleted/invalid writes",()=>{
  const store=fixture();const lib=store.create("记忆");const id=store.import(lib,"偏好.md","喜欢蓝色");store.bind("bot:test",[lib]);
  expect(store.updateDocument(id,"喜欢绿色","喜欢蓝色")).toMatchObject({id,text:"喜欢绿色"});

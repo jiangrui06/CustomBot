@@ -6,7 +6,7 @@
 
 ## 1. 目標與範圍
 
-為現有離線任務看板新增「匯出 CSV」。複用已落盤的 `domain.mjs` / `app.mjs` / `index.html`，不引入依賴、不安裝任何東西，僅在專案目錄 `projects/team-taskboard` 內改動。
+為現有離線任務看板新增「匯出 CSV」。複用已落盤的 `domain.mjs` / `app.mjs` / `index.html`，不引入依賴、不安裝任何東西，僅在專案目錄 `D:/CustomBot/projects/team-taskboard` 內改動。
 
 關鍵約束：
 

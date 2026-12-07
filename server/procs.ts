@@ -24,6 +24,7 @@ import { engineHomes } from "./engine-homes/engine-homes.ts";
 import { currentTurn } from "./crash-guard.ts";
 import type { HomedSpawn } from "./engine-homes/layout.ts";
 import { resolveCliSpawn, type ResolvedSpawn } from "./env-path.ts";
+import { bundledNodeEnvironment } from "./engine-node-runtime.ts";
 import { spawnBotWork } from "./oom-score.ts";
 import { noticeFailure } from "./chat-notices.ts";
 import { processBudget } from "./process-room.ts";
@@ -411,6 +412,7 @@ export function spawnCli(
   owner: CliOwner = "openmausbot",
 ): ChildProcessByStdio<Writable, Readable, Readable> {
   const resolved = resolveCli(cli, args);
+  opts = { ...opts, env: bundledNodeEnvironment(resolved.command, opts.env ?? process.env) };
   assertSafeCliArgv(resolved);
   const homed = owner === "bot" || opts.engineHome ? engineHomes.forSpawn(opts.env ?? process.env) : null;
   const env = homed?.env ?? opts.env;
@@ -522,6 +524,7 @@ export function execCli(
   cb: (err: Error | null, stdout: string, stderr?: string) => void,
 ): void {
   const resolved = resolveCli(cli, args);
+  opts = { ...opts, env: bundledNodeEnvironment(resolved.command, opts.env ?? process.env) };
   try {
     assertSafeCliArgv(resolved);
     opts = outsideBoxOptions(resolved.command, opts);

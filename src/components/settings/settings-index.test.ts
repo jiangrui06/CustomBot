@@ -24,8 +24,15 @@ const PEOPLE = {
 };
 
 describe("the pages", () => {
-  it("lists the place's pages, then Your account, then This app, in one fixed order", () => {
-    expect(ids(fullContext())).toEqual([...PLACE_PAGES, "account", "plan", "app", "general", "appearance"]);
+  it("removes the product account page and safely resolves old account links", () => {
+    expect(ids(fullContext())).not.toContain("account");
+    expect(resolveSettingsTarget("account", fullContext())).toEqual({ page: "overview" });
+    for (const query of ["account", "organization", "newsletter", "sign in"]) {
+      expect(find(query).some(hit => hit.entry.page === "account")).toBe(false);
+    }
+  });
+  it("lists place pages, billing and app settings without the removed account page", () => {
+    expect(ids(fullContext())).toEqual([...PLACE_PAGES, "plan", "app", "general", "appearance"]);
   });
 
   it.each(Object.entries(PEOPLE))("keeps the same place pages, in the same order, for %s", (who, ctx) => {
@@ -36,7 +43,7 @@ describe("the pages", () => {
 
   it.each(["local only", "This computer, with My Cloud", "My Cloud's page in the desktop window", "My Cloud in a browser (owner)"] as const)(
     "shows Simple's eleven entries for %s", (who) => {
-      expect(ids({ ...PEOPLE[who], advanced: false })).toEqual(["overview", "devices", "phone", "ai", "vault", "usage", "transfer", "account", "plan", "app", "appearance"]);
+      expect(ids({ ...PEOPLE[who], advanced: false })).toEqual(["overview", "devices", "phone", "ai", "vault", "usage", "transfer", "plan", "app", "appearance"]);
     });
 
   it("is shorter in Simple: the four Advanced pages come back in Advanced, in place", () => {
@@ -112,7 +119,7 @@ describe("the pages", () => {
   });
 
   it("drops the place's pages and Plan & billing for a paired client, which keeps This app", () => {
-    expect(ids(fullContext({ client: true }))).toEqual(["overview", "account", "app", "general", "appearance"]);
+    expect(ids(fullContext({ client: true }))).toEqual(["overview", "app", "general", "appearance"]);
   });
 });
 
@@ -136,9 +143,9 @@ describe("old links", () => {
     expect(where("imageGeneration")).toEqual({ page: "ai", anchor: "images" });
     expect(where("computer")).toEqual({ page: "desktops" });
     expect(where("logins")).toEqual({ page: "vault" });
-    expect(where("cloudAccount")).toEqual({ page: "plan", anchor: "plan" });
-    expect(resolveSettingsTarget("cloudAccount", fullContext({ plan: false }))).toEqual({ page: "account" });
-    expect(where("organization")).toEqual({ page: "account", anchor: "organization" });
+    expect(where("cloudAccount")).toEqual({ page: "overview" });
+    expect(resolveSettingsTarget("cloudAccount", fullContext({ plan: false }))).toEqual({ page: "overview" });
+    expect(where("organization")).toEqual({ page: "overview" });
     expect(where("desktopWorkspaces")).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("backups")).toEqual({ page: "transfer", anchor: "take-out" });
     expect(where("import")).toEqual({ page: "transfer", anchor: "bring-in" });
@@ -168,7 +175,7 @@ describe("search", () => {
   it.each(["notifications", "sounds"])("puts General › Notifications first for “%s”", (query) => expect(first(query)?.anchor).toBe("notifications"));
   it.each(["password", "login"])("puts Vault first for “%s”", (query) => expect(first(query)?.page).toBe("vault"));
   it.each(["dark mode", "night mode"])("puts Light or dark first for “%s”", (query) => expect(first(query)?.id).toBe("light-dark"));
-  it.each(["sign in", "log in", "log out"])("puts Your account first for “%s”", (query) => expect(first(query)?.page).toBe("account"));
+  it.each(["sign in", "log in", "log out"])("does not return the removed account page for “%s”", (query) => expect(find(query).some(hit => hit.entry.page === "account")).toBe(false));
   it.each(["wallpaper", "background"])("puts Sidebar picture first for “%s”", (query) => expect(first(query)?.id).toBe("sidebar-picture"));
   it.each(["cancel", "billing", "invoice", "subscription", "refund"])("puts Plan & billing first for “%s”", (query) => expect(first(query)?.page).toBe("plan"));
   it.each(["voice", "microphone", "dictation"])("puts the Talk shortcut first for “%s” on the desktop", (query) => expect(first(query)?.id).toBe("talk"));

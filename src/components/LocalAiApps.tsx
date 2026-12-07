@@ -5,22 +5,23 @@ import { api } from "@/state/store";
 import { useStoreActions } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import type { LocalAiApp } from "../../server/local-ai-apps";
+import { TraeRecovery } from "./TraeRecovery";
 
-export function LocalAiApps() {
+export function LocalAiApps({ initialApp }: { initialApp?: LocalAiApp } = {}) {
   const { refreshInstances } = useStoreActions();
-  const [apps, setApps] = useState<LocalAiApp[]>([]);
+  const [apps, setApps] = useState<LocalAiApp[]>(initialApp ? [initialApp] : []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Record<string, string>>({});
   const [verified, setVerified] = useState<Record<string, boolean>>({});
-  const [manual, setManual] = useState<Record<string, string>>({});
+  const [manual, setManual] = useState<Record<string, string>>(initialApp?.executable ? { [initialApp.id]: initialApp.executable } : {});
   const scan = async () => {
     setBusy("scan"); setError("");
     try { setApps((await api("/api/instances/local-apps")).apps); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(null); }
   };
-  useEffect(() => { void scan(); }, []);
+  useEffect(() => { if (!initialApp) void scan(); }, []);
   const connect = async (id: string, mode?: "desktop") => {
     const key = mode === "desktop" ? `${id}:desktop` : id;
     setBusy(key); setError(""); setVerified(old => ({ ...old, [key]: false })); setResult(old => ({ ...old, [key]: t("localAi.checking") }));
@@ -28,6 +29,10 @@ export function LocalAiApps() {
       const response = await api("/api/instances/local-apps", { method: "POST", body: JSON.stringify({ id, ...(mode ? { mode } : {}), ...(manual[id]?.trim() ? { path: manual[id].trim() } : {}) }) });
       setApps(response.apps);
       setVerified(old => ({ ...old, [key]: false }));
+      if (mode === "desktop") {
+        setResult(old => ({ ...old, [key]: t("traeRecovery.connected") }));
+        await refreshInstances(); return;
+      }
       const checked = await api(`/api/instances/${response.instanceId}/check`, { method: "POST", body: "{}" });
       setVerified(old => ({ ...old, [key]: checked.ok === true }));
       setResult(old => ({ ...old, [key]: checked.ok === true ? t("localAi.passed") : `${t("localAi.failed")} ${checked.error ?? ""}` }));
@@ -48,6 +53,7 @@ export function LocalAiApps() {
       {app.id === "trae" && <p className="mt-2 text-sm text-ink-secondary">{t("localAi.traeHelp")} <a href="https://docs.trae.cn/cli_agent-client-protocol" target="_blank" rel="noreferrer" className="text-accent underline">{t("localAi.guide")}</a></p>}
       {result[`${app.id}:desktop`] && <p role="status" className="mt-2 text-sm">{t("localAi.traePersonal")}: {result[`${app.id}:desktop`]}</p>}
       {result[app.id] && <p role="status" className="mt-2 text-sm">{result[app.id]}</p>}
+      {app.id === "trae" && <TraeRecovery />}
       <details className="mt-2 text-xs text-ink-secondary"><summary className="cursor-pointer">{t("localAi.details")}</summary><ul className="my-2 break-all">{app.scanned.map(path => <li key={path}>{path}</li>)}</ul><label>{t("localAi.manual")}<input value={manual[app.id] ?? ""} onChange={e => setManual(old => ({ ...old, [app.id]: e.target.value }))} className="mt-1 w-full rounded-lg border border-ink/15 bg-panel p-2" placeholder={app.id === "trae" ? "C:\\…\\traecli.exe" : "C:\\…\\WorkBuddy.exe"} /></label></details>
     </div>)}
   </section>;

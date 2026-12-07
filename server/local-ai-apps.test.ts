@@ -9,6 +9,18 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 const fixture = () => { const root = mkdtempSync(join(tmpdir(), "local-ai-")); roots.push(root); return root; };
 const touch = (path: string) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, "fixture"); return path; };
 describe("local AI app discovery", () => {
+  it.each(["app.asar.unpacked", "app", ""])("finds the named WorkBuddy component in layout %s without executing it", layout => {
+    const exe = touch(join(fixture(), "用户 目录", "WorkBuddy.exe"));
+    const cli = touch(join(dirname(exe), "resources", layout, "cli/dist/codebuddy-lite-wb.mjs"));
+    const app = detectLocalAiApps({platform:"win32",env:{},paths:[exe],traeCli:[]})[0];
+    expect(app).toMatchObject({state:"ready",cli});
+    expect(app.runtimePaths).toContain(cli);
+  });
+  it("reports bounded checked component paths for incomplete installations", () => {
+    const exe=touch(join(fixture(),"WorkBuddy.exe"));
+    const app=detectLocalAiApps({platform:"win32",env:{},paths:[exe],traeCli:[]})[0];
+    expect(app.state).toBe("component-missing");expect(app.runtimePaths).toHaveLength(6);
+  });
   it("creates a separate personal desktop connection without requiring enterprise CLI", () => {
     const exe = touch(join(fixture(), "Trae CN.exe"));
     const app = detectLocalAiApps({ platform: "win32", env: {}, paths: [exe], traeCli: [] })[1];

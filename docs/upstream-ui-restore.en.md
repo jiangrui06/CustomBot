@@ -1,0 +1,7 @@
+# Restore upstream interface
+
+2026-11-26. Following the user’s latest direction, reuse the original OpenMausBot components already in this repository instead of WorkspaceSidebar and the custom ChiefIntro. App uses Sidebar, OptionsCardRow uses HelperIntro, and SetupOffer returns to vertical choices. Responses, reasoning, tool cards and settings retain upstream components.
+
+New assistants use the upstream newBot flow. Project creation and knowledge remain entries in the original plus menu using its existing styling. Existing model configuration, chief, project groups, knowledge data and default Chinese remain unchanged. No dependencies or external code were introduced; existing upstream components retain the repository LICENSE. This explicit user decision supersedes the previous custom sidebar design.
+
+Verification: 122 relevant component tests passed after correcting and retesting an initial deviation from upstream agent creation. Full TypeScript/frontend build passed. Real Chrome verified project/knowledge dialogs, search and no horizontal overflow at 850px. Real Electron verified the upstream sidebar and agent creation persisted to isolated data. Dark theme and every advanced settings page were not tested in this change. Evidence: verification/custombot-0.1/upstream-ui-*.png. Test pages and Electron were closed; development assets are updated and the existing running page needs Ctrl+R. No installer, branch or commit.

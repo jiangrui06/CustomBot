@@ -3,6 +3,7 @@ import { codexEndpointSchema, codexEndpointUpdateSchema, newCodexEndpoint, updat
 import { userError, userErrorFields } from "../user-errors.ts";
 import { modelManifest } from "../model-manifest/manifest.ts";
 import { randomUUID } from "node:crypto";
+import { aiConfigIdentity } from "../ai-adaptation.ts";
 import { providerIconError } from "../../shared/provider-icon.ts";
 import {
   assertSeparateClaudeAccount,
@@ -34,7 +35,12 @@ import type { InstanceConfigMap, ModelSelection, ProviderInstance } from "../con
 import { removeAntigravityProfile } from "../drivers/antigravity-acp.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { findCliCandidates, resetPathCache } from "../env-path.ts";
-import type { ProviderRegistry } from "../harness/registry.ts";
+import { ProviderRegistry } from "../harness/registry.ts";
+import { z } from "zod";
+import { verificationFingerprint, AiVerificationRecords } from "../ai-verification-records.ts";
+import { loadVerificationRegistry } from "../verification-startup.ts";
+import { redactSecretsInText } from "../redact.ts";
+import { instanceConfigs } from "../config.ts";
 import { productName } from "../brand.ts";
 import { checkEngine, type EngineCheck } from "../engine-check.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
@@ -48,6 +54,10 @@ import { PASS, type RouteHandler } from "./table.ts";
 import { scanLocalAiApps, localAiInstance } from "../local-ai-apps.ts";
 
 export interface InstanceRouteDeps {
+  traeRecoveryBase?: string;
+  verificationRecords?: AiVerificationRecords;
+  cliChangeRegistry?: () => Pick<ProviderRegistry,"load"|"get"|"disposeAll">;
+  cliChangeCheck?: typeof checkEngine;
   scanLocalApps?: typeof scanLocalAiApps;
   store: Pick<Store, "bots" | "tasks">;
   cfg: AppConfig;
@@ -73,6 +83,9 @@ export interface InstanceRouteDeps {
 }
 
 export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
+  const verification=deps.verificationRecords??new AiVerificationRecords();
+  const cliChanges=new Set<string>();
+  const cliUndo=new Map<string,{id:string;cli:string;identity:string;expires:number}>();
   const {
     store, cfg, registry, sessions, providerAuthSessions, hostedModels, providerConfigBusy, providerInstancesChanging,
     persistProviderInstance, configStatus, broadcast, testCliBinary, cliProbeEnvironment, threadBusy,
@@ -114,6 +127,28 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   // One updater per executable: Claude instances can share an install, and two self-updates would race its files.
   const claudeUpdatesInFlight = new Set<string>();
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
+    if (path === "/api/instances/trae-desktop/recovery") {
+      if (hostedModels || !ownerOrAdmin(auth) || (auth.kind === "loopback" && auth.trust === "service") || isProxied(req) || !isLoopbackHost(req.socket.remoteAddress) || fromPairedDevice(req, auth)) return json(res, 403, { error: "Only this computer's owner can recover desktop tasks." });
+      res.setHeader("cache-control", "no-store");
+      if (method !== "GET" && method !== "POST") return json(res, 405, { error: "method not allowed" });
+      try {
+        const { pendingTraeTasks, traeDesktopRoot } = await import("../trae-desktop-state.ts");
+        const { inspectTraeTask, recoverTraeTask } = await import("../trae-desktop-recovery.ts");
+        if (method === "POST"&&!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+        const body = method === "POST" ? await readBody(req, 8192) : undefined;
+        const pending=pendingTraeTasks(deps.traeRecoveryBase),targets=pending.map(({targetId,task,error})=>({targetId,task,error}));
+        const targetId=body?.targetId??url.searchParams.get("targetId");
+        const selected=targetId?pending.find(row=>row.targetId===targetId):pending.length===1?pending[0]:undefined;
+        if(!selected){if(method==="POST"||targetId)return json(res,409,{error:"Select the original pending task / 请选择原任务"});return json(res,200,{task:null,recoverable:false,reason:pending.length?"select-task":"idle",targets});}
+        if(selected.error)return json(res,409,{error:selected.error});
+        const root=selected.root;
+        let exe=selected.task?.executable;
+        if(!exe){const apps=await(deps.scanLocalApps??scanLocalAiApps)();exe=apps.find(app=>{try{return Boolean(app.executable)&&traeDesktopRoot(app.executable!)===root;}catch{return false;}})?.executable;}
+        if (method === "GET") return json(res, 200, {...await inspectTraeTask(root, exe),targetId:selected.targetId,targets});
+        if (body?.confirmed !== true || typeof body.revision !== "string" || !/^[a-f0-9]{64}$/.test(body.revision)) return json(res, 400, { error: "Review the original task and explicitly confirm / 请检查原任务后明确确认" });
+        return json(res, 200, { receipt: await recoverTraeTask(root, body.revision, exe),targetId:selected.targetId });
+      } catch (error) { return json(res, 409, { error: error instanceof Error ? error.message : "Recovery failed" }); }
+    }
     if (path === "/api/instances/local-apps" && (method === "GET" || method === "POST")) {
       if (hostedModels || !ownerOrAdmin(auth) || isProxied(req) || !isLoopbackHost(req.socket.remoteAddress) || fromPairedDevice(req, auth)) return json(res, 403, { error: "Only this computer's owner can connect local applications." });
       res.setHeader("cache-control", "no-store");
@@ -130,8 +165,12 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         if (body.path && ![app.executable, app.cli].some(value => value?.toLowerCase() === body.path.toLowerCase())) throw new Error("The selected executable does not belong to this application.");
         const instanceId = body.mode === "desktop" ? "local-trae-desktop" : `local-${app.id}`;
         const instances = persistableInstanceConfigs(cfg);
+        const selected = localAiInstance(app, body.mode);
+        if (instances[instanceId] && aiConfigIdentity(instances[instanceId]) !== aiConfigIdentity(selected)) {
+          return json(res, 409, { error: "This connection points to another installation. Review its provider settings before switching; no configuration was changed. / 当前连接指向另一份安装，请先在提供方设置中核对并切换；本次未修改配置。", instanceId });
+        }
         // Existing connections are never silently overwritten by discovery.
-        if (!instances[instanceId]) { instances[instanceId] = localAiInstance(app, body.mode); await persistProviderInstance(instanceId, instances); }
+        if (!instances[instanceId]) { instances[instanceId] = selected; await persistProviderInstance(instanceId, instances); }
         return json(res, 200, { instanceId, apps, instances: await describeInstances() });
       } catch (error) { return json(res, 400, { error: error instanceof Error ? error.message : "Connection failed" }); }
       finally { providerConfigBusy.set(false); }
@@ -368,7 +407,11 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           // A check is the person asking again: what was last read of the sign-in does not stand in for it.
           instance.forgetAuthentication?.();
           registry.forgetSnapshots();
-          return json(res, 200, await (deps.checkInstance ?? checkEngine)(instance));
+          const runtime=instanceConfigs(cfg)[instanceId];
+          const fingerprint=runtime?verificationFingerprint(runtime):undefined;
+          const checked=await (deps.checkInstance ?? checkEngine)(instance);
+          if(fingerprint)verification.record(instanceId,fingerprint,instance.models.default??"",checked.ok===true,checked.ok===false?checked.reason:undefined);
+          return json(res, 200, checked);
         }
         if (action === "refresh-models") {
           const endpoint = persistableInstanceConfigs(cfg)[instanceId];
@@ -494,6 +537,60 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       }
     }
 
+    const undoRead=/^\/api\/instances\/([\w.-]+)\/cli-undo$/.exec(path);
+    if(method==="GET"&&undoRead){
+      if(hostedModels||!ownerOrAdmin(auth)||(auth.kind==="loopback"&&auth.trust==="service")||isProxied(req)||fromPairedDevice(req,auth)||!isLoopbackHost(req.socket.remoteAddress))return json(res,403,{error:"Local owner only"});
+      res.setHeader("cache-control","no-store");
+      const current=persistableInstanceConfigs(cfg)[undoRead[1]];
+      const found=[...cliUndo].reverse().find(([,r])=>r.id===undoRead[1]&&r.expires>Date.now()&&current&&r.identity===aiConfigIdentity(current));
+      return json(res,200,{undo:found?{token:found[0],expires:found[1].expires}:null});
+    }
+    const cliChange=/^\/api\/instances\/([\w.-]+)\/(cli-change|cli-restore)$/.exec(path);
+    if(method==="POST"&&cliChange){
+      if(hostedModels||!ownerOrAdmin(auth)||(auth.kind==="loopback"&&auth.trust==="service")||isProxied(req)||fromPairedDevice(req,auth)||!isLoopbackHost(req.socket.remoteAddress))return json(res,403,{error:"Only this computer's owner can change local CLI connections."});
+      if(!String(req.headers["content-type"]??"").toLowerCase().startsWith("application/json"))return json(res,415,{error:"content-type must be application/json"});
+      const id=cliChange[1],restore=cliChange[2]==="cli-restore";
+      const parsed=(restore?z.object({token:z.string().uuid()}).strict():z.object({cli:z.string().max(4096).regex(/^[^\r\n\0]*$/),expectedCli:z.string().max(4096),verify:z.boolean().default(true)}).strict()).safeParse(await readBody(req,16384));
+      if(!parsed.success)return json(res,400,{error:"Invalid CLI change"});
+      if(providerConfigBusy.get()||cliChanges.has(id)||busyProviderSelections().some(s=>s.instanceId===id))return json(res,409,{error:"Wait for running tasks or settings updates before switching."});
+      for(const [token,row]of cliUndo)if(row.expires<Date.now())cliUndo.delete(token);
+      const initial=persistableInstanceConfigs(cfg)[id];if(!initial)return json(res,404,{error:"Unknown connection"});
+      const identity=aiConfigIdentity(initial),previousCli=(initial.config as {cli?:string})?.cli??"";
+      const input=parsed.data as {cli?:string;expectedCli?:string;verify?:boolean;token?:string};
+      const undo=input.token?cliUndo.get(input.token):undefined;
+      if(restore?(!undo||undo.id!==id||undo.identity!==identity):input.expectedCli!==previousCli)return json(res,409,{error:"Connection changed or undo expired. Refresh its settings."});
+      const selected=restore?undo!.cli:input.cli!;
+      const staged=withInstanceCli(cfg,id,selected);if(!staged.ok)return json(res,400,{error:"This connection cannot use a custom CLI"});
+      const stagedConfig=instanceConfigs(staged.config)[id],fingerprint=verificationFingerprint(stagedConfig),runtimeIdentity=aiConfigIdentity(stagedConfig);
+      const stop=new AbortController(),closed=()=>{if(!res.writableEnded)stop.abort();};res.on('close',closed);cliChanges.add(id);
+      let temporary:ReturnType<NonNullable<InstanceRouteDeps['cliChangeRegistry']>>|undefined;
+      try{
+        if(!restore&&input.verify){
+          temporary=deps.cliChangeRegistry?.()??new ProviderRegistry(BUILT_IN_DRIVERS);await loadVerificationRegistry(temporary,{[id]:stagedConfig},stop.signal);const instance=temporary.get(id);
+          if(!instance)return json(res,422,{error:"The selected driver could not start; original settings retained."});
+          const checked=await(deps.cliChangeCheck??checkEngine)(instance,{timeoutMs:60000,signal:stop.signal,model:instance.models.default});
+          if(stop.signal.aborted)return;
+          verification.record(id,fingerprint,instance.models.default??"",checked.ok===true,checked.ok===false?checked.reason:undefined);
+          if(checked.ok!==true)return json(res,422,{error:'error' in checked?checked.error:"This engine cannot verify a reply",check:checked,retained:true});
+        }
+        if(stop.signal.aborted)return;
+        if(providerConfigBusy.get()||busyProviderSelections().some(s=>s.instanceId===id))return json(res,409,{error:"Connection became busy; original settings retained."});
+        providerConfigBusy.set(true);providerInstancesChanging.add(id);
+        try{
+          const latest=persistableInstanceConfigs(cfg)[id];
+          if(!latest||aiConfigIdentity(latest)!==identity||verificationFingerprint(instanceConfigs(staged.config)[id])!==fingerprint)return json(res,409,{error:"Configuration or program changed during validation. Retry."});
+          // Rebase onto current settings so another provider's concurrent edits survive.
+          const final=withInstanceCli(cfg,id,selected);if(!final.ok)return json(res,409,{error:"Connection changed"});
+          if(aiConfigIdentity(instanceConfigs(final.config)[id])!==runtimeIdentity)return json(res,409,{error:"Provider credentials changed during validation. Retry."});
+          await persistProviderInstance(id,persistableInstanceConfigs(final.config));
+          if(restore){cliUndo.delete(input.token!);return json(res,200,{restored:true,verified:false});}
+          const token=randomUUID();if(cliUndo.size>=64)cliUndo.delete(cliUndo.keys().next().value!);
+          cliUndo.set(token,{id,cli:previousCli,identity:aiConfigIdentity(persistableInstanceConfigs(final.config)[id]),expires:Date.now()+600000});
+          return json(res,200,{verified:input.verify===true,undoToken:token});
+        }finally{providerInstancesChanging.delete(id);providerConfigBusy.set(false);}
+      }catch(error){if(!stop.signal.aborted)return json(res,400,{error:redactSecretsInText(error instanceof Error?error.message:"CLI change failed").slice(0,1000),retained:true});}
+      finally{res.off('close',closed);try{await temporary?.disposeAll();}finally{cliChanges.delete(id);}}
+    }
     // PATCH /api/instances/:id {cli: "/path/to/cli" | ""}: "" reverts to the driver default. An added OpenAI-compatible
     // server also takes {url, apiKey}: its address changes in place, and its key stays unless the host changes.
     const instancePatch = /^\/api\/instances\/([\w.-]+)$/.exec(path);

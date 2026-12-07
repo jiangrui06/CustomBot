@@ -1,6 +1,6 @@
 # Offline Task Board · Test Report (Final)
 
-- Project: `projects/team-taskboard`
+- Project: `D:/CustomBot/projects/team-taskboard`
 - Tester: DeepSeek 测试
 - Report date: 2026-11-26
 - Build under test: the eight files delivered by Trae in Phase 1
@@ -100,7 +100,7 @@ These limitations do not change the "core functionality passes" verdict, but the
 ## 6. Reproduction commands
 
 ```powershell
-cd projects/team-taskboard
+cd D:/CustomBot/projects/team-taskboard
 node --test domain.test.mjs
 node --check domain.mjs
 node --check app.mjs

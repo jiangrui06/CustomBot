@@ -11,6 +11,7 @@
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { hermesSteerAnswer } from "./hermes.ts";
 import { resolveCustomAcpModels } from "./custom-model-catalog.ts";
+import { splitCliString } from "../../env-path.ts";
 
 const CONFIGURE_HINT =
   'a custom ACP engine needs its command — add "config": { "cli": "<your-agent> acp" } to this instance in config.json, or use Set CLI… under Settings → AI → Providers';
@@ -48,8 +49,11 @@ export const CustomAcpDriver: typeof base = {
     // What the person reads names their agent ("My Agent"), never "Custom (ACP)".
     const name = input.displayName?.trim();
     const steer = input.config.steer === true;
-    return (name || steer
-      ? createAcpDriver({ ...support, ...(name ? { displayName: name } : {}), ...(steer ? { steer: STEER } : {}) })
+    // Native desktop sessions cannot provide a tool-free background check. A
+    // probe would open another project and compete with a person's group task.
+    const desktop = splitCliString(input.config.cli).some(arg => /(?:^|[\\/])trae-desktop-launch\.(?:ts|js)$/.test(arg));
+    return (name || steer || desktop
+      ? createAcpDriver({ ...support, ...(desktop ? { backgroundText: false } : {}), ...(name ? { displayName: name } : {}), ...(steer ? { steer: STEER } : {}) })
       : base).create(input);
   },
 };

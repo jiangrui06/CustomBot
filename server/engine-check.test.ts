@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { checkEngine, engineCheckError } from "./engine-check.ts";
+import { checkEngine, engineCheckError, engineCheckReason } from "./engine-check.ts";
 
 const engine = (generateText?: (prompt: string) => Promise<string>, instanceId = "claude") =>
   ({ instanceId, displayName: "Claude", driverKind: "claudeAgent", generateText: generateText && vi.fn(generateText) });
 
 describe("checking a just-connected engine with one tiny real message", () => {
+  it.each(["WorkBuddy background Authentication required", "authentication_required", "auth_required"])("classifies the real vendor login refusal %s",async message=>{
+    expect(await checkEngine(engine(async()=>{throw new Error(message);}))).toMatchObject({ok:false,reason:"signed_out"});
+    expect(engineCheckReason(message)).toBe("signed_out");
+  });
   it("passes the selected model and aborts a cancelled connection check", async () => {
     const stop = new AbortController();
     let signal: AbortSignal | undefined;
@@ -34,7 +38,7 @@ describe("checking a just-connected engine with one tiny real message", () => {
 
   it("names the exact fix: sign in again, the provider's own refusal in plain words, or what it said", async () => {
     expect(await checkEngine(engine(async () => { throw new Error("Not logged in · Please run /login"); })))
-      .toEqual({ ok: false, reason: "signed_out", error: "Claude isn't signed in on this computer anymore. Sign in again, then check again." });
+      .toEqual({ ok: false, reason: "signed_out", error: "Claude is not signed in on this computer. Sign in, then check again." });
     expect((await checkEngine(engine(async () => { throw new Error("API Error: 402 {\"error\":{\"message\":\"Your credit balance is too low\"}}"); }))))
       .toMatchObject({ ok: false, reason: "credits", error: expect.stringContaining("Your Claude account is out of credits") });
     expect(await checkEngine(engine(async () => ""))).toEqual({ ok: false, reason: "empty", error: "Claude answered with nothing. Check again in a minute." });

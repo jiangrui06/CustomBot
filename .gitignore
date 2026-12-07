@@ -51,3 +51,5 @@ deploy/podman/.env.*
 .env.*.local
 *.pfx
 *.key
+# Local generated sharing archives
+.trae-html-share-packages/

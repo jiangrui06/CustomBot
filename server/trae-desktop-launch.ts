@@ -2,21 +2,21 @@
 // No credential extraction, private cloud API, automatic approval or enterprise CLI fallback.
 import { chromium, type Browser, type Page } from "playwright-core";
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { createServer } from "node:net";
 import readline from "node:readline";
-import { acquireTraeDesktop, canClearTraeDraft, readTraeEndpoint, traeCompletion, traeWorkspace } from "./trae-desktop-state.ts";
+import { acquireTraeDesktop, canClearTraeDraft, readTraeEndpoint, traeCompletion, traeWorkspace, traeDesktopRoot } from "./trae-desktop-state.ts";
+import { prepareTraeConversation, traeConversationState, bindTraeConversation, isTraeConversationTarget } from "./trae-desktop-conversation.ts";
+import { waitForTraeSendReady } from "./trae-desktop-send.ts";
 
 if (process.argv.includes("--version")) { console.log("CustomBot Trae Personal Desktop 0.1.0 experimental"); process.exit(0); }
 const exe = process.argv[2];
 if (process.platform !== "win32" || !exe || !isAbsolute(exe) || !statSync(exe).isFile()) throw new Error("请选择本机 Trae 桌面可执行文件（Windows）。");
-const key = createHash("sha256").update(realpathSync(exe).toLowerCase()).digest("hex").slice(0, 16);
-const root = join(process.env.LOCALAPPDATA || homedir(), "CustomBot", "trae-desktop", key);
+const root = traeDesktopRoot(exe);
 mkdirSync(root, { recursive: true });
-const sessions = new Map<string, string>();
+const sessions = new Map<string, { cwd: string; nativeId?: string }>();
 let active: { session: string; cancelled: boolean } | undefined;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const write = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
@@ -77,27 +77,37 @@ async function request(method: string, params: any = {}): Promise<object> {
   if (method === "initialize") return { protocolVersion: 1, agentCapabilities: { loadSession: false, promptCapabilities: { image: false, audio: false, embeddedContext: false } }, agentInfo: { name: "custombot-trae-personal-desktop", version: "0.1.0" }, authMethods: [] };
   if (method === "session/new") {
     if (typeof params.cwd !== "string" || !isAbsolute(params.cwd) || !statSync(params.cwd).isDirectory()) throw new Error("Trae 个人版协作需要有效的本机项目目录。");
-    const sessionId = randomUUID(); sessions.set(sessionId, realpathSync(params.cwd)); return { sessionId };
+    const sessionId = randomUUID(); sessions.set(sessionId, { cwd: realpathSync(params.cwd) }); return { sessionId };
   }
   if (method === "session/cancel") { if (active && active.session === params.sessionId) active.cancelled = true; return {}; }
   if (method !== "session/prompt") throw new Error("Unsupported method: " + method);
-  const cwd = sessions.get(params.sessionId);
-  if (!cwd) throw new Error("Unknown session");
+  const session = sessions.get(params.sessionId);
+  if (!session) throw new Error("Unknown session");
+  const { cwd } = session;
   if (active) throw new Error("Trae 桌面正在处理另一个任务，请等待结束。");
   if (!Array.isArray(params.prompt) || params.prompt.some((p: any) => p.type !== "text" || typeof p.text !== "string")) throw new Error("个人版桌面连接目前仅支持文字任务。");
   const text = params.prompt.map((p: any) => p.text).join("\n");
   if (!text.trim() || text.length > 180000) throw new Error("任务为空或上下文过长，请缩小任务。");
   const task = randomUUID();
-  const lease = acquireTraeDesktop(root, task);
+  const startedAt = Date.now();
+  // Opt-in local diagnostics: timing and actionability categories only, never prompts.
+  const trace = (stage: string, detail: object = {}) => {
+    const directory = process.env.CUSTOMBOT_TRAE_TRACE_DIR;
+    if (!directory || !isAbsolute(directory)) return;
+    try { mkdirSync(directory, { recursive: true }); appendFileSync(join(directory, `${task}.jsonl`), JSON.stringify({ task, at: Date.now(), elapsedMs: Date.now() - startedAt, stage, ...detail }) + "\n"); } catch { /* Diagnostics must not change dispatch. */ }
+  };
+  trace('start');
+  const { title, file: workspace } = traeWorkspace(root, cwd);
+  const lease = acquireTraeDesktop(root, task, { cwd, title, executable: realpathSync(exe) });
   active = { session: params.sessionId, cancelled: false };
   let browser: Browser | undefined;
   let done = false;
   let sent = false;
   let ownedDraft: { page: Page; text: string } | undefined;
   try {
-    const { title, file: workspace } = traeWorkspace(root, cwd);
     browser = await openDesktop(workspace, title);
     const page = await targetPage(browser, title);
+    trace('window');
     page.setDefaultTimeout(15000);
     const editor = page.locator('.chat-input-v2-input-box-editable[contenteditable="true"]');
     // SOLO replaces the initial composer while restoring the workspace. A visible
@@ -118,6 +128,8 @@ async function request(method: string, params: any = {}): Promise<object> {
     const draft = (await editor.innerText()).trim();
     if (draft) throw new Error(`Trae 输入区存在草稿（${draft.length} 字符），未覆盖内容。`);
     if (await page.locator(".core-task-tail--loading").count()) throw new Error("Trae 窗口已有任务，未发送。");
+    const previousSessions = await prepareTraeConversation(page, session.nativeId, () => !!active?.cancelled);
+    trace('conversation-ready');
     const prompt = `${text}\n\n[CustomBot 桌面协作]\n当前唯一项目目录：${cwd}\n请实际执行上述任务，沿用 Trae 原有审批规则，不更改权限。任务结束时在最终回复末尾原样写 [CUSTOMBOT_DONE:${task}]。若被登录、额度、审批或错误阻塞，请在最终回复明确说明，不要声称完成。不要把此标识写入项目文件。`;
     // Trae's custom composer currently drops paragraphs inserted in one fill.
     // JSON string encoding keeps every character in a single editable paragraph.
@@ -131,24 +143,38 @@ async function request(method: string, params: any = {}): Promise<object> {
     // click waits for overlays without sending; only then record dispatch.
     const send = page.locator(".chat-input-v2-send-button");
     write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "正在等待 Trae 就绪；首次打开项目时，请在 Trae 中确认本次工作区。尚未发送开发任务。\n" } } } });
-    const sendUntil = Date.now() + 5 * 60 * 1000;
-    let actionable = false;
-    while (Date.now() < sendUntil && !active.cancelled) {
-      try { await send.click({ trial: true, timeout: 1000 }); actionable = true; break; }
-      catch { if (page.isClosed()) break; }
-    }
-    if (!actionable || active.cancelled) throw new Error("Trae 尚待工作区信任或其他确认，任务未发送；请在 Trae 完成确认后重试。");
+    trace('send-wait');
+    await waitForTraeSendReady({ trial: timeout => send.click({ trial: true, timeout }), cancelled: () => !!active?.cancelled,
+      blocked: reason => trace('send-blocked', { reason }) });
+    trace('send-ready', { actionable: true });
+    if (!isTraeConversationTarget(await traeConversationState(page), session.nativeId)) throw new Error("Trae 会话已改变，未发送任务。");
+    if ((await editor.innerText()).trim() !== wirePrompt) throw new Error("Trae 草稿已被修改，任务未发送；保留当前内容，请检查后重试。");
+    if (active.cancelled) throw new Error("已取消，Trae 任务未发送。");
     // Persist uncertainty BEFORE send: a failed click may still have reached Trae.
     lease.dispatched();
     sent = true;
     await send.click();
+    trace('dispatched');
+    // A new native task gets its ID only after sending. Do not bind an old task
+    // or accept a result after the user switches to a different conversation.
+    const bindUntil = Date.now() + 15000;
+    let selected: string[] = [];
+    while (Date.now() < bindUntil) {
+      selected = (await traeConversationState(page)).selected;
+      if (selected.length) break;
+      if (active.cancelled) break;
+      await sleep(150);
+    }
+    session.nativeId = bindTraeConversation(selected, previousSessions, session.nativeId);
     const deadline = Date.now() + 15 * 60 * 1000;
     while (Date.now() < deadline) {
       if (active.cancelled) throw new Error("已停止等待。Trae 桌面任务可能仍在执行，请在 Trae 中检查并停止；不会自动重发。");
       if (page.isClosed()) throw new Error("Trae 协作窗口已关闭，结果未确认，不会自动重发。");
+      if (!isTraeConversationTarget(await traeConversationState(page), session.nativeId)) throw new Error("Trae 已切换到其他会话，原任务结果未确认，请检查原任务；不会自动重发。");
       const cards = page.locator(".core-finish-card__summary");
       const answer = await cards.count() ? traeCompletion(await cards.last().innerText(), task, await page.locator(".core-task-tail--loading").count() > 0) : null;
       if (answer) {
+        trace('completed');
         update(params.sessionId, answer);
         done = true;
         return { stopReason: "end_turn" };
@@ -157,6 +183,7 @@ async function request(method: string, params: any = {}): Promise<object> {
     }
     throw new Error("15 分钟内未收到匹配任务的完成回复。请查看 Trae 是否等待审批、登录或额度。不会自动重发。");
   } finally {
+    trace('exit', { sent, done });
     // Remove only our exact unsent draft after a timeout/cancel; never erase
     // user edits or a possibly dispatched task while recovering.
     if (!sent && ownedDraft && !ownedDraft.page.isClosed()) {

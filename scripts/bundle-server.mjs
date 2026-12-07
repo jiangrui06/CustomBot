@@ -43,8 +43,10 @@ const NODE_REQUIRE = {
 const ENTRY_POINTS = [
   "trae-desktop-launch.ts",
   "workbuddy-launch.ts",
+  "zcode-launch.ts",
   "index.ts",
   "message-search.worker.ts",
+  "ai-discovery.worker.ts",
   "text-changes.worker.ts",
   // the `openmausbot` command
   "openmausbot.ts",
@@ -164,6 +166,8 @@ if (existsSync(join(root, "enterprise", "server", "index.ts"))) {
 // The packaged desktop and the container launcher run this bootstrap to turn on Node's compile cache.
 // Copied, not bundled: esbuild would inline index.js into it.
 copyFileSync(join(root, "scripts", "desktop-server-entry.mjs"), join(root, "dist-server", "desktop-entry.mjs"));
+copyFileSync(join(server, "workbuddy-readiness.cjs"), join(root, "dist-server", "workbuddy-readiness.cjs"));
+for (const name of ["zcode-native.cjs", "zcode-acp.cjs"]) copyFileSync(join(server, name), join(root, "dist-server", name));
 
 // The model catalog snapshot (server/model-catalog/catalog.ts) is read from
 // disk, not inlined: 1.5 MB of JSON has no place in index.js. The bundle looks

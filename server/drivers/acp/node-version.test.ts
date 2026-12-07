@@ -16,4 +16,10 @@ describe("readNodeVersion", () => {
   it("reads the version of the node on the PATH", async () => {
     expect(await readNodeVersion(process.env)).toMatch(/^\d+\.\d+\.\d+$/);
   });
+  it("reads an explicitly resolved Node runtime", async () => {
+    expect(await readNodeVersion(process.env, process.execPath)).toBe(process.versions.node);
+  });
+  it.skipIf(process.platform !== "win32")("does not guess a native engine's Node from unrelated PATH", async () => {
+    expect(await readNodeVersion(process.env, "unknown-native-engine.exe")).toBeUndefined();
+  });
 });

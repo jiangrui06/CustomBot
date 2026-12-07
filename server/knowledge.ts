@@ -20,6 +20,7 @@ export class KnowledgeStore {
       for (const column of ["disabled", "deleted"]) if (!columns.some(c => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`);
     }
     this.db.exec(`CREATE TABLE IF NOT EXISTS memory_archive(id TEXT PRIMARY KEY, bot TEXT NOT NULL, path TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL)`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS document_history(id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, before_text TEXT NOT NULL, after_text TEXT NOT NULL, at INTEGER NOT NULL)`);
     ensureSearchIndex(this.db, { table: "documents", fts: "knowledge_fts", view: "knowledge_search", triggerPrefix: "knowledge_fts" });
   }
   close() { this.db.close(); }
@@ -38,10 +39,18 @@ export class KnowledgeStore {
     if (!this.db.prepare("SELECT id FROM libraries WHERE id=? AND deleted=0").get(libraryId)) throw new Error("请先恢复资料库");
     if (!/\.(txt|md|markdown)$/i.test(name) || name.length > 240 || (/[/\\]/.test(name) || name.includes("\0"))) throw new Error("请选择 TXT 或 Markdown 文件名");
     if (!text.trim() || text.includes("\u0000") || Buffer.byteLength(text, "utf8") > 512 * 1024) throw new Error("仅支持非空 UTF-8 文本，每个文件最多 512 KB");
-    const prior = this.db.prepare("SELECT id FROM documents WHERE library_id=? AND name=? AND deleted=0").get(libraryId, name) as { id: string } | undefined;
+    const prior = this.db.prepare("SELECT id,text FROM documents WHERE library_id=? AND name=? AND deleted=0").get(libraryId, name) as { id: string; text: string } | undefined;
     if (prior && !overwrite) throw new Error("同名文件已存在，请更换名称或打开已有文件编辑");
     const id = prior?.id ?? randomUUID();
-    this.db.prepare("INSERT INTO documents(id,library_id,name,text,search_text) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET text=excluded.text,search_text=excluded.search_text").run(id, libraryId, name, text, cjkSearchText(text));
+    this.db.exec("SAVEPOINT knowledge_edit");
+    try {
+      this.db.prepare("INSERT INTO documents(id,library_id,name,text,search_text) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET text=excluded.text,search_text=excluded.search_text").run(id, libraryId, name, text, cjkSearchText(text));
+      if (prior && prior.text !== text) {
+        this.db.prepare("INSERT INTO document_history VALUES (?,?,?,?,?)").run(randomUUID(), id, prior.text, text, Date.now());
+        this.db.prepare("DELETE FROM document_history WHERE document_id=? AND id NOT IN (SELECT id FROM document_history WHERE document_id=? ORDER BY at DESC,rowid DESC LIMIT 20)").run(id, id);
+      }
+      this.db.exec("RELEASE knowledge_edit");
+    } catch (error) { this.db.exec("ROLLBACK TO knowledge_edit; RELEASE knowledge_edit"); throw error; }
     return id;
   }
   updateDocument(id: string, text: string, expectedText: string) {
@@ -52,6 +61,17 @@ export class KnowledgeStore {
     return this.document(id);
   }
   deleteDocument(id: string) { this.lifecycle("documents", id, "delete"); }
+  documentHistory(id: string, summary = false) {
+    return this.db.prepare(`SELECT h.id,h.at,${summary ? "length(h.before_text) AS beforeCharacters,length(h.after_text) AS afterCharacters" : "h.before_text AS beforeText"},h.after_text=d.text AS canRevert FROM document_history h JOIN documents d ON d.id=h.document_id WHERE document_id=? AND d.deleted=0 ORDER BY h.at DESC,h.rowid DESC LIMIT 20`).all(id);
+  }
+  documentRevision(id: string, revision: string) {
+    return this.db.prepare("SELECT h.id,h.before_text AS beforeText,h.after_text AS afterText FROM document_history h JOIN documents d ON d.id=h.document_id WHERE document_id=? AND h.id=? AND d.deleted=0").get(id, revision);
+  }
+  revertDocument(id: string, revision: string, expectedText: string) {
+    const row = this.db.prepare("SELECT before_text,after_text FROM document_history WHERE id=? AND document_id=?").get(revision, id);
+    if (!row || row.after_text !== expectedText) throw new Error("该版本之后已有修改，请刷新后核对，不能覆盖后续内容");
+    return this.updateDocument(id, String(row.before_text), expectedText);
+  }
   lifecycle(table: "libraries" | "documents", id: string, action: "disable" | "enable" | "delete" | "restore") {
     if (!this.db.prepare(`SELECT id FROM ${table} WHERE id=?`).get(id)) throw new Error("内容不存在");
     if (table === "documents" && action === "restore") {

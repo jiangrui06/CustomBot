@@ -268,7 +268,7 @@ export const Transcript = memo(function Transcript({
             </div>
           ) : m.kind === "goal.run" ? (
             <div className="flex justify-start">
-              <GoalRunCard message={m} />
+              <GoalRunCard message={m} onEvidence={messageId=>dispatch({type:"focusMessage",threadId:group.threadId,messageId})} />
             </div>
           ) : m.kind === "routine.run" ? (
             <div className="flex justify-start">

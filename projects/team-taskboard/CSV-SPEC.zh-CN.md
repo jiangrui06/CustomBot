@@ -6,7 +6,7 @@
 
 ## 1. 目标与范围
 
-为现有离线任务看板新增「导出 CSV」。复用已落盘的 `domain.mjs` / `app.mjs` / `index.html`，不引入依赖、不安装任何东西，只在项目目录 `projects/team-taskboard` 内改动。
+为现有离线任务看板新增「导出 CSV」。复用已落盘的 `domain.mjs` / `app.mjs` / `index.html`，不引入依赖、不安装任何东西，只在项目目录 `D:/CustomBot/projects/team-taskboard` 内改动。
 
 关键约束：
 

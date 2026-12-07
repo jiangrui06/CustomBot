@@ -1,6 +1,6 @@
 # 离线任务看板 · 测试报告（最终）
 
-- 项目：`projects/team-taskboard`
+- 项目：`D:/CustomBot/projects/team-taskboard`
 - 测试执行人：DeepSeek 测试
 - 报告日期：2026-11-26
 - 被测版本：Trae 阶段一交付的 8 个文件
@@ -100,7 +100,7 @@ Trae 修改了 1 行测试夹具：任务 a 的描述由 `登录页错误提示`
 ## 六、复现命令
 
 ```powershell
-cd projects/team-taskboard
+cd D:/CustomBot/projects/team-taskboard
 node --test domain.test.mjs
 node --check domain.mjs
 node --check app.mjs

@@ -27,6 +27,10 @@ function message(status: GroupGoalRunCardData["status"], detail?: string): Messa
 }
 
 describe("GoalRunCard", () => {
+  it("shows failed tool evidence and registered attachments without claiming independent verification",()=>{
+    const row=message("completed");row.goalRun!.responsibleName="Worker";row.goalRun!.evidence={turns:[{turnId:"one",member:"Worker",outcome:"provider_failed"}],tools:[{messageId:"tool",name:"test command",ok:false,output:"1 test failed"}],files:[{messageId:"file",name:"result.txt"}],truncated:false};
+    const markup=renderToStaticMarkup(createElement(GoalRunCard,{message:row,onEvidence:()=>{}}));expect(markup).toContain("Turn failed");expect(markup).not.toContain("provider_failed");expect(markup).toContain("Tool returned failure");expect(markup).toContain("1 test failed");expect(markup).toContain("result.txt");expect(markup).toContain("not disk verification");
+  });
   it("shows live goal progress without expanding into a run log", () => {
     const markup = renderToStaticMarkup(createElement(GoalRunCard, {
       message: message("working", "Luna is reviewing the second draft."),
@@ -73,5 +77,10 @@ describe("GoalRunCard", () => {
     };
     expect(renderToStaticMarkup(createElement(GoalRunCard, { message: legacy })))
       .toContain("The channel goal is complete.");
+  });
+  it("separates coordinator completion from independent file and test verification", () => {
+    const markup = renderToStaticMarkup(createElement(GoalRunCard, { message: message("completed") }));
+    expect(markup).toContain("coordinator reported completion");
+    expect(markup).toContain("files and test logs");
   });
 });

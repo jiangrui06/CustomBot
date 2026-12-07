@@ -215,6 +215,18 @@ describe("journalMemoryWrite / readMemoryJournal", () => {
 });
 
 describe("revertMemoryChange", () => {
+  it("refuses to undo over later edits or a recreated deleted file", async () => {
+    const bot = freshBot();
+    const first = journalMemoryWrite(bot, "memory/guard.md", "first", { actor: "person", via: "ui" });
+    journalMemoryWrite(bot, "memory/guard.md", "newer", { actor: "bot", via: "turn" });
+    await flushMemoryJournal(bot);
+    expect(revertMemoryChange(bot, first.entry!.id)).toMatchObject({ ok: false, status: 409 });
+    const deleted = journalMemoryDelete(bot, "memory/guard.md", { actor: "person", via: "ui" });
+    journalMemoryWrite(bot, "memory/guard.md", "recreated", { actor: "bot", via: "turn" });
+    await flushMemoryJournal(bot);
+    expect(revertMemoryChange(bot, deleted!.id)).toMatchObject({ ok: false, status: 409 });
+    expect(readMemoryDoc(bot, "memory/guard.md").text).toBe("recreated");
+  });
   it("restores the earlier text atomically and journals the revert", async () => {
     const bot = freshBot();
     journalMemoryWrite(bot, "memory/y.md", "original\n", { actor: "person", via: "ui" });
@@ -249,6 +261,7 @@ describe("revertMemoryChange", () => {
     const bot = freshBot();
     const row = recordMemoryChange(bot, { path: MEMORY_INDEX, actor: "bot", via: "turn", before: null, after: "hello" });
     ensureWorkspace(bot);
+    writeFileSync(join(workspaceDir(bot), "MEMORY.md"), "hello");
     await flushMemoryJournal(bot);
     expect(revertMemoryChange(bot, row!.id).ok).toBe(true);
     expect(existsSync(join(workspaceDir(bot), "MEMORY.md"))).toBe(true);

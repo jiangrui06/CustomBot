@@ -14,16 +14,16 @@ import type { DataEngine } from "./data/types.ts";
 import { userErrorThrown } from "./user-errors.ts";
 
 /** Each database the server keeps in WAL mode at the data folder's top, and the name of its snapshot. */
-export const SNAPSHOT_DATABASES: Record<string, string> = { "messages.db": "messages-snapshot.db", "runtime.db": "runtime-snapshot.db", "bursts.db": "bursts-snapshot.db" };
+export const SNAPSHOT_DATABASES: Record<string, string> = { "messages.db": "messages-snapshot.db", "runtime.db": "runtime-snapshot.db", "bursts.db": "bursts-snapshot.db", "custombot-knowledge.db": "knowledge-snapshot.db" };
 /** The pages a snapshot copies in one step: every page, as a positive Int32, which is all Node accepts. */
 export const ONE_STEP = 2_147_483_647;
-const LABELS: Record<string, string> = { "messages.db": "message", "runtime.db": "runtime", "bursts.db": "burst" };
+const LABELS: Record<string, string> = { "messages.db": "message", "runtime.db": "runtime", "bursts.db": "burst", "custombot-knowledge.db": "knowledge" };
 
 /** The live WAL and shared-memory files of the snapshotted databases. */
 export const LIVE_DATABASE_SIDECARS = new Set(Object.keys(SNAPSHOT_DATABASES).flatMap((name) => [`${name}-wal`, `${name}-shm`]));
 
 /** Sidecars a backup leaves out, which older backups carried raw beside their database: they still restore, folded into it. */
-export const LEGACY_SIDECARS = new Set(["bursts.db-wal", "bursts.db-shm"]);
+export const LEGACY_SIDECARS = new Set(["bursts.db-wal", "bursts.db-shm", "custombot-knowledge.db-wal", "custombot-knowledge.db-shm"]);
 
 /** One moment of each database, as `snapshot/<snapshot name>` in DELETE mode: never the live file and its log. */
 export async function snapshotDatabases(root: string, snapshot: string): Promise<void> {

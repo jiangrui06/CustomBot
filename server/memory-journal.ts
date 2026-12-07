@@ -358,15 +358,17 @@ export function revertMemoryChange(botId: string, entryId: string, opts: { threa
   if (!entry) return { ok: false, status: 404, error: "no such memory change" };
   if (!entry.canRevert) return { ok: false, status: 400, error: entry.revertUnavailableReason ?? "this change cannot be reverted" };
   try {
+    const current = readMemoryDoc(botId, entry.path);
+    if ((current.exists ? current.hash : null) !== entry.afterHash) return { ok: false, status: 409, error: "Memory changed after this entry. Refresh and review the newer content before undoing / 记忆已有后续修改，请刷新核对后再撤回" };
     if (entry.kind === "created") {
       if (entry.path === MEMORY_INDEX) {
-        const written = journalMemoryWrite(botId, entry.path, "", { actor: "person", via: "revert", threadId: opts.threadId });
+        const written = journalMemoryWrite(botId, entry.path, "", { actor: "person", via: "revert", threadId: opts.threadId, expectedHash: current.hash });
         return { ok: true, entry: written.entry, doc: written.doc };
       }
       const removed = journalMemoryDelete(botId, entry.path, { actor: "person", via: "revert", threadId: opts.threadId });
       return { ok: true, entry: removed, doc: { path: entry.path, text: "", hash: hashMemoryText(""), exists: false } };
     }
-    const written = journalMemoryWrite(botId, entry.path, entry.before ?? "", { actor: "person", via: "revert", threadId: opts.threadId });
+    const written = journalMemoryWrite(botId, entry.path, entry.before ?? "", { actor: "person", via: "revert", threadId: opts.threadId, expectedHash: current.hash });
     return { ok: true, entry: written.entry, doc: written.doc };
   } catch (error) {
     if (error instanceof MemoryStoreError) return { ok: false, status: error.status, error: error.message };

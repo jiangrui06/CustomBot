@@ -1,4 +1,4 @@
-import { chmod, lstat, readFile, readdir } from "node:fs/promises";
+import { chmod, cp, lstat, readFile, readdir } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { LICENSE_FILES } from "./cua-linux-release.mjs";
@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { verifyBrowserBundle } from "./prepare-browser.mjs";
 import { pinnedDuckdbVersion, pinnedOnePasswordVersion, pinnedResvgVersion, verifyDuckdbTree } from "./prepare-duckdb.mjs";
 import { LIPO_ARCH, isMachO, writeThinMachO } from "./mac-thin.mjs";
+import { verifyNodeRuntime } from "./prepare-node-runtime.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -124,6 +125,13 @@ export default async function afterPack(context) {
       : path.join(context.appOutDir, "resources")
   );
   await validateCloudflared(resources, context.electronPlatformName, Boolean(context.packager));
+  if (context.electronPlatformName === "win32" && context.packager) {
+    // electron-builder filters nested node_modules from directory resources.
+    // npm is the runtime payload, not an application development dependency.
+    const stagedNode = fileURLToPath(new URL("../dist-native/node-runtime/win32-x64/", import.meta.url));
+    await cp(stagedNode, path.join(resources, "node-runtime"), { recursive: true });
+    verifyNodeRuntime(path.join(resources, "node-runtime"));
+  }
   const browserRoot = path.join(resources, "browser-engine");
   const hasBrowser = await lstat(browserRoot).then(() => true, (error) => {
     if (error?.code === "ENOENT") return false;

@@ -1,9 +1,11 @@
 import { statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { enginesBinDir } from "./engine-install.ts";
 import { findCliCandidates } from "./env-path.ts";
 import { scanWindowsAiExecutables } from "./local-ai-apps.ts";
 import type { InstanceConfig } from "./contracts.ts";
+import { installationComponents } from "./installation-components.ts";
 
 const file = (path: string) => { try { return statSync(path).isFile(); } catch { return false; } };
 export interface DesktopAgent {
@@ -24,7 +26,8 @@ export function detectDesktopAgents(paths: string[], kimiCli = findCliCandidates
       found.push({ name: cursor ? "Cursor" : "Claude", location: path, config: { driver: cursor ? "cursorAgent" : "claudeAgent" }, desktopOnly: true });
     }
     if (exe === "deepseek harness.exe") {
-      const cli = join(dirname(path), "resources", "runtime", "cli", "bin", "dsh.cmd");
+      const expected = join(dirname(path), "resources", "runtime", "cli", "bin", "dsh.cmd");
+      const cli = installationComponents(join(dirname(path),"resources"),["dsh.cmd"],[expected]).selected ?? expected;
       found.push({ name: "DeepSeek Harness", location: path, config: { driver: "deepseekAgent", displayName: "DeepSeek Harness", config: { cli: '"' + cli + '"' } }, desktopOnly: !file(cli) });
     }
     if (basename(path).toLowerCase() === "kimi code.exe") {
@@ -32,7 +35,11 @@ export function detectDesktopAgents(paths: string[], kimiCli = findCliCandidates
       found.push({ name: "Kimi Code", location: path, config: { driver: "kimiAgent", displayName: "Kimi Code", config: { cli: `"${cli}"` } }, ...(!kimiCli ? { installKimi: true } : {}) });
     }
     if (basename(path).toLowerCase() === "zcode.exe" && file(join(dirname(path), "resources", "glm", "zcode.cjs")) && file(join(dirname(path), "resources", "app.asar"))) {
-      found.push({ name: "ZCode", location: path, desktopOnly: true, config: { driver: "customAcp", displayName: "ZCode" } });
+      const extension = import.meta.url.endsWith(".ts") ? "ts" : "js";
+      const launcher = fileURLToPath(new URL(`./zcode-launch.${extension}`, import.meta.url));
+      const quote = (value: string) => { if (['"', '\r', '\n', '\0'].some(c => value.includes(c))) throw Error("Unsupported application path"); return `"${value}"`; };
+      found.push({ name: "ZCode", location: path, experimentalAdapter: "zcode", config: { driver: "customAcp", displayName: "ZCode",
+        environment: { ELECTRON_RUN_AS_NODE: "1" }, config: { cli: [process.execPath, launcher, path].map(quote).join(" ") } } });
     }
   }
   return found;

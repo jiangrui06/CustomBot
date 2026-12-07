@@ -1,6 +1,6 @@
 # 離線任務看板 · 測試報告（最終）
 
-- 專案：`projects/team-taskboard`
+- 專案：`D:/CustomBot/projects/team-taskboard`
 - 測試執行人：DeepSeek 測試
 - 報告日期：2026-11-26
 - 被測版本：Trae 階段一交付的 8 個檔案
@@ -100,7 +100,7 @@ Trae 修改了 1 行測試資料：任務 a 的描述由 `登錄頁錯誤提示`
 ## 六、重現命令
 
 ```powershell
-cd projects/team-taskboard
+cd D:/CustomBot/projects/team-taskboard
 node --test domain.test.mjs
 node --check domain.mjs
 node --check app.mjs

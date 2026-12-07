@@ -10,6 +10,46 @@ import type { AppConfig } from "../config.ts";
 const servers: Server[] = [];
 afterEach(async () => { await Promise.all(servers.splice(0).map(s => new Promise<void>(r => { s.closeAllConnections(); s.close(() => r()); }))); });
 const candidate = { candidate: { id: "fixture", name: "Fixture", driver: "customAcp", location: "fixture acp", source: "cli" as const, selectable: true }, config: { driver: "customAcp", config: { cli: "fixture acp" } } };
+it("invalidates removed candidates by source without discarding untouched discoveries",async()=>{
+ let results:any[]=[candidate,{...candidate,candidate:{...candidate.candidate,id:"service",source:"local-api"}}];const f=await fixture({discover:async()=>results,describe:async()=>[]});
+ const first=await (await fetch(f.base)).json() as any;expect(first.diagnostics).toContainEqual(expect.objectContaining({source:"providers",state:"ok"}));
+ results=[];await fetch(f.base+"?source=local-api");expect((await f.post({candidateId:"service",name:"Gone"})).status).toBe(409);expect((await f.post({candidateId:"fixture",name:"Kept"})).status).toBe(201);
+ await fetch(f.base+"?source=local-tools");expect((await f.post({candidateId:"fixture",name:"Gone"})).status).toBe(409);
+});
+it("prevents a slow older scan from resurrecting removed candidates",async()=>{
+ let resolve!: (value:any[])=>void;let began!:()=>void;const started=new Promise<void>(r=>began=r);let n=0;const f=await fixture({discover:async()=>{if(n++===0){began();return new Promise(r=>resolve=r)}return []}});
+ const old=fetch(f.base);await started;expect((await fetch(f.base)).status).toBe(200);resolve([candidate]);expect((await old).status).toBe(409);expect((await f.post({candidateId:"fixture",name:"Old"})).status).toBe(409);
+});
+it("does not replace the displayed candidates after a cancelled scan finishes",async()=>{
+ let finish!:(value:typeof candidate[])=>void;let entered!:()=>void;
+ const started=new Promise<void>(resolve=>entered=resolve);let calls=0;
+ const f=await fixture({discover:async()=>{if(calls++===0)return [candidate];entered();return new Promise(resolve=>finish=resolve);}});
+ await fetch(f.base);
+ const closed=new Promise<void>(resolve=>servers.at(-1)!.once('request',(_req,res)=>res.once('close',resolve)));
+ const controller=new AbortController();const pending=fetch(f.base,{signal:controller.signal}).catch(()=>undefined);
+ await started;controller.abort();await pending;await closed;finish([]);
+ await new Promise(resolve=>setImmediate(resolve));
+ expect((await f.post({candidateId:'fixture',name:'Still displayed'})).status).toBe(201);
+});
+it("retries local services independently of provider status and rejects unknown sources",async()=>{
+ const discover=vi.fn(async()=>[]);const describe=vi.fn(async()=>[]);const f=await fixture({discover,describe});
+ expect((await fetch(f.base+"?source=local-api")).status).toBe(200);
+ expect(discover).toHaveBeenCalledWith(expect.any(Object),undefined,expect.any(Function),"local-api");expect(describe).not.toHaveBeenCalled();
+ expect((await fetch(f.base+"?source=unknown")).status).toBe(400);expect(discover).toHaveBeenCalledTimes(1);
+});
+
+it("keeps local discoveries when provider status fails and returns repair diagnostics", async () => {
+ const f=await fixture({describe:async()=>{throw Error("private credential failure");}});
+ const response=await fetch(f.base); const value=await response.json() as any;
+ expect(response.status).toBe(200); expect(value.candidates).toHaveLength(1);
+ expect(value.diagnostics).toContainEqual(expect.objectContaining({source:"providers",state:"failed"}));
+ expect(JSON.stringify(value)).not.toContain("private credential");
+});
+it("returns partial discoveries when provider status never resolves",async()=>{
+ const f=await fixture({describe:()=>new Promise(()=>{}),statusTimeoutMs:20});
+ const response=await fetch(f.base);const value=await response.json() as any;
+ expect(response.status).toBe(200);expect(value.candidates).toHaveLength(1);expect(value.diagnostics).toContainEqual(expect.objectContaining({source:"providers",state:"failed"}));
+});
 
 it("verifies the exact configured API account with routed workspace credentials without persisting or exposing them", async () => {
   const cfg: AppConfig = { instances: { first: { driver: "groq" }, second: { driver: "groq" } }, groq: { key: "coverage-secret" } };
@@ -55,6 +95,18 @@ async function fixture(extra: Partial<AiAdaptationDeps> = {}, auth: RequestAuth 
   return { cfg, bots, check, persist, create, dispose, base, post };
 }
 describe("AI adaptation transaction", () => {
+  it("rechecks a reused bot and preserves it when its account can no longer answer", async () => {
+    const f = await fixture(); await fetch(f.base);
+    const body = { candidateId: "fixture", name: "Existing" };
+    expect((await f.post(body)).status).toBe(201);
+    f.check.mockResolvedValueOnce({ ok: false, reason: "signed_out", error: "Sign in again" });
+    const failed = await f.post(body);
+    expect(failed.status).toBe(422);
+    expect(await failed.json()).toMatchObject({ check: { ok: false, reason: "signed_out" } });
+    expect(f.bots.size).toBe(1); expect(f.create).toHaveBeenCalledOnce();
+    expect(await (await f.post(body)).json()).toMatchObject({ existing: true, verified: true });
+    expect(f.create).toHaveBeenCalledOnce();
+  });
   it("installs only after selection, then verifies; install failure cannot create a Bot", async () => {
     const installKimi = vi.fn(async () => {});
     const f = await fixture({ discover: async () => [{ ...candidate, installKimi: true }], installKimi });
@@ -74,7 +126,7 @@ describe("AI adaptation transaction", () => {
     expect(f.check.mock.calls[0]?.[1]).toMatchObject({ model: "chosen" });
     expect(result.bot.modelSelection.model).toBe("chosen"); expect(f.bots.size).toBe(1);
     expect((await (await f.post(body)).json() as { existing: boolean }).existing).toBe(true);
-    expect(f.check).toHaveBeenCalledTimes(1); expect(f.persist).toHaveBeenCalledTimes(1); expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.check).toHaveBeenCalledTimes(2); expect(f.persist).toHaveBeenCalledTimes(1); expect(f.create).toHaveBeenCalledTimes(1);
   });
   it("keeps an installed Kimi runtime for authentication retries without reinstalling", async () => {
     const installKimi = vi.fn(async () => {});
@@ -119,5 +171,5 @@ it("rejects relative directories and forwards a selected directory to discovery"
   expect((await fetch(f.base + "?folder=relative")).status).toBe(400);
   expect(discover).not.toHaveBeenCalled();
   expect((await fetch(f.base + "?folder=" + encodeURIComponent(process.cwd()))).status).toBe(200);
-  expect(discover.mock.calls[0]).toEqual([expect.any(Object), process.cwd()]);
+  expect(discover.mock.calls[0]).toEqual([expect.any(Object), process.cwd(), expect.any(Function)]);
 });

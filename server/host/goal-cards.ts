@@ -8,8 +8,12 @@ import { buildNotification, type Notification } from "../notify.ts";
 import type { RoutineManager, RoutineRun } from "../routines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "../server-lines.ts";
+import { goalRunEvidence } from "../goal-run-evidence.ts";
 
 export interface LiveGoalRun {
+  responsibleName?: string;
+  waitingFor?: string;
+  evidenceTurns?: NonNullable<GroupGoalRunCardData["evidence"]>["turns"];
   runId: string;
   cardMessageId: string;
   goal: string;
@@ -48,6 +52,20 @@ const GOAL_STATE: Record<GroupGoalRunStatus, ServerLineKey> = {
 
 export function createGoalCards(deps: GoalCardDeps) {
   const { store } = deps;
+  const pendingEvidence = new Map<string, ReturnType<typeof setTimeout>>();
+  function observeEvidence(threadId: string, run: LiveGoalRun | undefined, message: Message) {
+    if (!run || run.finished || message.role !== "bot" || (!message.tool && !message.attachments?.length) || !run.evidenceTurns?.some(turn => turn.turnId === (message.turnId ?? message.sentInTurn))) return;
+    if (pendingEvidence.has(run.runId)) return;
+    const timer = setTimeout(() => {
+      pendingEvidence.delete(run.runId);
+      if (run.finished) return;
+      const current = store.messagesFor(threadId).find(row => row.id === run.cardMessageId)?.goalRun;
+      if (!current) return;
+      const evidence = goalRunEvidence(store.messagesFor(threadId), run.evidenceTurns ?? []);
+      if (JSON.stringify(current.evidence) !== JSON.stringify(evidence)) store.patchMessage(threadId, run.cardMessageId, {goalRun:{...current,evidence}});
+    }, 250);
+    timer.unref(); pendingEvidence.set(run.runId, timer);
+  }
 
   function start(threadId: string, coordinator: Pick<BotRecord, "id" | "name" | "color">, goal: string, runId: string): LiveGoalRun {
     const startedAt = Date.now(), language = conversationLanguage(threadId);
@@ -93,9 +111,12 @@ export function createGoalCards(deps: GoalCardDeps) {
   ): void {
     if (!run || run.finished) return;
     run.finished = true;
+    clearTimeout(pendingEvidence.get(run.runId)); pendingEvidence.delete(run.runId);
     const finishedAt = Date.now();
     const safeDetail = redactSecretsInText(detail.trim()).slice(0, 500);
     const card: GroupGoalRunCardData = {
+      responsibleName:run.responsibleName, waitingFor:undefined,
+      evidence:goalRunEvidence(store.messagesFor(threadId),run.evidenceTurns ?? []),
       runId: run.runId,
       goal: redactSecretsInText(run.goal),
       status,
@@ -147,11 +168,14 @@ export function createGoalCards(deps: GoalCardDeps) {
     const safeDetail = redactSecretsInText(detail.trim()).slice(0, 500);
     const current = store.messagesFor(threadId).find((message: Message) => message.id === run.cardMessageId);
     const fields = detailFields(safeDetail, text);
-    if (current?.goalRun?.status === "working" && current.goalRun.detail === safeDetail && current.goalRun.detailCode === fields.detailCode
+    const evidence = goalRunEvidence(store.messagesFor(threadId), run.evidenceTurns ?? []);
+    if (current?.goalRun?.status === "working" && current.goalRun.responsibleName===run.responsibleName && current.goalRun.waitingFor===run.waitingFor && JSON.stringify(current.goalRun.evidence)===JSON.stringify(evidence) && current.goalRun.detail === safeDetail && current.goalRun.detailCode === fields.detailCode
       && JSON.stringify(current.goalRun.detailParams) === JSON.stringify(fields.detailParams)) return;
     store.patchMessage(threadId, run.cardMessageId, {
       text: serverLine(conversationLanguage(threadId), "server.teammates.goal.working", { detail: safeDetail || redactSecretsInText(run.goal) }),
       goalRun: {
+        responsibleName:run.responsibleName, waitingFor:run.waitingFor,
+        evidence,
         runId: run.runId,
         goal: redactSecretsInText(run.goal),
         status: "working",
@@ -165,7 +189,7 @@ export function createGoalCards(deps: GoalCardDeps) {
     });
   }
 
-  return { start, finish, progress };
+  return { start, finish, progress, observeEvidence };
 }
 
 export type GoalCards = ReturnType<typeof createGoalCards>;

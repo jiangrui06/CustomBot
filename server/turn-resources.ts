@@ -1,4 +1,6 @@
 export type TurnOwner = {
+  /** A matching provider terminal event, not merely a request to stop waiting. */
+  projectSettled?: boolean;
   threadId: string;
   generation: string;
   /** Already reported: Claude settles the follow-up interrupt as exit_before_result, which must not read as a second failure. */
@@ -8,10 +10,14 @@ export type TurnOwner = {
 
 /** Whole-turn claims on app-managed resources (a desktop, a browser session, a phone), so a screenshot and its click see the same desktop. Not a shell sandbox. */
 export class TurnResources {
+  private projectLeases?: {claim(resource:string,owner:TurnOwner):boolean;release(resource:string,owner:TurnOwner):void};
+  constructor(projectLeases?: {claim(resource:string,owner:TurnOwner):boolean;release(resource:string,owner:TurnOwner):void}) { this.projectLeases=projectLeases; }
   private readonly owners = new Map<string, TurnOwner>();
   private readonly heldSince = new Map<string, number>();
   /** Only turns actually waiting: a lazy claim that failed once and moved on must not block the front. */
   private readonly waiters = new Map<string, TurnOwner[]>();
+  private readonly waitOrder = new Map<string, number>();
+  private nextWaitOrder = 0;
   private readonly waitStats = new Map<string, { ewmaMs: number; samples: number }>();
   private readonly claimListeners = new Set<(resource: string, owner: TurnOwner) => void>();
 
@@ -25,15 +31,18 @@ export class TurnResources {
     const queue = this.waiters.get(resource);
     if (!queue) {
       this.waiters.set(resource, [owner]);
+      this.waitOrder.set(waitKey(resource, owner), ++this.nextWaitOrder);
       return 1;
     }
     const index = queue.findIndex(waiting => sameOwner(waiting, owner));
     if (index >= 0) return index + 1;
     queue.push(owner);
+    this.waitOrder.set(waitKey(resource, owner), ++this.nextWaitOrder);
     return queue.length;
   }
 
   stopWaiting(resource: string, owner: TurnOwner): void {
+    this.waitOrder.delete(waitKey(resource, owner));
     const queue = this.waiters.get(resource);
     if (!queue) return;
     const next = queue.filter(waiting => !sameOwner(waiting, owner));
@@ -62,6 +71,15 @@ export class TurnResources {
   }
 
   blocker(resource: string, owner: TurnOwner): TurnOwner | undefined {
+    if (resource.startsWith("project-folder:")) {
+      const folder = resource.slice("project-folder:".length).replace(/\\/g, "/").replace(/\/$/, "");
+      for (const [key, holder] of this.owners) {
+        if (!key.startsWith("project-folder:") || sameOwner(holder, owner)) continue;
+        const held = key.slice("project-folder:".length).replace(/\\/g, "/").replace(/\/$/, "");
+        if (folder === held || folder.startsWith(held + "/") || held.startsWith(folder + "/")) return holder;
+      }
+      return undefined;
+    }
     const current = this.owners.get(resource);
     return current && !sameOwner(current, owner) ? current : undefined;
   }
@@ -70,11 +88,21 @@ export class TurnResources {
     if (this.blocker(resource, owner)) return false;
     const existing = this.owners.get(resource);
     if (existing && sameOwner(existing, owner)) return true;
+    if (resource.startsWith("project-folder:")) {
+      const ticket = this.waitOrder.get(waitKey(resource, owner)) ?? Infinity;
+      for (const [key, waiters] of this.waiters) {
+        const first = waiters[0];
+        if (first && !sameOwner(first, owner) && projectOverlap(resource, key) &&
+            (this.waitOrder.get(waitKey(key, first)) ?? Infinity) < ticket) return false;
+      }
+    }
     // A current holder's revalidation never loses its own claim to this queue.
     const queue = this.waiters.get(resource);
     if (queue?.length && !sameOwner(queue[0]!, owner)) return false;
+    if(resource.startsWith("project-folder:") && this.projectLeases && !this.projectLeases.claim(resource,owner))return false;
     if (queue?.length) {
       queue.shift();
+      this.waitOrder.delete(waitKey(resource, owner));
       if (!queue.length) this.waiters.delete(resource);
     }
     this.owners.set(resource, owner);
@@ -107,6 +135,7 @@ export class TurnResources {
 
   release(owner: TurnOwner): void {
     for (const [key, queue] of this.waiters) {
+      this.waitOrder.delete(waitKey(key, owner));
       const next = queue.filter(waiting => !sameOwner(waiting, owner));
       if (next.length) this.waiters.set(key, next);
       else this.waiters.delete(key);
@@ -122,6 +151,7 @@ export class TurnResources {
   }
 
   private drop(resource: string): void {
+    const owner=this.owners.get(resource);if(owner)this.projectLeases?.release(resource,owner);
     this.owners.delete(resource);
     this.heldSince.delete(resource);
   }
@@ -133,4 +163,12 @@ export class TurnResources {
 
 function sameOwner(a: TurnOwner, b: TurnOwner): boolean {
   return a.threadId === b.threadId && a.generation === b.generation;
+}
+
+function waitKey(resource: string, owner: TurnOwner) { return JSON.stringify([resource, owner.threadId, owner.generation]); }
+function projectOverlap(a: string, b: string) {
+  if (!b.startsWith("project-folder:")) return false;
+  const clean = (value: string) => value.replace(/\\/g, "/").replace(/\/$/, "");
+  a = clean(a); b = clean(b);
+  return a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
 }

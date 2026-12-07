@@ -12,6 +12,7 @@ import { augmentedPath, findCliCandidates, registerPathDir, resetPathCache, whic
 import { botBox } from "./bot-box/box.ts";
 import { orderImageEngines } from "./image-engines.ts";
 import { execCli, killCliTree, spawnCli } from "./procs.ts";
+import { bundledNodeRuntime, registerManagedNodePrefix } from "./engine-node-runtime.ts";
 
 const MAX_OUTPUT = 64 * 1024;
 export const NPM_INSTALL_TIMEOUT_MS = 10 * 60_000;
@@ -49,6 +50,7 @@ export function npmCopyVersion(pkg: string, baseDir = DATA_DIR): string | null {
  * with OMB_IMAGE_ENGINES=1 (image-engines.ts). A standalone build the app installed goes last instead, so a copy the
  * person installs themselves takes over. */
 export function registerEnginesBinDir(baseDir = DATA_DIR, releases: readonly StandaloneRelease[] = STANDALONE_RELEASES): void {
+  registerManagedNodePrefix(enginesBinDir(baseDir));
   registerPathDir(enginesBinDir(baseDir));
   orderImageEngines(baseDir);
   registerStandaloneBinDirs(baseDir, releases);
@@ -84,7 +86,7 @@ export function npmPackageOf(install: EngineInstall | undefined): string | null 
 }
 
 export function npmAvailable(): boolean {
-  return findCliCandidates("npm").length > 0;
+  return bundledNodeRuntime() !== null || findCliCandidates("npm").length > 0;
 }
 
 export type ServerInstall = NonNullable<EngineInstall["server"]>;
@@ -164,7 +166,9 @@ export function npmEnvironment(base: NodeJS.ProcessEnv = process.env, path: stri
 /** npm 11 skips a dependency's install script unless the package is named here (Claude Code needs one), and Codex ships
  * its native binary as a platform optional dependency, which a user-level `omit=optional` must not drop. */
 export function npmInstallArgs(prefix: string, pkg: string, version = "latest"): string[] {
-  return ["install", "-g", "--prefix", prefix, "--loglevel=error", "--include=optional", `--allow-scripts=${pkg}`, `${pkg}@${version}`];
+  // Let npm check the runtime it actually uses (including a shim's adjacent Node),
+  // before lifecycle scripts run. A user's force=true must not bypass this check.
+  return ["install", "-g", "--prefix", prefix, "--loglevel=error", "--engine-strict", "--force=false", "--include=optional", `--allow-scripts=${pkg}`, `${pkg}@${version}`];
 }
 
 /** The version npm's `latest` tag names for `pkg` now. */
@@ -187,6 +191,7 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
   const timeoutMs = options.timeoutMs ?? NPM_INSTALL_TIMEOUT_MS;
   await runInstall(pkg, args, env, prefix, timeoutMs);
   const binDir = enginesBinDir(options.baseDir);
+  registerManagedNodePrefix(binDir);
   registerPathDir(binDir);
   orderImageEngines(options.baseDir ?? DATA_DIR);
   resetPathCache();
@@ -207,6 +212,12 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
 async function runInstall(pkg: string, args: string[], env: NodeJS.ProcessEnv, prefix: string, timeoutMs: number): Promise<void> {
   const result = await runNpm(args, env, prefix, timeoutMs);
   if (result.code !== 0) {
+    if (/\bEBADENGINE\b/.test(stripVTControlCharacters(result.output))) {
+      const repair = bundledNodeRuntime()
+        ? "This installation uses CustomBot's bundled runtime. Update CustomBot or use a compatible tool version; changing the system Node.js will not change this runtime."
+        : "Update Node.js with npm, reopen CustomBot, and try again. If a newer Node.js is already installed, check the Node.js and npm paths used by this app.";
+      throw new Error(`Cannot install ${pkg}: the Node.js or npm version used by this installer does not meet the package requirements. ${repair}${tail(result.output)}`);
+    }
     throw new Error(`npm could not install ${pkg} on this server.${tail(result.output)}`);
   }
 }
@@ -234,12 +245,13 @@ export function runNpm(args: string[], env: NodeJS.ProcessEnv, cwd: string, time
   return new Promise((resolveRun, rejectRun) => {
     let child: ReturnType<typeof spawnCli>;
     try {
-      const command = process.platform === "win32" ? whichWin("npm", env) : "npm";
+      const runtime = bundledNodeRuntime();
+      const command = runtime?.node ?? (process.platform === "win32" ? whichWin("npm", env) : "npm");
       if (!command) {
         rejectRun(new Error("npm is not installed on this server. Install Node.js with npm for the user running OpenMausBot, then try again."));
         return;
       }
-      child = spawnCli(command, args, { env, cwd, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawnCli(command, runtime ? [runtime.npm, ...args] : args, { env, cwd, stdio: ["pipe", "pipe", "pipe"] });
     } catch {
       rejectRun(new Error("npm could not start on this server. Install Node.js with npm for the user running OpenMausBot, then try again."));
       return;

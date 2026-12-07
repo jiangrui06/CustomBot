@@ -12,6 +12,9 @@ export type GroupGoalRunStatus =
   | "failed";
 
 export interface GroupGoalRunCardData {
+  responsibleName?: string;
+  waitingFor?: string;
+  evidence?: { tools: Array<{ messageId: string; name: string; ok?: boolean; output?: string }>; files: Array<{ messageId: string; name: string }>; turns: Array<{ turnId: string; member: string; outcome?: string }>; truncated: boolean };
   runId: string;
   goal: string;
   status: GroupGoalRunStatus;

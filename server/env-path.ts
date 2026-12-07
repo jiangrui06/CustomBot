@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { basename, delimiter, dirname, extname, join } from "node:path";
 import { homeProgramsDistrusted, serverMayRunFrom } from "./bot-box/program-trust.ts";
 import { resolvePortableHermes } from "./portable-hermes.ts";
+import { managedNodeForPrefix } from "./engine-node-runtime.ts";
 
 function nvmBinDirs(home: string): string[] {
   try {
@@ -225,12 +226,15 @@ export function findCliCandidates(name: string, path: string = augmentedPath()):
   if (/[/\\]/.test(name) || /^[a-zA-Z]:/.test(name)) return [name];
   const exts = process.platform === "win32" ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean) : [""];
   const out: string[] = [];
-  for (const dir of path.split(delimiter)) {
+  const seen = new Set<string>();
+  for (const raw of path.split(delimiter)) {
+    const dir = process.platform === "win32" ? raw.trim().replace(/^"(.*)"$/, "$1") : raw;
     if (!dir) continue;
-    for (const ext of exts) {
+    for (const ext of process.platform === "win32" && extname(name) ? ["", ...exts] : exts) {
       const p = join(dir, name + ext);
-      if (existsSync(p)) {
-        out.push(p);
+      if (isFile(p)) {
+        const key = process.platform === "win32" ? p.toLowerCase() : p;
+        if (!seen.has(key)) { out.push(p); seen.add(key); }
         break;
       }
     }
@@ -288,7 +292,8 @@ export function whichWin(cli: string, env?: NodeJS.ProcessEnv): string | null {
   };
   if (/[\\/]/.test(cli) || /^[a-zA-Z]:/.test(cli)) return probe(cli);
   const path = env ? (env.PATH ?? env.Path ?? "") : augmentedPath();
-  for (const dir of path.split(delimiter)) {
+  for (const raw of path.split(delimiter)) {
+    const dir = raw.trim().replace(/^"(.*)"$/, "$1");
     if (!dir) continue;
     const hit = probe(join(dir, cli));
     if (hit) return hit;
@@ -298,6 +303,8 @@ export function whichWin(cli: string, env?: NodeJS.ProcessEnv): string | null {
 
 /** In a packaged app process.execPath is Electron and must never be mistaken for node.exe. */
 function nodeExe(near: string, env?: NodeJS.ProcessEnv): string | null {
+  const managed = managedNodeForPrefix(near);
+  if (managed) return managed;
   const local = join(near, "node.exe");
   if (isFile(local)) return local;
   const onPath = whichWin("node.exe", env);

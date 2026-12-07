@@ -1,13 +1,17 @@
 // Run the installed WorkBuddy runtime; credentials remain inside its native process.
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import readline from "node:readline";
+import { WORKBUDDY_CREDENTIAL_PRELOAD } from "./workbuddy-credential-bootstrap.ts";
 
 const [exe, cli] = process.argv.slice(2);
 if (!exe || !cli) throw new Error("WorkBuddy installation was not detected");
 const version = process.argv.includes("--version");
-const child = spawn(exe, [cli, version ? "--version" : "--acp"], {
+const readiness = readFileSync(new URL("./workbuddy-readiness.cjs", import.meta.url), "utf8");
+const code = WORKBUDDY_CREDENTIAL_PRELOAD + "\n" + readiness.replace("module.exports={startReadiness};", "startReadiness();") + '\nimport(require("node:url").pathToFileURL(process.argv[1]).href);';
+const child = spawn(exe, version ? [cli, "--version"] : ["--eval", code, cli, "--serve", "--acp", "--port", "0"], {
   windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
   env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", CODEBUDDY_CONFIG_DIR: join(homedir(), ".workbuddy"), WORKBUDDY_CONFIG_DIR: join(homedir(), ".workbuddy") },
 });
