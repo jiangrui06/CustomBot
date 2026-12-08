@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { documentLinks, graphLayout } from './knowledge-graph';
 it('resolves explicit wiki and encoded markdown references without duplicate or self edges', () => {
  const docs=[{id:'a',name:'计划.md',text:'[[资料]] [来源](%E8%B5%84%E6%96%99.md#heading) [[计划]] [[不存在]]'},{id:'b',name:'资料.md',text:'[[计划]]'}];
- expect(documentLinks(docs)).toEqual([{source:'a',target:'b'}]);
+ expect(documentLinks(docs)).toEqual([{source:'a',target:'b'},{source:'b',target:'a'}]);
  expect(graphLayout(docs).nodes.every(n=>Number.isFinite(n.x)&&Number.isFinite(n.y))).toBe(true);
 });
 it('ignores code, external links, malformed URLs and ambiguous stems',()=>{
@@ -11,7 +11,7 @@ it('ignores code, external links, malformed URLs and ambiguous stems',()=>{
 });
 it('resolves memory-relative links without confusing duplicate leaf names',()=>{
  const docs=[{id:'root',name:'MEMORY.md',text:'[项目](memory/project.md)'},{id:'project',name:'memory/project.md',text:'[日志](log/day.md)'},{id:'log',name:'memory/log/day.md',text:'[返回](../project.md)'},{id:'other',name:'other/project.md',text:''}];
- expect(documentLinks(docs)).toEqual([{source:'root',target:'project'},{source:'project',target:'log'}]);
+ expect(documentLinks(docs)).toEqual([{source:'root',target:'project'},{source:'project',target:'log'},{source:'log',target:'project'}]);
 });
 
 it('shortens graph paths without breaking Unicode characters',async()=>{

@@ -296,3 +296,22 @@ svg.lucide { flex-shrink: 0; }
 .custombot-avatar-season { border-top:1px solid var(--color-hairline); margin-top:12px; }
 .custombot-avatar-season summary { cursor:pointer; padding:10px 2px; min-height:40px; }
 @media (max-width:600px) { [data-look="chat-header"] { min-height:60px; } }
+
+/* Knowledge atlas: the canvas keeps a stable palette across app themes. */
+.knowledge-graph-canvas { background:radial-gradient(ellipse at 46% 42%,#303528,#191d17 75%); border:1px solid #424638; border-radius:12px; margin:0 10px 12px; }
+.knowledge-graph-canvas svg { color:#c1c6aa; }
+.knowledge-graph-canvas text { fill:#ececdb; paint-order:stroke; stroke:#24281e; stroke-width:2px; }
+.knowledge-graph-canvas .graph-dot { fill:#b1bd99; }
+.knowledge-graph-canvas [data-related],.knowledge-graph-canvas [aria-pressed=true] .graph-halo { stroke:#f0c67d; }
+.knowledge-graph-canvas [aria-pressed=true] .graph-dot,.knowledge-graph-canvas [data-node]:hover .graph-dot { fill:#f0c67d; }
+.knowledge-graph-canvas [data-node]:focus-visible .graph-halo { stroke:white; opacity:1; fill:transparent; }
+.atlas-legend { position:absolute; bottom:8px; left:12px; color:#d7d9c9; background:#20241be8; padding:2px 7px; border-radius:4px; pointer-events:none; font-size:11px; }
+.knowledge-graph-canvas .graph-empty { color:#d7d9c9; }
+.atlas-detail { overflow:auto; min-height:0; }
+.atlas-relations { margin:0 22px 20px; }
+.atlas-relations section { border-top:1px solid var(--color-hairline); padding:10px 0; }
+.atlas-relations h3 { color:var(--color-ink-secondary); font-size:12px; margin:0 0 5px; }
+.atlas-relations button { display:flex; width:100%; justify-content:space-between; text-align:left; overflow-wrap:anywhere; padding:4px 0; }
+.atlas-relations button:hover { text-decoration:underline; }
+[data-graph-collapsed] .atlas-detail { flex:1; }
+@media(max-width:1200px){[data-knowledge-graph]:not([data-graph-collapsed]) .atlas-detail { max-height:36vh; } .atlas-detail .graph-reader { max-height:none; }}

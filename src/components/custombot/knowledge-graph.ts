@@ -19,7 +19,7 @@ export function documentLinks(docs: GraphDocument[]) {
       const candidates = exact.length ? exact : docs.filter(item => item.name.replace(/\.(md|markdown|txt)$/i, '') === name || item.name.split('/').pop()!.replace(/\.(md|markdown|txt)$/i, '') === name);
       if (candidates.length !== 1 || candidates[0]!.id === doc.id) continue;
       const target = candidates[0]!.id;
-      const key = [doc.id, target].sort().join(':');
+      const key = JSON.stringify([doc.id, target]);
       if (!seen.has(key)) { seen.add(key); links.push({ source: doc.id, target }); }
     }
   }
