@@ -1,4 +1,25 @@
 import { win32 as path } from "node:path";
+import { unreadBadgeIcon } from "./color-dot.mjs";
+import windowState from "./window-state.cjs";
+
+export function createUnreadBadge({ app, nativeImage, t, mainWindow, platform = process.platform }) {
+  let count = 0;
+  let overlay;
+  return function applyUnreadBadge(win = mainWindow(), value = count) {
+    // Reapply the last count after a window or language change.
+    count = windowState.normalizeUnreadCount(value);
+    if (platform === "win32") {
+      if (!win || win.isDestroyed()) return;
+      if (overlay === undefined) overlay = unreadBadgeIcon(nativeImage);
+      win.setOverlayIcon(
+        count > 0 ? overlay : null,
+        count > 0 ? t(count === 1 ? "native.badge.one" : "native.badge.many", { count }) : t("native.badge.none"),
+      );
+    } else if (platform === "darwin" || platform === "linux") {
+      app.setBadgeCount(count);
+    }
+  };
+}
 
 // Quote individual Windows paths, including trailing backslashes on a drive root.
 function quotePath(value) {

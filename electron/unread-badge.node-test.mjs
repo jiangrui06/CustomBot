@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { createUnreadBadge } from "./taskbar.mjs";
 import { inflateSync } from "node:zlib";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 
@@ -32,9 +32,29 @@ test("an overlay that cannot be drawn is no overlay", () => {
   assert.equal(unreadBadgeIcon({ createEmpty: () => ({ addRepresentation() {}, isEmpty: () => true }) }), null);
 });
 
-test("main's Windows badge uses the red dot, not a shrunk copy of the app icon (#5885)", () => {
-  const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
-  const badge = main.slice(main.indexOf("function applyUnreadBadge"), main.indexOf("app.setBadgeCount(count)"));
-  assert.match(badge, /unreadBadgeIcon\(nativeImage\)/);
-  assert.doesNotMatch(badge, /APP_ICON/);
+test("Windows keeps the red overlay through relabels and clears it at zero (#5885)", () => {
+  const calls = [];
+  const win = { isDestroyed: () => false, setOverlayIcon: (...args) => calls.push(args) };
+  const apply = createUnreadBadge({ platform: "win32", mainWindow: () => win, nativeImage: fakeImages(), t: key => key });
+  apply(win, 1);
+  assert.deepEqual(pixel(calls[0][0].reps[0].dataURL, 8, 8).rgba, [0xD9, 0x4B, 0x52, 255]);
+  assert.equal(calls[0][1], "native.badge.one");
+  apply(win, 4);
+  apply();
+  assert.equal(calls[2][0], calls[0][0]);
+  assert.equal(calls[2][1], "native.badge.many");
+  apply({ isDestroyed: () => true });
+  apply(win, 0);
+  assert.deepEqual(calls[3], [null, "native.badge.none"]);
+});
+
+test("macOS and Linux keep normalized app badge counts", () => {
+  for (const platform of ["darwin", "linux"]) {
+    const calls = [];
+    const apply = createUnreadBadge({ platform, mainWindow: () => null, app: { setBadgeCount: count => calls.push(count) } });
+    apply(null, 1000);
+    apply();
+    apply(null, -1);
+    assert.deepEqual(calls, [999, 999, 0]);
+  }
 });

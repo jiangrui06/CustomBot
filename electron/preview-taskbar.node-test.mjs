@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { installPreviewTaskbar } from "./preview-taskbar.mjs";
+import { installPreviewTaskbar } from "./taskbar.mjs";
 
 function preview(isolated) {
   const app = Object.assign(new EventEmitter(), {
