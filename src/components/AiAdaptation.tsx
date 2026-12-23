@@ -5,7 +5,7 @@ import { useStoreActions } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { ZCODE_ICON } from "../../shared/zcode-icon";
 import { LocalAiApps } from "./LocalAiApps";
-import type { AiCandidate, AiManualInput, AiScanDiagnostic } from "../../shared/ai-adaptation";
+import { verificationVerdict, type AiCandidate, type AiManualInput, type AiScanDiagnostic } from "../../shared/ai-adaptation";
 
 const field = "w-full rounded-lg border border-ink/20 bg-panel p-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent";
 const button = "rounded-full bg-accent/10 px-4 py-2 text-sm text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent";
@@ -26,6 +26,13 @@ export function adaptationFailureKey(error: unknown) {
   if(/process exited|protocol|handshake|initialize|JSON-RPC/i.test(message))return "adapt.failureStartup";
   return "adapt.failed";
 }
+const VERDICT_KEYS = {
+  verified: "adapt.verdict.verified",
+  stale: "adapt.verdict.stale",
+  failed: "adapt.verdict.failed",
+  "failed-auth": "adapt.verdict.failedAuth",
+  unverified: "adapt.verdict.unverified",
+} as const;
 export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void; onConfigure?: (instanceId: string) => void }) {
   const { refreshInstances, dispatch } = useStoreActions();
   const [rows, setRows] = useState<AiCandidate[] | null>(null);
@@ -141,6 +148,7 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
         <button type="button" className={button} disabled={busy} onClick={() => setDesktopSetup(desktopSetup === row.id ? null : row.id)}>{t("adapt.desktopSetup")}</button>
         {desktopSetup === row.id && <LocalAiApps key={row.id + row.desktopSetup.executable} initialApp={{id:row.desktopSetup.id,name:row.name,executable:row.desktopSetup.executable,state:"component-missing",scanned:[row.desktopSetup.executable],runtimePaths:row.desktopSetup.runtimePaths}} />}
       </div>}
+      {(() => { const verdict = verificationVerdict(row.verification); return verdict && <p className="mt-1 text-xs font-medium text-ink-secondary" data-verification-verdict={verdict.status}>{t(VERDICT_KEYS[verdict.status])}{"reason" in verdict && verdict.reason ? ` · ${t(adaptationFailureKey({ body: { check: { reason: verdict.reason } } }))}` : ""}</p>; })()}
       {row.verification?.map(check=><p key={`${check.model}-${check.checkedAt}`} className="mt-1 text-xs text-ink-secondary" data-verification-record>{t("adapt.checkHistory",{at:new Date(check.checkedAt).toLocaleString(),model:check.model || t("adapt.defaultModel")})} · {t(check.state==="unverified"?"adapt.checkUnverified":check.state==="changed"?"adapt.checkChanged":check.state==="expired"?"adapt.checkExpired":check.ok?"adapt.checkPassed":"adapt.checkFailed")} {check.reason&&t(adaptationFailureKey({body:{check:{reason:check.reason}}}))}</p>)}
       {row.setupInstanceId && onConfigure && <button type="button" className="mt-2 text-sm text-accent underline" onClick={() => onConfigure(row.setupInstanceId!)}>{t("adapt.configureProvider")}</button>}
       {selected.has(row.id) && <div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-sm">{t("adapt.botName")}<input className={field} disabled={busy} value={names[row.id] ?? row.name} onChange={e => setNames(v => ({ ...v, [row.id]: e.target.value }))} /></label><label className="text-sm">{t("adapt.model")}<input className={field} disabled={busy} value={models[row.id] ?? ""} placeholder={t("adapt.defaultModel")} onChange={e => { setModels(v => ({ ...v, [row.id]: e.target.value })); setVerified(old => { const next=new Set(old); next.delete(row.id); return next; }); }} list={`models-${row.id}`} /><datalist id={`models-${row.id}`}>{row.models?.map(model => <option key={model} value={model} />)}</datalist></label></div>}
