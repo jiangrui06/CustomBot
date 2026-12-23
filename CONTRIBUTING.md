@@ -1,75 +1,67 @@
-# Contributing to OpenMausBot
+# 参与 CustomBot 开发
 
-Thanks for wanting to help — community PRs have already shipped in this repo, and more are welcome.
-This file tells you how to get a working dev setup, what the codebase expects from a change, and what
-makes a PR easy to merge. Read it once before opening anything; it's short on purpose.
+欢迎提交问题、改进文档或贡献代码。请在 [Issues](https://github.com/jiangrui06/CustomBot/issues) 中说明使用场景、版本、复现步骤和预期结果。涉及安全问题时请先阅读[安全政策](SECURITY.md)。
 
-## Ground rules
+## 本地开发
 
-- **Small, focused PRs.** One concern per PR. A PR that ports a platform *and* adds a feature *and*
-  refactors will be asked to split. Big changes: open an issue first and agree on the approach.
-- **Match the altitude.** This codebase is deliberately small and direct — plain Node, no frameworks
-  on the server, one store, one event bus. Don't introduce a dependency where thirty lines of code
-  will do. New runtime dependencies need a reason in the PR description.
-- **Keep it green.** `pnpm typecheck && pnpm test` must pass. Server changes need tests (see below).
-- **UI changes follow [`DESIGN.md`](DESIGN.md).** Tokens, type, spacing, components, words and
-  states. Before/after screenshots in Midnight and Daylight go in the PR body; video for anything animated.
-  With `pnpm dev` running, `pnpm shots '/room-card-preview.html?state=memory' --name before` saves them at
-  390, 768 and 1440 wide in both skins to `shots/`.
-
-## Dev setup
-
-Requirements: **Node 24+**, **pnpm**, and for actually chatting with a bot, at least one agent CLI
-([`claude`](https://claude.com/claude-code) or [`codex`](https://github.com/openai/codex)) installed
-and logged in. macOS is the primary release platform and Ubuntu 24.04 x64 is the Linux desktop beta;
-the harness server itself is portable Node and the test suite runs on macOS, Linux, and Windows.
+安装 Node.js 24 或更高版本和 pnpm 10.33.0，然后运行
 
 ```sh
-git clone https://github.com/milind-soni/OpenMausBot && cd OpenMausBot
-pnpm install
-
-pnpm dev:server    # harness server → 127.0.0.1:8799
-pnpm dev           # app → http://127.0.0.1:5199
-pnpm dev:desktop   # Electron shell (macOS/Ubuntu; keep server + Vite running)
-
-pnpm typecheck     # app + server
-pnpm test          # vitest suite (server unit + driver contract + API smoke)
-pnpm test:watch    # same, in watch mode
-pnpm check:electron # syntax-check the plain JS Electron entrypoints
-
-pnpm package:mac   # DMG + ZIP; requires Swift/Xcode tools
-pnpm package:linux # Linux x64 .deb + .rpm + AppImage; no Swift required
+git clone https://github.com/jiangrui06/CustomBot.git
+cd CustomBot
+pnpm install --frozen-lockfile
 ```
 
-To reproduce a failing CI test job, follow [Vitest shards](docs/ci.md#vitest-shards).
-Use the job's checkout revision, OS, file filters, shard fraction, and
-`OMB_VITEST_E2E` value; the same shard number alone does not select the same files.
+在三个终端依次运行 `pnpm dev:server`、`pnpm dev` 和 `pnpm dev:desktop`。前两个进程需要保持运行。真实聊天需要已配置的模型连接。
 
-`pnpm dev:desktop` downloads and verifies the pinned Cloudflare Tunnel connector for the current
-platform and architecture before Electron starts. Later launches re-verify and reuse the staged
-binary. Packaging continues to use `pnpm build:cloudflared`, which stages every architecture the
-host's desktop package build requires. To stage only the current development target without
-launching Electron, run `node scripts/prepare-cloudflared.mjs --current`.
+## 提交改动
 
-For Ubuntu installation and real desktop checks, see [`docs/linux-desktop.md`](docs/linux-desktop.md).
+- 每个 Pull Request 集中解决一个问题。说明影响范围、验证过程和仍待验证的场景。
+- 使用隔离目录和测试账号。运行 `pnpm typecheck` 和 `pnpm test`。界面改动请附亮色与暗色截图，说明窄窗口和键盘操作的表现。
+- 遵守[社区行为准则](CODE_OF_CONDUCT.md)。提交前移除密钥、私人对话、个人路径和构建产物。请确认有权提供所提交的内容，并保留适用的许可和署名。
 
-## Ubuntu release checklist
+<details>
+<summary>繁體中文</summary>
 
-Ubuntu release packages must come from the manual **Package Ubuntu** workflow on an exact release commit or tag,
-not from a developer workstation. The Ubuntu 24.04 runner builds and verifies both formats, launches the unpacked
-app and AppImage, routes `click` and `type_text` through the overlay-free bundled Cua runtime on Xorg, runs the
-fail-closed Wayland CUA smoke,
-and produces one release artifact containing:
+## 參與 CustomBot 開發
 
-- the versioned `.deb`, `.rpm` and AppImage;
-- stable `OpenMausBot-amd64.deb`, `OpenMausBot-x86_64.rpm` and `OpenMausBot.AppImage` copies used by the latest-download links;
-- `SHA256SUMS-ubuntu-x64.txt` covering both versioned and stable names.
+歡迎提交問題、改進文件或貢獻程式碼。請在 [Issues](https://github.com/jiangrui06/CustomBot/issues) 中說明使用情境、版本、重現步驟和預期結果。涉及安全問題時請先閱讀[安全政策](SECURITY.md)。
 
-Before publishing, confirm that `package.json` has the release version and dispatch the workflow against the same
-commit used for the other platforms. Attach all seven Linux files to the matching release in the separate
-[OpenMausBot releases](https://github.com/milind-soni/OpenMausBot/releases). Then verify the checksum
-file and install the `.deb` plus launch the AppImage in a clean Ubuntu 24.04 x86_64 GNOME environment. Never combine
-packages built from different commits under one version.
+### 本機開發
+
+安裝 Node.js 24 或更高版本和 pnpm 10.33.0，然後執行
+
+```sh
+git clone https://github.com/jiangrui06/CustomBot.git
+cd CustomBot
+pnpm install --frozen-lockfile
+```
+
+在三個終端機依序執行 `pnpm dev:server`、`pnpm dev` 和 `pnpm dev:desktop`。前兩個程序需要持續執行。實際聊天需要已設定的模型連線。
+
+### 提交變更
+
+- 每個 Pull Request 集中解決一個問題。說明影響範圍、驗證過程和尚待驗證的情境。
+- 使用隔離目錄和測試帳號。執行 `pnpm typecheck` 和 `pnpm test`。介面變更請附亮色與暗色截圖，說明窄視窗和鍵盤操作的表現。
+- 遵守[社群行為準則](CODE_OF_CONDUCT.md)。提交前移除金鑰、私人對話、個人路徑和建置產物。請確認有權提供提交的內容，並保留適用的授權和署名。
+
+</details>
+
+<details>
+<summary>English</summary>
+
+## Contributing to CustomBot
+
+Report the use case, version, reproduction and expected result in [Issues](https://github.com/jiangrui06/CustomBot/issues). For vulnerabilities, follow the [security policy](SECURITY.md).
+
+Use Node.js 24+ and pnpm 10.33.0. Clone `https://github.com/jiangrui06/CustomBot.git`, enter `CustomBot` and run `pnpm install --frozen-lockfile`. Start `pnpm dev:server`, `pnpm dev` and `pnpm dev:desktop` in separate terminals. Keep the first two running. Real chat requires a configured model connection.
+
+Keep each pull request focused. Describe impact, checks and remaining gaps. Use isolated data and test accounts. Run `pnpm typecheck` and `pnpm test`. Include light and dark screenshots for UI changes and describe narrow-window and keyboard behavior. Follow the [code of conduct](CODE_OF_CONDUCT.md), remove private data and build artifacts, and preserve applicable licenses and credits. Submit only material you have the right to contribute.
+
+</details>
+
+<details>
+<summary>开发参考 · Developer reference</summary>
 
 ## Repo map
 
@@ -84,7 +76,7 @@ packages built from different commits under one version.
 | `electron/` | Desktop shell: dictation, screen capture, local computer-use daemon. macOS-specific code lives here, gated. |
 | `dist-server/` | **Build output.** Never hand-edit, never include in PRs — it's regenerated by `pnpm build:server` at release time. |
 
-Data lives in `~/.openmausbot/` (bots, transcripts, per-thread NDJSON event logs, config with keys).
+Data lives in `~/.custombot/` (bots, transcripts, per-thread NDJSON event logs, config with keys).
 
 ## Tests
 
@@ -104,7 +96,7 @@ House rules for tests:
 
 - **No sleeps.** Wait on the event that proves the behavior (see `server/testing/events.ts`'s
   `recordEvents(...).until(...)`). A test that needs a timeout to pass is wrong.
-- **Never touch the real `~/.openmausbot`.** The setup file points `HOME` at a temp dir; keep it
+- **Never touch the real `~/.custombot`.** The setup file points `HOME` at a temp dir; keep it
   that way.
 - Fake CLI shebang scripts must be launched through `spawnCli`/`execCli`, which resolve them through
   Node on Windows. Only gate a test when the behavior itself is genuinely platform-specific.
@@ -148,14 +140,6 @@ Such a change ships in **two releases**:
    keep writing the old one, and raise `reads` by one. Release.
 2. **Write it one release later.** Start writing the new format and raise
    `writes` to match. The release before can already read it.
-
-**Clouds need one more step.** The Cloud Admin keeps its own list of data
-formats (`DATA_FORMATS` in the `openmaus-cloud` repo's
-`server/cloud-home-image.ts`): for each format, its first reader and first
-writer release. With it, a Cloud below the reader updates to the reader first,
-and a failed update never rolls a Cloud back to a version that refuses its
-data. Add the new format there, and deploy the Admin, **before** the release
-that raises `writes` is published.
 
 For Vault values over 4 KiB, **Prepare next release** advances `writes` to 2
 when the preceding published release's tag confirms format 2 read support.
@@ -266,7 +250,7 @@ Tool `inputSchema`s travel through every engine's own MCP-to-provider conversion
 sees them, and those converters are lossy: composition keywords get flattened, dropped, or pruned
 by size-compaction passes (codex only began preserving `oneOf` in mid-2026; others simplify
 harder). A model that never saw your schema's branches guesses shapes forever — that is exactly
-how chat routine proposals failed in the field hours after 0.1.38 shipped (#544).
+how chat routine proposals failed in the field hours after 0.1.38 shipped.
 
 - **Never use `oneOf`, `anyOf`, `allOf`, `const`, or `format` in a tool `inputSchema`.** Advertise
   one flat object; put per-variant rules in `description`s. `enum` on plain strings is fine.
@@ -325,8 +309,7 @@ with everything.
 - Linux local control is enabled only on GNOME/Xorg after explicit opt-in. The owned daemon must start with
   `--no-overlay`: the decorative full-screen Cua cursor surface is not part of the product contract and must never
   sit between the person and their desktop. GNOME/Wayland must clear a legacy durable opt-in, report
-  `linux-wayland-seat-safety-blocked`, and never start Cua until it independently passes the real-seat matrix in
-  #345. Xvfb proves the overlay-free arguments, lifecycle, and input routing; it does not waive real-seat evidence.
+  `linux-wayland-seat-safety-blocked`, and never start Cua until it independently passes the real-seat matrix. Xvfb proves the overlay-free arguments, lifecycle, and input routing; it does not waive real-seat evidence.
   An unrelated app must remain clickable/typeable before any approved action. Global opt-in plus per-bot
   **This computer** remains mandatory; Linux Auto, full-auto/bypass modes, remembered grants, and cloud approvals
   must never authorize the user's desktop.
@@ -348,73 +331,13 @@ with everything.
 
 ## Secrets
 
-API keys are write-only: they land in `~/.openmausbot/config.json` via `PUT /api/config` and the API
+API keys are write-only: they land in `~/.custombot/config.json` via `PUT /api/config` and the API
 only ever reports `configured` booleans. Keep it that way — no logging keys, no echoing them in
 responses or events, no baking them into argv where another local process could read them.
 
-## Downstream forks and release ownership
-
-Changes prepared in a downstream fork should keep provenance in the pull request, not add
-fork-specific branding or ownership claims to the upstream source tree. Record the exact upstream
-commit used as the comparison base, the head branch, and the checks run after the final rebase.
-
-Fork maintainers own the binaries and update channels they publish. Before distributing a fork,
-review the application name and identifiers, signing configuration, update metadata, and every
-`electron-builder` publish target. Never upload fork artifacts or update metadata to the official
-OpenMausBot release repository, and never change the upstream publish target in a feature PR unless
-that release migration was explicitly agreed with the maintainer.
-
-An upstream PR should contain only the portable product change. Keep local build paths, account
-names, credentials, private endpoints, machine-specific configuration, and fork-only release notes
-out of its commits and screenshots.
-
-## Contribution licensing
-
-- No DCO sign-off is required. Submit only code you wrote or have the right
-  to contribute under the applicable project license.
-- Changes under `enterprise/` (source-available, see [LICENSING.md](LICENSING.md))
-  need the [CLA](CLA.md), signed once by commenting on the pull request
-  when the bot asks. Changes outside `enterprise/` do not require a CLA.
-- `enterprise/`, the cloud seam and the licensing files have code owners; a
-  maintainer review is required there.
-
-## CI, in one glance
-
-Every PR runs locale validation (`pnpm i18n:check`), lint, CI-selection tests,
-verification-documentation checks, and the required `CI` gate. The changed files
-select the remaining checks; see [CI job selection](docs/ci.md). Documentation-only
-PRs run the docs tests, while translation-only PRs run the locale subset. Runtime
-changes select broader tests and smokes.
-
-- **preflight** — the static job always runs the checks above, in under a minute, before the dependent jobs.
-- **typecheck + build** — when selected, typecheck, Electron syntax checks and a production UI build, beside the shards.
-- **vitest (os, part)** — full platform suites use eight Linux or Windows shards and four macOS shards; subset jobs have their own file lists and shard counts. Windows jobs run on PRs whose changes can affect Windows or carry the `windows` label. macOS Vitest shards run in the nightly/manual full lane. Files run serially within each shard, balanced by recorded platform time. Use the [reproduction steps](docs/ci.md#vitest-shards) for the failing job.
-- **packaged server smoke (os)** — when selected, the server bundle is copied out of the repo and started with no `node_modules` in reach.
-- **Windows CUA host smoke**, **macOS smokes (packaged server + Electron)** — when selected, real Electron utility processes run against disposable homes; never the live app.
-- **CI** — the required aggregate gate checks that selected jobs passed and unselected jobs were skipped. Its log names any failing dependency.
-
-For eligible owner runs on Boat, the static job also runs the selected Linux
-test lanes; their logs appear in groups named for each lane. Fork PRs use
-GitHub-hosted jobs. See [Linux on Boat](docs/ci.md#linux-on-boat).
-
-A `pre-push` hook installed by `pnpm install` checks the files a push changes, in seconds: lint, the locale check when a catalog changed, and the size and vocabulary guards when a source they read changed. Typecheck and the suite stay in CI. A checkout without dependencies checks nothing and lets the push go. `git push --no-verify` skips it once; `OMB_SKIP_HOOKS=1` skips it for a session.
-
-Provider fakes under `server/testing/fake-*.ts` must stay dependency-free: they run as bare subprocesses and at least one is copied out of the repo by a test, so a relative import from the repo dies at link time. `server/testing/fakes-self-contained.test.ts` enforces it.
-
 ## Before you open the PR
 
-- [ ] `pnpm typecheck` and `pnpm test` pass
-- [ ] `pnpm lint` passes
-- [ ] Locale changes pass `pnpm i18n:check` and have been reviewed by a speaker
-- [ ] `pnpm check:electron` passes for desktop-shell changes
-- [ ] Ubuntu packaging changes pass `pnpm package:linux` and `node scripts/verify-linux-package.mjs`
-- [ ] New server behavior has a test; driver changes keep the contract tests green
-- [ ] No `dist-server/` churn, no lockfile churn beyond your actual dependency change
-- [ ] macOS-only code is platform-gated; nothing breaks the packaged app
-- [ ] UI changes follow [`DESIGN.md`](DESIGN.md) and include before/after screenshots
-
-By contributing you agree your contributions are licensed under the
-[Apache License, Version 2.0](LICENSE).
+Check lint, localization, desktop entry points and the relevant test suites. Follow [DESIGN.md](DESIGN.md) for UI work. Preserve license notices and check the applicable terms for every changed directory.
 
 ## Moving code out of server/index.ts
 
@@ -425,3 +348,5 @@ lists every source file over 1,000 lines and only lets a count go down, and
 `scripts/testing/index-route-ratchet.test.ts` counts the route guards left in
 index.ts. A move changes no behaviour (review it with
 `git diff --color-moved=dimmed-zebra`); a behaviour change is its own PR.
+
+</details>
