@@ -42,17 +42,17 @@ it("renders a full page without a modal and returns to the previous chat", async
  expect(onClose).toHaveBeenCalledOnce();
 });
 
-it("starts collapsed and remembers the user's graph preference",async()=>{
+it("starts with the overview and remembers the user's graph preference",async()=>{
  fixture.api.mockResolvedValue({libraries:[],documents:[]});
  await act(async()=>root.render(createElement(KnowledgeDialog,{onClose:vi.fn()})));
  const toggle=host.querySelector<HTMLButtonElement>('[data-graph-toggle]')!;
- expect(toggle.getAttribute('aria-expanded')).toBe('false');
- await act(async()=>toggle.click());expect(localStorage.getItem('custombot.knowledge.graph-visible')).toBe('true');
+ expect(toggle.getAttribute('aria-expanded')).toBe('true');
+ await act(async()=>toggle.click());expect(localStorage.getItem('custombot.knowledge.graph-visible')).toBe('false');
  await act(async()=>root.render(null));
  await act(async()=>root.render(createElement(KnowledgeDialog,{onClose:vi.fn()})));
- expect(host.querySelector('[data-graph-toggle]')?.getAttribute('aria-expanded')).toBe('true');
+ expect(host.querySelector('[data-graph-toggle]')?.getAttribute('aria-expanded')).toBe('false');
  await act(async()=>host.querySelector<HTMLButtonElement>('[data-graph-toggle]')!.click());
- expect(localStorage.getItem('custombot.knowledge.graph-visible')).toBe('false');
+ expect(localStorage.getItem('custombot.knowledge.graph-visible')).toBe('true');
 });
 it("opens a graph document on double-click or Enter and preserves its editor when returning", async()=>{
  localStorage.setItem('custombot.knowledge.graph-visible','true');

@@ -1,4 +1,23 @@
-# Knowledge relationship graph
+# Knowledge and memory
+
+## Library
+
+The first visit opens the overview. A saved preference takes precedence. The graph follows the application theme. Node size reflects the number of distinct referring notes in the library graph. Click or press Space to preview. Double-click, press Enter or choose **Read note** to read the full text with a local graph and incoming and outgoing links. Narrow windows place related notes below the text.
+
+Drag the background to pan or a node to reposition it. Zoom with the wheel or the plus and minus buttons. Click the percentage to reset. Turn on **Node motion** to let dots and labels drift together. Links follow the dots. Hover over a node to hold it still. Turn motion off to freeze the graph in place. This setting does not change notes or references. Motion starts paused when the system requests reduced motion. Collapsing the graph stops layout and animation. Use the file list to switch documents. In-app navigation retains drafts in memory. Save before reloading or closing.
+
+## Groups and references
+
+The first inline `#tag` starting with a letter takes precedence, followed by the parent folder. Remaining notes use the most referenced page among themselves and their direct targets when at least two notes cite that page. The remaining groups are **Other links** and **Unlinked**. Groups are for navigation only. Filtering preserves original link resolution. Reference lists retain cross-group links. Recent views are local to the current view.
+
+Edges come from Markdown links and `[[wiki links]]`. Code spans, invalid links and ambiguous targets are ignored. The graph covers the first 150 files. The list exposes every file. Saving and reverting reuse version checks and search indexing. Opening a file reads local content only.
+
+## Assistant memory
+
+Select an assistant to browse active, disabled and deleted memories. Rows show the source path, excerpt and timestamp when available. Open an entry to edit, disable, move it to trash or restore it. The memory graph is scoped to the selected assistant and state, separate from the shared library.
+
+<details>
+<summary>Earlier design decisions and acceptance records</summary>
 
 2026-11-26. Reuses existing knowledge read APIs; no changes to documents, bindings, or private assistant memories.
 
@@ -19,3 +38,5 @@ Visual update: follows the supplied Obsidian screenshot with small gray nodes, t
 The graph starts collapsed and remembers the local display preference. Collapse stops graph animation/layout and loads only the selected file. The reader/editor fills the available space and remains mounted when toggling.
 
 In the dark graph overview, node size reflects the number of distinct visible notes linking to a page. A gold ring marks the selected page. Follow incoming and outgoing references alongside the reader. Reciprocal references count in both directions.
+
+</details>
