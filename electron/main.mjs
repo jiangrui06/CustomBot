@@ -11,6 +11,7 @@ import { createAndroidDeviceController } from "./android-device.mjs";
 import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
 import { installTalk, isTalkPanel } from "./talk-main.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
+import { installPreviewTaskbar } from "./preview-taskbar.mjs";
 import { disableWaylandColorManager, linuxDisablesGpu, SOFTWARE_RENDERING_ARG } from "./linux-gpu.mjs";
 import { contextMenuTemplate, createMediaDownloads } from "./context-menu.mjs";
 import { attachUpdaterWindow, startUpdater, registerUpdaterIpc, sendUpdaterState, reopenedOutOfSight, quietSignals, unattendedUpdates } from "./updater.mjs"; import { installAlwaysOnHome } from "./always-on-home.mjs";
@@ -186,6 +187,7 @@ if (process.platform === "linux") { app.setDesktopName("com.openmausbot.app.desk
 
 // Match the NSIS Start menu shortcut so Windows can attribute native toasts to CustomBot.
 if (process.platform === "win32") app.setAppUserModelId(app.isPackaged ? "com.custombot.app" : process.execPath);
+installPreviewTaskbar(app, process.platform, process.execPath);
 
 if (!app.requestSingleInstanceLock()) {
   console.log("[desktop] CustomBot is already running — focusing that window");
