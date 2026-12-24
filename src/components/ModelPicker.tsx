@@ -225,6 +225,8 @@ export function ModelPicker({
   const [showAll, setShowAll] = useState(false);
   const [loadingInstances, setLoadingInstances] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  // The last refresh failure, shown under the rail header until a refresh succeeds.
+  const [refreshError, setRefreshError] = useState("");
   const [probing, setProbing] = useState<ReadonlySet<string>>(() => new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [scope, setScope] = useState<"bot" | "thread">("thread");
@@ -333,9 +335,10 @@ export function ModelPicker({
     if (refreshingRef.current || !instanceId) return;
     refreshingRef.current = true;
     setRefreshingId(instanceId);
+    setRefreshError("");
     void refreshInstances()
       .then(() => refreshInstanceModels(instanceId))
-      .catch(() => {})
+      .catch((cause) => setRefreshError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => {
         refreshingRef.current = false;
         setRefreshingId(null);
@@ -745,6 +748,11 @@ export function ModelPicker({
                 {railInstance.access === "api"
                   ? <ApiKeyHint instance={railInstance} />
                   : pane === "custom" && <div className="mt-0.5 text-[12px] leading-4 text-ink-tertiary">{t("model.localHint")}</div>}
+                {refreshError && (
+                  <p role="alert" data-model-refresh-error className="mt-1 break-words text-[12px] leading-4 text-warning">
+                    {t("model.refreshFailed", { detail: refreshError })}
+                  </p>
+                )}
               </div>
 
               {pane === "custom" && canReturnToOfficial && (

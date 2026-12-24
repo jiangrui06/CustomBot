@@ -3353,6 +3353,7 @@
   "model.refreshing": "Refreshing {name} models",
   "model.refresh": "Refresh {name} models",
   "model.refreshTitle": "Refresh models",
+  "model.refreshFailed": "Could not refresh the model list: {detail}. Use Refresh to try again.",
   "model.unconfirmed": "{name} hasn't listed its models yet. These may be out of date.",
   "model.unreadable.failed": "{name}'s model list could not be read. These may be out of date.",
   "model.unreadable.signedOut": "{name} isn't signed in, so its model list could not be read.",
