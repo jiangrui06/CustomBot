@@ -7429,6 +7429,7 @@
   "keys.row.remove": "移除",
   "keys.row.useOwn": "使用你自己的金鑰",
   "keys.row.getKey": "取得金鑰",
+  "keys.row.checkHint": "會向 {name} 傳送一次真實請求，可能消耗少量額度",
   "keys.row.endsIn": "{label} 已儲存，結尾為 {last4}",
   "keys.row.savedKey": "{label} 已儲存",
   "keys.row.open": "開啟",

@@ -8327,6 +8327,7 @@
   "keys.row.remove": "Remove",
   "keys.row.useOwn": "Use your own key",
   "keys.row.getKey": "Get a key",
+  "keys.row.checkHint": "Sends one real request to {name}; may use a little of your quota",
   "keys.row.endsIn": "{label} is saved and ends in {last4}",
   "keys.row.savedKey": "{label} is saved",
   "keys.row.open": "Open",

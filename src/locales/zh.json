@@ -7399,6 +7399,7 @@
   "keys.row.remove": "移除",
   "keys.row.useOwn": "使用你自己的密钥",
   "keys.row.getKey": "获取密钥",
+  "keys.row.checkHint": "会向 {name} 发一次真实请求，可能消耗少量额度",
   "keys.row.endsIn": "{label} 已保存，末四位为 {last4}",
   "keys.row.savedKey": "{label} 已保存",
   "keys.row.open": "打开",
