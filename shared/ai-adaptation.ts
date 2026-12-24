@@ -21,12 +21,12 @@ export type VerificationVerdict =
   | { status: "verified" }
   | { status: "stale" }
   | { status: "failed" | "failed-auth"; reason?: import("./ai-ranking.ts").AiTestReason }
-  | { status: "unverified"; reason?: import("./ai-ranking.ts").AiTestReason };
+  | { status: "unverified" };
 export function verificationVerdict(records?: readonly AiVerificationRecord[]): VerificationVerdict | null {
   const newest = records?.[0];
   if (!newest) return null;
   const reason = newest.reason ? { reason: newest.reason } : {};
-  if (newest.state === "changed" || newest.state === "unverified") return { status: "unverified", ...reason };
+  if (newest.state === "changed" || newest.state === "unverified") return { status: "unverified" };
   if (!newest.ok) return { status: newest.reason === "signed_out" ? "failed-auth" : "failed", ...reason };
   if (newest.state === "expired") return { status: "stale" };
   return { status: "verified" };

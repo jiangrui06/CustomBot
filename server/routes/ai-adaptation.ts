@@ -156,7 +156,7 @@ export function createAiAdaptationRoutes(deps: AiAdaptationDeps): RouteHandler {
       // Keep the materialized secrets out of persisted instance settings and scan responses.
       const runtimeConfig = existing ? instanceConfigs(deps.cfg)[instanceId] : config;
       const runtimeIdentity = aiConfigIdentity(runtimeConfig);
-      const fingerprint = verificationFingerprint(runtimeConfig);
+      const { fingerprint, complete } = verificationRuntime(runtimeConfig);
       await loadVerificationRegistry(registry,{ [instanceId]: runtimeConfig },stop.signal);
       const instance = registry.get(instanceId);
       if (!instance) return json(res, 422, { error: "The AI driver could not start / AI 驱动无法启动" });
@@ -164,7 +164,9 @@ export function createAiAdaptationRoutes(deps: AiAdaptationDeps): RouteHandler {
       const checked = await (deps.check ?? checkEngine)(instance, { timeoutMs: 60_000, model: selectedModel || undefined, signal: stop.signal });
       if (stop.signal.aborted) return;
       verification.record(instanceId, fingerprint, selectedModel || "", checked.ok === true,checked.ok===false?checked.reason:undefined);
-      if (checked.ok !== true) return json(res, 422, { error: "error" in checked ? checked.error : "This engine cannot verify a reply / 此引擎不支持回复验证", check: checked });
+      // Use the same public projection as a scan. Never return the stored fingerprint.
+      const latestCheck = verification.view(instanceId, fingerprint, complete)?.[0];
+      if (checked.ok !== true) return json(res, 422, { error: "error" in checked ? checked.error : "This engine cannot verify a reply / 此引擎不支持回复验证", check: checked, latestCheck });
       if (deps.busy.get()) return json(res, 409, { error: "Provider settings are being updated. Retry / 设置正在更新，请重试" });
       deps.busy.set(true);
       try {
@@ -177,7 +179,7 @@ export function createAiAdaptationRoutes(deps: AiAdaptationDeps): RouteHandler {
         if (prior) {
           const current = deps.store.bot(botId);
           if (!current || current.modelSelection.instanceId !== instanceId || current.modelSelection.model !== priorModel) return json(res, 409, { error: "Bot changed during verification. Scan again / 验证期间 Bot 已变化，请重新扫描" });
-          return json(res, 200, { bot: deps.wireBot(current), instanceId, existing: true, verified: true });
+          return json(res, 200, { bot: deps.wireBot(current), instanceId, existing: true, verified: true, latestCheck });
         }
         if (!existing) {
           if (instances[instanceId] && aiConfigIdentity(instances[instanceId]) !== identity) return json(res, 409, { error: "Instance conflict" });
@@ -186,7 +188,7 @@ export function createAiAdaptationRoutes(deps: AiAdaptationDeps): RouteHandler {
         }
         if (stop.signal.aborted) return;
         // Reuse all normal limits/defaults/validation and side effects, with a durable deterministic bot id.
-        return await deps.createBot({ ...ctx, path: "/api/bots", readBody: async () => ({ id: botId, name: input.name, modelSelection: { instanceId, model: selectedModel || null } }), json: (response, status, body) => json(response, status, { ...(body as object), instanceId, verified: true }) });
+        return await deps.createBot({ ...ctx, path: "/api/bots", readBody: async () => ({ id: botId, name: input.name, modelSelection: { instanceId, model: selectedModel || null } }), json: (response, status, body) => json(response, status, { ...(body as object), instanceId, verified: true, latestCheck }) });
       } finally { deps.busy.set(false); }
     } catch (error) {
       if (!stop.signal.aborted) return json(res, 400, { error: redactSecretsInText(error instanceof Error ? error.message : String(error)).slice(0, 1000), instanceId });

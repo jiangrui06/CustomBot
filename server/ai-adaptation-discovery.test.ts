@@ -24,11 +24,17 @@ it.runIf(process.platform === "win32")("uses the desktop label for the default p
   expect(rows).toHaveLength(1); expect(rows[0].candidate.name).toBe("Kimi Code"); expect(rows[0].instanceId).toBe("kimiAgent");
 });
 
-it("drops stale executable paths and preset API URLs when no local service responds", async () => {
+it("retains a missing CLI only for repair and excludes inactive preset API URLs", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => { throw Error("offline"); }));
   const rows = await discoverAi({
     api: { driver: "openai-compat", config: { url: "https://api.openai.com/v1" } },
     stale: { driver: "codex", config: { cli: "missing-agent.exe" } },
   });
-  expect(rows.filter(row => row.instanceId)).toEqual([]);
+  expect(rows.filter(row => row.instanceId)).toMatchObject([{
+    instanceId: "stale",
+    candidate: {
+      source: "configured", location: "missing-agent.exe", selectable: false,
+      reason: "path-missing", setupInstanceId: "stale",
+    },
+  }]);
 });

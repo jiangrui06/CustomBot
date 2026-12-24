@@ -5,7 +5,7 @@ import { useStoreActions } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { ZCODE_ICON } from "../../shared/zcode-icon";
 import { LocalAiApps } from "./LocalAiApps";
-import { verificationVerdict, type AiCandidate, type AiManualInput, type AiScanDiagnostic } from "../../shared/ai-adaptation";
+import { verificationVerdict, type AiCandidate, type AiManualInput, type AiScanDiagnostic, type AiVerificationRecord } from "../../shared/ai-adaptation";
 
 const field = "w-full rounded-lg border border-ink/20 bg-panel p-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent";
 const button = "rounded-full bg-accent/10 px-4 py-2 text-sm text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent";
@@ -45,6 +45,7 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
   const [names, setNames] = useState<Record<string, string>>({});
   const [models, setModels] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, string>>({});
+  const [checkingId, setCheckingId] = useState<string | null>(null);
   const [verified, setVerified] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,27 +78,39 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
     } catch (e) { if (!stop.signal.aborted) setError(String(e instanceof Error ? e.message : e)); }
     finally { setBusy(false); controller.current = null; }
   };
+  const updateCheck = (id: string, latest?: AiVerificationRecord) => {
+    if (id === "manual") return;
+    setRows(old => old?.map(row => {
+      if (row.id !== id) return row;
+      // As in the server history, retain only the last attempt per model.
+      const others = row.verification?.filter(check => check.model !== latest?.model) ?? [];
+      return { ...row, verification: latest ? [latest, ...others].slice(0, 20) : [] };
+    }) ?? null);
+  };
   const run = async (items: Array<{ id: string; body: object }>) => {
     setBusy(true); setError("");
     const stop = new AbortController(); controller.current = stop;
     try {
       for (const item of items) {
         if (stop.signal.aborted) break;
+        setCheckingId(item.id);
         setResults(old => ({ ...old, [item.id]: t("adapt.checking") }));
         setVerified(old => { const next = new Set(old); next.delete(item.id); return next; });
         try {
           const response = await api("/api/ai-adaptation", { method: "POST", body: JSON.stringify(item.body), signal: stop.signal, timeoutMs: 720000 });
+          updateCheck(item.id, response.latestCheck);
           dispatch({ type: "botPatched", bot: response.bot });
           if (response.verified === true) setVerified(old => new Set([...old, item.id]));
           setResults(old => ({ ...old, [item.id]: t(response.existing ? "adapt.existing" : "adapt.created", { name: response.bot.name }) }));
           setSelected(old => { const next = new Set(old); next.delete(item.id); return next; });
           if (item.id === "manual") { setManual(old => ({ ...old, key: "" })); setEnvironment(""); }
         } catch (e) {
+          updateCheck(item.id, (e as { body?: { latestCheck?: AiVerificationRecord } } | null)?.body?.latestCheck);
           setResults(old => ({ ...old, [item.id]: stop.signal.aborted ? t("adapt.cancelled") : `${t(adaptationFailureKey(e))} ${e instanceof Error ? e.message : String(e)}` }));
         }
       }
       void refreshInstances();
-    } finally { setBusy(false); controller.current = null; }
+    } finally { setCheckingId(null); setBusy(false); controller.current = null; }
   };
   const addManual = () => {
     let env: Record<string, string> | undefined;
@@ -130,7 +143,13 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
     {rows && <div className="mt-2 flex gap-2"><button className={button} disabled={busy} onClick={() => void scan(false, "local-tools")}>{t("adapt.retryTools")}</button><button className={button} disabled={busy} onClick={() => void scan(false, "local-api")}>{t("adapt.retryServices")}</button></div>}
     {rows?.length === 0 && <p className="mt-3 text-sm">{t("adapt.empty")}</p>}
     {Boolean(rows?.length) && <input aria-label={t("adapt.searchProviders")} placeholder={t("adapt.searchProviders")} className={`${field} mt-3`} value={query} onChange={e => setQuery(e.target.value)} />}
-    {visibleRows?.map((row,index) => <div key={row.id} className="mt-3 min-w-0 border-t border-ink/10 pt-3">
+    {visibleRows?.map((row,index) => {
+      const latest = row.verification?.[0];
+      const model = models[row.id]?.trim();
+      const checking = checkingId === row.id;
+      const verdict = checking || (model && model !== latest?.model) ? null : verificationVerdict(row.verification);
+      const live = verified.has(row.id);
+      return <div key={row.id} className="mt-3 min-w-0 border-t border-ink/10 pt-3">
       {(index===0 || visibleRows[index-1].name!==row.name) && <h3 data-installation-group className="mb-2 font-semibold">{row.name} · {t("adapt.installations",{count:visibleRows.filter(item=>item.name===row.name).length})}</h3>}
       <p className="text-xs text-ink-secondary">{row.source && t(`adapt.installSource.${row.source}`)}{row.setupInstanceId ? ` · ${t("adapt.configuredInstallation")}` : ""}</p>
       <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" disabled={busy || !row.selectable} checked={selected.has(row.id)} onChange={e => setSelected(old => { const next = new Set(old); if (e.target.checked) next.add(row.id); else next.delete(row.id); return next; })} />{row.experimentalAdapter === "zcode" && <img src={ZCODE_ICON.dataUrl} alt="" width={24} height={24} />}{row.name}</label>
@@ -139,7 +158,12 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
       <p className="mt-1 text-xs text-ink-secondary">{t(adaptationLoginKey(row))}</p>
       {row.installsRuntime && <p className="mt-1 text-xs text-ink-secondary">{t("adapt.installRuntime")}</p>}
       {row.experimentalAdapter === "zcode" && <p className="mt-1 text-xs text-ink-secondary">{t("adapt.zcodeExperimental")}</p>}
-      <p className="mt-1 text-xs text-ink-secondary">{t(verified.has(row.id) ? "adapt.verified" : row.selectable ? (row.source === "provider" ? "adapt.configuredService" : "adapt.unverified") : row.reason === "path-missing" ? "adapt.pathMissing" : row.reason === "desktop-experimental" ? "adapt.unverified" : row.reason === "no-models" ? "adapt.noModels" : row.reason === "needs-sign-in" ? "adapt.needsSignIn" : row.reason === "needs-setup" ? "adapt.needsSetup" : row.reason === "managed-provider" ? "adapt.managed" : "adapt.missing")}</p>
+      {(!row.selectable || (!checking && !live && !verdict)) && <p className="mt-1 text-xs text-ink-secondary">{t(row.selectable ? (row.source === "provider" ? "adapt.configuredService" : "adapt.unverified") : row.reason === "path-missing" ? "adapt.pathMissing" : row.reason === "desktop-experimental" ? "adapt.unverified" : row.reason === "no-models" ? "adapt.noModels" : row.reason === "needs-sign-in" ? "adapt.needsSignIn" : row.reason === "needs-setup" ? "adapt.needsSetup" : row.reason === "managed-provider" ? "adapt.managed" : "adapt.missing")}</p>}
+      {(live || verdict) && <p className="mt-1 break-words text-xs font-medium text-ink-secondary"
+        data-verification-verdict={live ? "verified" : verdict?.status}>
+        {latest?.model && <>{latest.model} · </>}
+        {live ? t("adapt.verified") : verdict && t(VERDICT_KEYS[verdict.status])}
+      </p>}
       {row.name === "Trae CLI" && <p className="mt-1 text-xs text-ink-secondary">{t("adapt.traeCli")}</p>}
       {row.desktopSetup && <div className="mt-2 text-sm">
         <p>{t(row.desktopSetup.id === "trae" ? "adapt.traeDesktopSetup" : "adapt.workbuddyComponentMissing")}</p>
@@ -148,12 +172,14 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
         <button type="button" className={button} disabled={busy} onClick={() => setDesktopSetup(desktopSetup === row.id ? null : row.id)}>{t("adapt.desktopSetup")}</button>
         {desktopSetup === row.id && <LocalAiApps key={row.id + row.desktopSetup.executable} initialApp={{id:row.desktopSetup.id,name:row.name,executable:row.desktopSetup.executable,state:"component-missing",scanned:[row.desktopSetup.executable],runtimePaths:row.desktopSetup.runtimePaths}} />}
       </div>}
-      {(() => { const verdict = verificationVerdict(row.verification); return verdict && <p className="mt-1 text-xs font-medium text-ink-secondary" data-verification-verdict={verdict.status}>{t(VERDICT_KEYS[verdict.status])}{"reason" in verdict && verdict.reason ? ` · ${t(adaptationFailureKey({ body: { check: { reason: verdict.reason } } }))}` : ""}</p>; })()}
-      {row.verification?.map(check=><p key={`${check.model}-${check.checkedAt}`} className="mt-1 text-xs text-ink-secondary" data-verification-record>{t("adapt.checkHistory",{at:new Date(check.checkedAt).toLocaleString(),model:check.model || t("adapt.defaultModel")})} · {t(check.state==="unverified"?"adapt.checkUnverified":check.state==="changed"?"adapt.checkChanged":check.state==="expired"?"adapt.checkExpired":check.ok?"adapt.checkPassed":"adapt.checkFailed")} {check.reason&&t(adaptationFailureKey({body:{check:{reason:check.reason}}}))}</p>)}
+      {row.verification?.map(check=><p key={`${check.model}-${check.checkedAt}`} className="mt-1 text-xs text-ink-secondary" data-verification-record>{t("adapt.checkHistory",{at:new Date(check.checkedAt).toLocaleString(),model:check.model || t("adapt.defaultModel")})} · {t(check.state==="unverified"?"adapt.checkUnverified":check.state==="changed"?"adapt.checkChanged":check.state==="expired"?"adapt.checkExpired":check.ok?"adapt.checkPassed":"adapt.checkFailed")} {check.state==="historical" && check.reason && !(check === latest && verdict?.status === "failed-auth") && t(adaptationFailureKey({body:{check:{reason:check.reason}}}))}</p>)}
       {row.setupInstanceId && onConfigure && <button type="button" className="mt-2 text-sm text-accent underline" onClick={() => onConfigure(row.setupInstanceId!)}>{t("adapt.configureProvider")}</button>}
-      {selected.has(row.id) && <div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-sm">{t("adapt.botName")}<input className={field} disabled={busy} value={names[row.id] ?? row.name} onChange={e => setNames(v => ({ ...v, [row.id]: e.target.value }))} /></label><label className="text-sm">{t("adapt.model")}<input className={field} disabled={busy} value={models[row.id] ?? ""} placeholder={t("adapt.defaultModel")} onChange={e => { setModels(v => ({ ...v, [row.id]: e.target.value })); setVerified(old => { const next=new Set(old); next.delete(row.id); return next; }); }} list={`models-${row.id}`} /><datalist id={`models-${row.id}`}>{row.models?.map(model => <option key={model} value={model} />)}</datalist></label></div>}
-      {results[row.id] && <p role="status" className="mt-2 break-words text-sm">{results[row.id]}</p>}
-    </div>)}
+      {selected.has(row.id) && <div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-sm">{t("adapt.botName")}<input className={field} disabled={busy} value={names[row.id] ?? row.name} onChange={e => setNames(v => ({ ...v, [row.id]: e.target.value }))} /></label><label className="text-sm">{t("adapt.model")}<input className={field} disabled={busy} value={models[row.id] ?? ""} placeholder={t("adapt.defaultModel")} onChange={e => { setModels(v => ({ ...v, [row.id]: e.target.value })); setResults(old => ({ ...old, [row.id]: "" })); setVerified(old => { const next=new Set(old); next.delete(row.id); return next; }); }} list={`models-${row.id}`} /><datalist id={`models-${row.id}`}>{row.models?.map(model => <option key={model} value={model} />)}</datalist></label></div>}
+      {results[row.id] && (verdict?.status === "failed-auth"
+        ? <details className="mt-2 break-words text-sm"><summary className="cursor-pointer">{t("engineSetup.details")}</summary>{results[row.id]}</details>
+        : <p role="status" className="mt-2 break-words text-sm">{results[row.id]}</p>)}
+    </div>;
+    })}
     {Boolean(rows?.length) && <button className={`${button} mt-3`} disabled={busy || selected.size === 0 || [...selected].some(id => names[id] !== undefined && !names[id].trim())} onClick={() => void run(rows!.filter(row => selected.has(row.id)).map(row => ({ id: row.id, body: { candidateId: row.id, name: names[row.id] ?? row.name, model: models[row.id] || undefined } })))}>{t("adapt.createSelected", { count: selected.size })}</button>}
     {manualOpen && <form className="mt-4 grid min-w-0 gap-3 border-t border-ink/10 pt-4" onSubmit={e => { e.preventDefault(); addManual(); }}>
       <label className="text-sm">{t("adapt.botName")}<input required maxLength={80} className={field} disabled={busy} value={manual.name} onChange={e => setManual(v => ({ ...v, name: e.target.value }))} /></label>

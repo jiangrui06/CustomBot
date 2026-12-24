@@ -102,9 +102,13 @@ describe("AI adaptation transaction", () => {
     f.check.mockResolvedValueOnce({ ok: false, reason: "signed_out", error: "Sign in again" });
     const failed = await f.post(body);
     expect(failed.status).toBe(422);
-    expect(await failed.json()).toMatchObject({ check: { ok: false, reason: "signed_out" } });
+    const rejected = await failed.json() as { latestCheck?: unknown };
+    expect(rejected).toMatchObject({ check: { ok: false, reason: "signed_out" },
+      latestCheck: { model: "test-model", ok: false, reason: "signed_out", state: "historical" } });
+    expect(rejected.latestCheck).not.toHaveProperty("fingerprint");
     expect(f.bots.size).toBe(1); expect(f.create).toHaveBeenCalledOnce();
-    expect(await (await f.post(body)).json()).toMatchObject({ existing: true, verified: true });
+    expect(await (await f.post(body)).json()).toMatchObject({ existing: true, verified: true,
+      latestCheck: { model: "test-model", ok: true, state: "historical" } });
     expect(f.create).toHaveBeenCalledOnce();
   });
   it("installs only after selection, then verifies; install failure cannot create a Bot", async () => {

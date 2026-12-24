@@ -64,6 +64,50 @@ it("shows component evidence and explicit desktop setup without auto-selecting o
  expect(container.querySelector<HTMLInputElement>('input[placeholder*="WorkBuddy.exe"]')?.value).toBe("C:/Apps/WorkBuddy.exe");
  expect(f.api.mock.calls.some(call=>call[1]?.method==="POST")).toBe(false);
 });
+it("replaces the scanned verdict on failure and on retry without another scan", async () => {
+  const record = { checkedAt: 1000, model: "test-model", ok: true, state: "historical" };
+  f.api.mockResolvedValueOnce({ candidates: [{ id: "a", name: "Fixture", source: "cli", selectable: true, verification: [record] }], drivers: [] });
+  const verdict = () => container.querySelector("[data-verification-verdict]")?.getAttribute("data-verification-verdict");
+  await click("Auto-adapt");
+  expect(verdict()).toBe("verified");
+  expect(container.textContent).not.toContain("Discovered · Not verified");
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  const failure = { ...record, ok: false, checkedAt: 2000, reason: "signed_out" };
+  f.api.mockRejectedValueOnce(Object.assign(new Error("401"), { body: { check: { ok: false, reason: "signed_out" }, latestCheck: failure } }));
+  await click("Verify and create selected");
+  expect(verdict()).toBe("failed-auth");
+  expect(container.textContent).toContain("Check your sign-in or API key");
+  expect(container.textContent).not.toContain("Latest check: passed");
+  expect(f.dispatch).not.toHaveBeenCalled();
+  f.api.mockResolvedValueOnce({ bot: { id: "one", name: "Fixture" }, verified: true, existing: true, latestCheck: { ...record, checkedAt: 3000 } });
+  await click("Verify and create selected");
+  expect(verdict()).toBe("verified");
+  expect(container.querySelectorAll("[data-verification-record]")).toHaveLength(1);
+  expect(container.textContent).not.toContain("Check your sign-in or API key");
+  expect(container.textContent).not.toContain("Discovered · Not verified");
+  expect(f.dispatch).toHaveBeenCalledOnce();
+});
+it("does not attribute an old sign-in failure to a changed installation", async () => {
+  const record = { checkedAt: 1000, model: "old", ok: false, reason: "signed_out", state: "changed" };
+  f.api.mockResolvedValueOnce({ candidates: [{ id: "a", name: "Fixture", source: "cli", selectable: true, verification: [record] }], drivers: [] });
+  await click("Auto-adapt");
+  expect(container.querySelector("[data-verification-verdict]")?.getAttribute("data-verification-verdict")).toBe("unverified");
+  expect(container.textContent).not.toContain("Sign in to this provider");
+  expect(container.querySelector("[data-verification-record]")?.textContent).toContain("Configuration or program changed");
+});
+it("does not carry a scanned success over to a different model", async () => {
+  const record = { checkedAt: 1000, model: "model-a", ok: true, state: "historical" };
+  f.api.mockResolvedValueOnce({ candidates: [{ id: "a", name: "Fixture", source: "cli", selectable: true, verification: [record] }], drivers: [] });
+  await click("Auto-adapt");
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  const field = container.querySelector<HTMLInputElement>("input[list]")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "model-b");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(container.querySelector("[data-verification-verdict]")).toBeNull();
+  expect(container.querySelector("[data-verification-record]")?.textContent).toContain("model-a");
+});
 it("does not infer model verification from an existing bot response", async () => {
   await click("Auto-adapt"); await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   f.api.mockResolvedValueOnce({ bot: { id: "existing", name: "Existing" }, existing: true });
