@@ -45,7 +45,7 @@ function PanelRow({ entry, visible }: { entry: KeyEntry; visible: boolean }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const titleId = useId();
   const saved = savedState(entry, state.config);
-  const status: KeyStatus = saved.configured ? { tone: "ok", text: t("keys.connected") } : null;
+  const status: KeyStatus = saved.configured ? { tone: "ok", text: t("keys.configured") } : null;
   return (
     <div data-key-row={entry.id} role="group" aria-labelledby={titleId} className={KEY_ROW}>
       <RowHeading entry={entry} status={status} titleId={titleId} />
@@ -59,7 +59,7 @@ function ElsewhereRow({ entry }: { entry: KeyEntry }) {
   const titleId = useId();
   const opens = entry.opens;
   const saved = savedState(entry, state.config);
-  const status: KeyStatus = saved.configured ? { tone: "ok", text: t("keys.connected") } : null;
+  const status: KeyStatus = saved.configured ? { tone: "ok", text: t("keys.configured") } : null;
   return (
     <div data-key-row={entry.id} role="group" aria-labelledby={titleId} className={KEY_ROW}>
       <RowHeading entry={entry} status={status} titleId={titleId} />

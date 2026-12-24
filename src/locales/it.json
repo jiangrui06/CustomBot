@@ -8229,7 +8229,7 @@
   "keys.section.apps.purpose": "App collegate e ricerca.",
   "keys.section.helpers": "Helper e immagini",
   "keys.section.helpers.purpose": "Modelli piccoli che smistano per i bot e immagini avatar.",
-  "keys.section.connected": "{count} connessi",
+  "keys.section.connected": "{count} configurati",
   "keys.purpose.openai": "Modelli OpenAI e chiamate Live",
   "keys.purpose.anthropic": "Modelli Claude, addebitati per token",
   "keys.purpose.xai": "Modelli Grok e immagini xAI",

@@ -27,6 +27,7 @@ describe("an empty key row", () => {
   it("is a calm field with the key's shape, show and hide, one Save and where to get a key", () => {
     const html = render({ id: "anthropic" });
     expect(html).toContain("Anthropic API key");
+    expect(html).toContain("Saving automatically checks the key with Anthropic and may use your quota.");
     expect(html).toContain("Claude models, billed per token");
     expect(html).toMatch(/<input[^>]*type="password"[^>]*placeholder="sk-ant-…"[^>]*aria-label="Anthropic API key"[^>]*value=""/);
     expect(html).toContain('aria-label="Show key"');
@@ -44,12 +45,16 @@ describe("an empty key row", () => {
 });
 
 describe("a saved key", () => {
-  it("shows the key masked to its last four, Connected with a check, and Replace and Remove beside it", () => {
+  it("shows the key masked to its last four, Saved (not yet Connected), and Replace and Remove beside it", () => {
     fixture.config = { anthropic: { configured: true, last4: "a1b2" } };
     const html = render({ id: "anthropic" });
     expect(html).toContain("••••••••a1b2");
     expect(html).toContain("Anthropic API key is saved and ends in a1b2");
-    expect(html).toContain(">Connected<");
+    // Being testable is not being tested: Connected appears only after a passed check.
+    expect(html).toContain(">Saved<");
+    expect(html).toContain("Checking sends a request to Anthropic and may use your quota.");
+    expect(html).not.toContain("Saving automatically");
+    expect(html).not.toContain(">Connected<");
     expect(html).toContain("data-key-replace");
     expect(html).toContain("data-key-remove");
     expect(html).not.toContain("<input");

@@ -192,11 +192,11 @@ describe("the keys page", () => {
     expect(fx.api).toHaveBeenCalledTimes(1);
   });
 
-  it("opens a section that holds a saved key, and counts what is connected", () => {
+  it("counts configured entries without implying that their connection was checked", () => {
     setConfig({ ...fx.config, box: { configured: true, last4: "c3d4" } });
     page();
     expect(expanded("computers")).toBe("true");
-    expect(section("computers").textContent).toContain("1 connected");
+    expect(section("computers").textContent).toContain("1 configured");
   });
 
   it("filters rows live by name, purpose and section, and says so when nothing matches", () => {

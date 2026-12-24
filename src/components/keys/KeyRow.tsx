@@ -55,7 +55,8 @@ export function SavedKeyLine({ id }: { id: KeyId }) {
   return (
     <div data-key-summary={id} className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">
       <Check size={13} aria-hidden="true" className="shrink-0 text-success" />
-      <span className="shrink-0">{entry.target?.test || entry.target?.verifiedOnSave ? t("keys.connected") : t("common.saved")}</span>
+      {/* A key that merely can be tested is still only saved: Connected waits for a passed check. */}
+      <span className="shrink-0">{entry.target?.verifiedOnSave ? t("keys.connected") : t("common.saved")}</span>
       <span aria-hidden="true" className="truncate font-mono">{MASK}{saved.last4 ?? ""}</span>
       <span className="sr-only">{saved.last4 ? t("keys.row.endsIn", { label, last4: saved.last4 }) : t("keys.row.savedKey", { label })}</span>
     </div>
@@ -170,7 +171,7 @@ export function KeyRow({
     : busy === "removing" ? { tone: "busy", text: t("keys.row.removing") }
       : busy === "checking" ? { tone: "busy", text: t("common.checking") }
         : failure && (saved.configured || !fieldShown) ? { tone: "bad", text: t("keys.row.didntWork") }
-          : saved.configured ? { tone: "ok", text: target.test || target.verifiedOnSave || works ? t("keys.connected") : t("common.saved") }
+          : saved.configured ? { tone: "ok", text: target.verifiedOnSave || works ? t("keys.connected") : t("common.saved") }
             : saved.included ? { tone: "ok", text: t("keys.includedWithCloudPro") }
               : null;
 
@@ -442,7 +443,7 @@ export function KeyRow({
             <button type="button" data-key-own className="ui-button" onClick={() => { setOwnKey(true); focusAfter.current = "input"; }}>{t("keys.row.useOwn")}</button>
           </div>
         )}
-        {(notice || failure || other || warning || installCommand || note || verdict || (fieldShown && target.href && !settings) || (!fieldShown && saved.configured && target.test)) && (
+        {(notice || failure || other || warning || installCommand || note || verdict || (fieldShown && target.href && !settings) || ((fieldShown || saved.configured) && target.test)) && (
           <div className="flex flex-col gap-1.5 text-[12px] leading-4">
             {notice && <p role="alert" className="text-danger">{notice}</p>}
             {failure && (
@@ -478,6 +479,7 @@ export function KeyRow({
               </div>
             )}
             {note && <p className="text-ink-secondary">{note}</p>}
+            {fieldShown && target.test && <p className="text-ink-secondary">{t("keys.row.autoCheckHint", { name: entry.name })}</p>}
             {verdict && <p role="status" className="whitespace-pre-line text-ink-secondary">{verdict}</p>}
             {(fieldShown && target.href && !settings) || (!fieldShown && saved.configured && target.test) ? (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -488,9 +490,12 @@ export function KeyRow({
                   </a>
                 )}
                 {!fieldShown && saved.configured && target.test && (
-                  <button type="button" data-key-check className="cursor-pointer text-ink-secondary hover:text-ink hover:underline disabled:opacity-50" disabled={busy !== null} onClick={() => void recheck()}>
-                    {t("common.checkAgain")}
-                  </button>
+                  <>
+                    <button type="button" data-key-check className="cursor-pointer text-ink-secondary hover:text-ink hover:underline disabled:opacity-50" disabled={busy !== null} onClick={() => void recheck()} title={t("keys.row.checkHint", { name: entry.name })}>
+                      {t("common.checkAgain")}
+                    </button>
+                    <span className="text-[12px] leading-5 text-ink-tertiary">{t("keys.row.checkHint", { name: entry.name })}</span>
+                  </>
                 )}
               </div>
             ) : null}
