@@ -474,7 +474,7 @@ export function ModelPicker({
       state.instances.find((candidate) => candidate.instanceId === target.modelSelection.instanceId)?.driverKind,
       instance.driverKind))) {
       setPendingSwitch({ botId: bot.id, threadId: threadId ?? bot.threadId,
-        selection: nextSelection, updateBotDefault, name: modelLabel(instance, model), from: currentModelName });
+        selection: nextSelection, updateBotDefault, name: `${engineDisplayName(instance)} · ${modelLabel(instance, model)}`, from: currentModelName });
       close(false);
       return;
     }
