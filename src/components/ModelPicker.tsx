@@ -1,6 +1,7 @@
 import { engineDisplayName } from "@/lib/engine-rail";
 import { modelLabel, modelProvider } from "@/lib/model-label";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useModelRefresh } from "./use-model-refresh";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, KeyRound, Loader2, RefreshCw, X } from "lucide-react";
 import { currentTaskBot, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store"; import { sameFields, useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -215,7 +216,9 @@ export function ModelPicker({
   label?: ReactNode;
   size?: "sm" | "md"; quiet?: boolean; /** The header's pill folds to its mark while a side panel narrows the chat. */ folded?: boolean;
 }) {
-  const { dispatch: storeDispatch, refreshInstances, refreshModels: refreshInstanceModels } = useStoreActions(), state = useStoreSelector((s) => ({ instances: s.instances, modelVariantSessions: s.modelVariantSessions, profile: s.bots.find((candidate) => candidate.id === shown.id) }), sameFields);
+  const actions = useStoreActions();
+  const { dispatch: storeDispatch, refreshModels: refreshInstanceModels } = actions;
+  const state = useStoreSelector((s) => ({ instances: s.instances, modelVariantSessions: s.modelVariantSessions, profile: s.bots.find((candidate) => candidate.id === shown.id) }), sameFields);
   const [open, setOpen] = useState(false);
   const { bot, dispatch } = useAiSwitch({ bot: shown, threadId, contained, dispatch: storeDispatch, setOpen: (next) => (next ? openMenu() : setOpen(false)) });
   const locked = lockedWhileBusy(state, bot, contained, threadId);
@@ -223,8 +226,7 @@ export function ModelPicker({
   const [railId, setRailId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const [loadingInstances, setLoadingInstances] = useState(false);
-  const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const { loadingInstances, refreshingId, refreshErrors, refreshLocalInstances, refreshModels } = useModelRefresh(actions);
   const [probing, setProbing] = useState<ReadonlySet<string>>(() => new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [scope, setScope] = useState<"bot" | "thread">("thread");
@@ -234,13 +236,12 @@ export function ModelPicker({
   const simpleUpdatesBotDefault = ownerOrAdmin === true;
   const [fullView, setFullView] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState<{ botId: string; threadId: string;
-    selection: ModelSelection; updateBotDefault: boolean; name: string } | null>(null);
+    selection: ModelSelection; updateBotDefault: boolean; name: string; from: string } | null>(null);
   const [placement, setPlacement] = useState<PickerPlacement | null>(null);
   const [changedBotModel, setChangedBotModel] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const refreshingRef = useRef(false);
   const lastClaudeIdRef = useRef<string | null>(null);
   const lastOpenaiIdRef = useRef<string | null>(null);
   const focusOnPlace = useRef<string | null>(null);
@@ -309,6 +310,7 @@ export function ModelPicker({
   const railInstance =
     pickerInstances.find((instance) => instance.instanceId === (railId ?? selection.instanceId)) ?? pickerInstances[0];
   const displayedInstanceId = railInstance?.instanceId;
+  const refreshError = displayedInstanceId && refreshErrors.get(displayedInstanceId);
   // A plan account discovers its allowed models only after sign-in: an empty catalog must still lead to cloud sign-in,
   // never local models.
   const hasOfficialModels = Boolean(railInstance?.snapshot.chatgptPlan || railInstance?.models.options.some((option) => !option.custom));
@@ -316,31 +318,6 @@ export function ModelPicker({
   const { pane, setPane, loading: loadingList } = usePickerPane({ instanceId: displayedInstanceId, railId, hasOfficialModels, customOnly: customOnly && !hasOfficialModels,
     reading: open && (loadingInstances || refreshingId !== null),
     selectedIsCustom: Boolean(railInstance?.models.options.some((option) => option.id === selection.model && option.custom)) }, () => resetList());
-
-  const refreshLocalInstances = useCallback(() => {
-    if (refreshingRef.current) return;
-    refreshingRef.current = true;
-    setLoadingInstances(true);
-    void refreshInstances({ cached: true })
-      .catch(() => {})
-      .finally(() => {
-        refreshingRef.current = false;
-        setLoadingInstances(false);
-      });
-  }, [refreshInstances]);
-
-  const refreshModels = (instanceId: string | undefined) => {
-    if (refreshingRef.current || !instanceId) return;
-    refreshingRef.current = true;
-    setRefreshingId(instanceId);
-    void refreshInstances()
-      .then(() => refreshInstanceModels(instanceId))
-      .catch(() => {})
-      .finally(() => {
-        refreshingRef.current = false;
-        setRefreshingId(null);
-      });
-  };
 
   // An engine with no models listed yet, or only a list it never confirmed, is asked for them, then they are shown.
   useEffect(() => {
@@ -440,6 +417,8 @@ export function ModelPicker({
   const follows = threadId ? profile.tasks?.find((task) => task.threadId === threadId)?.followsBotModel : undefined;
   const botModelInstance = state.instances.find((instance) => instance.instanceId === profile.modelSelection.instanceId);
   const botModelName = botModelInstance ? `${engineDisplayName(botModelInstance)} · ${modelLabel(botModelInstance, profile.modelSelection.model)}${variantSuffix(botModelInstance, profile.modelSelection.model, profile.modelSelection.variant)}` : profile.modelSelection.model;
+  // The choice in effect right now; a switch confirmation names it beside the target.
+  const currentModelName = active ? `${engineDisplayName(active)} · ${modelLabel(active, selection.model)}${variantSuffix(active, selection.model, selection.variant)}` : selection.model;
   const busyUpdatesBotDefault = Boolean(threadId) && simpleUpdatesBotDefault && (simpleView || scope === "bot")
     && bot.modelSelection.instanceId === profile.modelSelection.instanceId && bot.modelSelection.model === profile.modelSelection.model;
   const ownModelThreads = threadsOnOwnModel(profile.modelSelection, profile.tasks ?? []).length;
@@ -455,7 +434,7 @@ export function ModelPicker({
       state.instances.find((candidate) => candidate.instanceId === target.modelSelection.instanceId)?.driverKind,
       botModelInstance?.driverKind)) {
       close(false);
-      setPendingSwitch({ botId: bot.id, threadId: threadId ?? bot.threadId, selection: profile.modelSelection, updateBotDefault: false, name: botModelName });
+      setPendingSwitch({ botId: bot.id, threadId: threadId ?? bot.threadId, selection: profile.modelSelection, updateBotDefault: false, name: botModelName, from: currentModelName });
       return;
     }
     close(true);
@@ -472,7 +451,8 @@ export function ModelPicker({
       state.instances.find((candidate) => candidate.instanceId === target.modelSelection.instanceId)?.driverKind,
       instance.driverKind))) {
       setPendingSwitch({ botId: bot.id, threadId: threadId ?? bot.threadId,
-        selection: nextSelection, updateBotDefault, name: modelLabel(instance, model) });
+        selection: nextSelection, updateBotDefault, from: currentModelName,
+        name: `${engineDisplayName(instance)} · ${modelLabel(instance, model)}${variantSuffix(instance, model, nextSelection.variant)}` });
       close(false);
       return;
     }
@@ -743,6 +723,11 @@ export function ModelPicker({
                 {railInstance.access === "api"
                   ? <ApiKeyHint instance={railInstance} />
                   : pane === "custom" && <div className="mt-0.5 text-[12px] leading-4 text-ink-tertiary">{t("model.localHint")}</div>}
+                {refreshError && (
+                  <p role="alert" data-model-refresh-error className="mt-1 break-words text-[12px] leading-4 text-warning">
+                    {t("model.refreshFailed", { detail: refreshError })}
+                  </p>
+                )}
               </div>
 
               {pane === "custom" && canReturnToOfficial && (
@@ -995,9 +980,12 @@ export function ModelPicker({
       <ConfirmDialog
         open={pendingSwitch !== null}
         title={t("model.providerSwitch.title")}
-        body={t(pendingSwitch?.updateBotDefault ? "model.providerSwitch.botBody" : "model.providerSwitch.threadBody", {
-          model: pendingSwitch?.name ?? "",
-        })}
+        body={<>
+          <span data-switch-from>{t("model.providerSwitch.from", { current: pendingSwitch?.from ?? "" })}</span><br />
+          {t(pendingSwitch?.updateBotDefault ? "model.providerSwitch.botBody" : "model.providerSwitch.threadBody", {
+            model: pendingSwitch?.name ?? "",
+          })}
+        </>}
         tone="neutral"
         confirmLabel={t("model.providerSwitch.confirm")}
         onCancel={() => setPendingSwitch(null)}

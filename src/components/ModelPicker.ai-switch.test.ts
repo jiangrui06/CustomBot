@@ -114,10 +114,39 @@ describe("the header model chip and Switch AI", () => {
     act(() => buttonNamed("OpenAI")!.click());
     act(() => buttonNamed("GPT-5.6")!.click());
     expect(document.body.textContent).toContain("Switch model with Ask permissions?");
+    expect(document.querySelector("[data-switch-from]")?.textContent).toContain("OpenCode · Free model");
+    expect(document.body.textContent).toContain("Codex · GPT-5.6");
     const setModels = () => vi.mocked(fixture.dispatch).mock.calls.filter(([action]) => (action as { type: string }).type === "setModel");
+    act(() => buttonNamed("Cancel")!.click());
+    expect(document.querySelector("[data-switch-from]")).toBeNull();
     expect(setModels()).toEqual([]);
+    act(() => trigger().click());
+    act(() => buttonNamed("OpenAI")!.click());
+    act(() => buttonNamed("GPT-5.6")!.click());
     act(() => buttonNamed("Switch with Ask")!.click());
-    expect(setModels()).toEqual([[expect.objectContaining({ threadId: "thread-1", resetApprovalToAsk: true })]]);
+    expect(setModels()).toEqual([[expect.objectContaining({ threadId: "thread-1", resetApprovalToAsk: true,
+      selection: expect.objectContaining({ instanceId: "codex", model: "gpt-5.6" }) })]]);
+  });
+
+  it("keeps a late refresh failure on its original connection and clears it after retry", async () => {
+    const bot = { ...busyBot, busy: false };
+    act(() => root.render(createElement(ModelPicker, { bot, threadId: "thread-1" })));
+    await act(async () => trigger().click());
+    const refreshButton = () => document.querySelector<HTMLButtonElement>("[data-model-refresh]")!;
+    const failure = () => document.querySelector("[data-model-refresh-error]");
+    let fail!: (error: Error) => void;
+    fixture.refreshModels = vi.fn(() => new Promise<void>((_, reject) => { fail = reject; }));
+    await act(async () => refreshButton().click());
+    expect(fixture.refreshModels).toHaveBeenCalledWith("opencodeGo");
+    act(() => buttonNamed("OpenAI")!.click());
+    await act(async () => fail(new Error("connection unavailable")));
+    expect(failure()).toBeNull();
+    act(() => buttonNamed("OpenCode")!.click());
+    expect(failure()?.textContent).toContain("connection unavailable");
+    fixture.refreshModels = vi.fn(async () => {});
+    await act(async () => refreshButton().click());
+    expect(fixture.refreshModels).toHaveBeenCalledExactlyOnceWith("opencodeGo");
+    expect(failure()).toBeNull();
   });
 
   it("ignores an intent for another place", () => {
