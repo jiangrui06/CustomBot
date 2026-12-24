@@ -83,7 +83,8 @@ import { routeDirectTurn } from "./turn-route.ts"; import { QuickModelFallback }
 import { groupTurnCwd } from "./room-cwd.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, parseConversationTurnTimeout, roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
 import { roomTurnEnd, type RoomClaimEnd } from "./room-turn-end.ts";
-import { applyHoldDirective, classifyHoldDirective, heldMemberLine, rememberHeldMessage, stopWordPlacement } from "./room-holds.ts";
+import { heldMemberLine, stopWordPlacement } from "./room-holds.ts";
+import { createRoomHoldsHost } from "./host/room-holds-host.ts";
 import { refusalBody, refusalText, USER_ERROR, userError, userErrorFields, userErrorThrown } from "./user-errors.ts";
 import { chatNotice, failedNoticeTool, noticeTool, runtimeNoticeTool } from "./chat-notices.ts";
 import type { ServerErrorBody } from "../shared/server-text.ts";
@@ -4226,78 +4227,11 @@ async function waitForGroupMemberBot(
   });
 }
 
-const heldInterrupts = new Set<string>();
+const {
+  roomHeld, roomThreadIds, latestRoomTextId, noteHeldSkip, interruptHeldMember,
+  applyRoomHoldsFromMessage, setRoomHold, takeHeldInterrupt,
+} = createRoomHoldsHost({ store, groupSpeakers, threadLanguage, runningTurnInstance, closeOpenApprovals });
 const summaryReasks = new Set<string>();
-
-function roomHeld(group: GroupRecord | null | undefined, botId: string): boolean {
-  return Boolean(group && !group.dm && group.holds?.[botId]);
-}
-
-function roomThreadIds(group: GroupRecord): string[] {
-  return [...new Set([group.threadId, ...(group.dm ? [] : store.groupTasks(group.id).map((task) => task.threadId))])];
-}
-
-function latestRoomTextId(threadId: string): string | undefined {
-  return store.activePath(threadId).findLast((message) => message.kind === "text" && Boolean(message.text))?.id;
-}
-
-function noteHeldSkip(groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined): void {
-  const group = store.group(groupId);
-  const hold = group?.holds?.[bot.id];
-  if (!group || !hold) return;
-  const heldMessages = messageId
-    ? rememberHeldMessage(group.heldMessages, bot.id, { threadId, messageId })
-    : group.heldMessages;
-  store.patchGroup(groupId, {
-    ...(heldMessages !== group.heldMessages ? { heldMessages } : {}),
-    ...(hold.noted ? {} : { holds: { ...group.holds, [bot.id]: { ...hold, noted: true } } }),
-  });
-  if (hold.noted) return;
-  store.appendMessage(threadId, {
-    role: "bot",
-    kind: "activity",
-    from: { botId: bot.id, name: bot.name, color: bot.color },
-    tool: { name: heldMemberLine(bot.name, threadLanguage(threadId)), ok: false },
-  });
-}
-
-async function interruptHeldMember(groupId: string, botId: string): Promise<void> {
-  const group = store.group(groupId);
-  const bot = store.bot(botId);
-  if (!group || !bot) return;
-  for (const threadId of roomThreadIds(group)) {
-    if (groupSpeakers.get(threadId)?.botId !== botId) continue;
-    heldInterrupts.add(`${threadId}:${botId}`);
-    await runningTurnInstance(bot, threadId)?.adapter.interruptTurn(threadId).catch(() => {});
-    closeOpenApprovals(threadId);
-  }
-}
-
-/** Applied at accept, before the message queues behind a busy room, so a stop reaches a member working now. */
-function applyRoomHoldsFromMessage(groupId: string, text: string, mentions?: readonly string[]): void {
-  const group = store.group(groupId);
-  if (!group || group.dm) return;
-  const members = group.memberIds
-    .map((id) => store.bot(id))
-    .filter((bot): bot is BotRecord => Boolean(bot) && !bot!.hidden);
-  const mentioned = mentionedBots(text, members, mentions).map((bot) => bot.id);
-  const change = applyHoldDirective(group.holds, classifyHoldDirective(text, mentioned), members.map((bot) => bot.id), Date.now());
-  if (!change.held.length && !change.released.length) return;
-  store.patchGroup(groupId, { holds: change.holds });
-  for (const botId of change.held) void interruptHeldMember(groupId, botId);
-}
-
-function setRoomHold(groupId: string, botId: string, held: boolean): GroupRecord | null {
-  const group = store.group(groupId);
-  if (!group || group.dm || !group.memberIds.includes(botId)) return null;
-  const directive = held
-    ? { hold: [botId], holdAll: false, release: [], releaseAll: false }
-    : { hold: [], holdAll: false, release: [botId], releaseAll: false };
-  const change = applyHoldDirective(group.holds, directive, group.memberIds, Date.now());
-  if (change.held.length || change.released.length) store.patchGroup(groupId, { holds: change.holds });
-  if (held) void interruptHeldMember(groupId, botId);
-  return store.group(groupId) ?? null;
-}
 
 function heldReplayFor(groupId: string, threadId: string, botId: string, userName: PersonName, roomContext: string): { block: string; messageIds: string[] } {
   const entries = (store.group(groupId)?.heldMessages?.[botId] ?? []).filter((entry) => entry.threadId === threadId);
@@ -9561,7 +9495,7 @@ async function runClaimedGroupMemberTurn(
     }
     return true;
   }
-  heldInterrupts.delete(`${threadId}:${bot.id}`); if (botLink.rooms.forwards(bot)) { noteGroupTurn(spoken, botId); if (!orchestration) return botLink.rooms.memberTurn(group, threadId, bot, hop); orchestration.result.outcome = "unavailable"; orchestration.result.stopReason = botMoveRefusal(bot)!; return true; }
+  takeHeldInterrupt(threadId, bot.id); if (botLink.rooms.forwards(bot)) { noteGroupTurn(spoken, botId); if (!orchestration) return botLink.rooms.memberTurn(group, threadId, bot, hop); orchestration.result.outcome = "unavailable"; orchestration.result.stopReason = botMoveRefusal(bot)!; return true; }
   if (bot.approvalGrant) {
     onDispatchError?.(`${bot.name}'s approval level is still being confirmed — skipped this round`);
     return true;
@@ -10117,7 +10051,7 @@ async function runClaimedGroupMemberTurn(
       store.setActivity(bot.id, "idle");
     }
     watchdog.settle(threadId);
-    heldInterrupts.delete(`${threadId}:${bot.id}`);
+    takeHeldInterrupt(threadId, bot.id);
     if (heldBeforeDispatch && !isCancelled?.()) {
       if (orchestration) {
         orchestration.result.outcome = "unavailable";
@@ -10297,7 +10231,7 @@ async function runClaimedGroupMemberTurn(
   // Revoke before any chained teammate work, so a retained proxy cannot act during the next member's generation.
   revokeInternalCapabilityGeneration(threadId, internalGeneration);
   const replyText = roomTurnReply(turnTexts);
-  const heldMidTurn = heldInterrupts.delete(`${threadId}:${bot.id}`);
+  const heldMidTurn = takeHeldInterrupt(threadId, bot.id);
   retainRoomVmLease = outcome === "timed_out" || outcome === "stalled";
   if (!retainRoomVmLease) releaseRoomVmLease();
   roomOutcome = outcome;
