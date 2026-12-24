@@ -9,9 +9,11 @@
 // vendored code are not counted.
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const ROOT = new URL("../../", import.meta.url);
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
@@ -48,12 +50,13 @@ const LINES: Record<string, number> = {
 };
 
 function sourceFiles(): string[] {
-  const out = execFileSync("git", ["ls-files", "server", "shared", "packages", "src", "scripts", "evals", "electron", "companion"], { cwd: ROOT, encoding: "utf8" });
-  return out.split("\n").filter((file) => /\.(ts|tsx|mjs|cjs)$/.test(file))
+  // With -z Git returns literal paths, including non-ASCII names, instead of quoted escapes.
+  const out = execFileSync("git", ["ls-files", "-z", "server", "shared", "packages", "src", "scripts", "evals", "electron", "companion"], { cwd: ROOT, encoding: "utf8" });
+  return out.split("\0").filter((file) => /\.(ts|tsx|mjs|cjs)$/.test(file))
     .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.startsWith("electron/vendor/"));
 }
 
-const count = (file: string) => readFileSync(new URL(file, ROOT), "utf8").split("\n").length - 1;
+const count = (file: string) => readFileSync(join(ROOT, file), "utf8").split("\n").length - 1;
 
 describe("source files stay a readable size", () => {
   it("no listed file grows, and no new file over 1,000 lines goes unlisted", () => {

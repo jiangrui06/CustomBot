@@ -1,5 +1,5 @@
 import { spawnSync, execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,8 @@ const guards = (files: string[]) => checksFor(files).find((check: { name: string
 describe("what a push's changed files call for", () => {
   it("lints only the changed code", () => {
     const [lint] = checksFor(["server/a.ts", "docs/a.md", "src/b.tsx", "electron/c.mjs"]);
-    expect(lint.args).toEqual(["--deny-warnings", "server/a.ts", "src/b.tsx", "electron/c.mjs"]);
+    expect(lint.command).toBe(process.execPath);
+    expect(lint.args).toEqual(["node_modules/oxlint/bin/oxlint", "--deny-warnings", "--", "server/a.ts", "src/b.tsx", "electron/c.mjs"]);
   });
 
   it("checks nothing for docs alone", () => {
@@ -41,35 +42,80 @@ describe("what a push's changed files call for", () => {
   });
 });
 
-describe("the hook in a checkout without dependencies", () => {
+describe("the hook in a temporary Git repository", () => {
   const dirs: string[] = [];
   afterAll(async () => { for (const dir of dirs) await removeTempDir(dir); });
 
   function checkout() {
-    const dir = mkdtempSync(join(tmpdir(), "omb-pre-push-hook-"));
+    const dir = mkdtempSync(join(tmpdir(), "omb push 验收-"));
     dirs.push(dir);
-    const repo = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+    const repo = (...args: string[]) => execFileSync("git", [
+      "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgSign=false",
+      "-c", "core.hooksPath=hooks", ...args,
+    ], { cwd: dir, encoding: "utf8" }).trim();
     repo("init", "-q");
-    repo("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "start");
+    repo("commit", "-q", "--allow-empty", "-m", "start");
+    repo("update-ref", "refs/remotes/origin/main", "HEAD");
+    repo("init", "--bare", "-q", "remote.git");
     mkdirSync(join(dir, "hooks"));
     const hook = join(dir, "hooks", "pre-push");
     copyFileSync(fileURLToPath(new URL("./git-hooks/pre-push", import.meta.url)), hook);
     chmodSync(hook, 0o755);
-    return { dir, hook };
+    const push = (skip = false) => spawnSync("git", [
+      "-c", "core.hooksPath=hooks", "push", "./remote.git", "HEAD:refs/heads/main",
+    ], { cwd: dir, encoding: "utf8", timeout: 40_000, env: { ...process.env, OMB_SKIP_HOOKS: skip ? "1" : "" } });
+    return { dir, repo, push };
   }
 
-  it.skipIf(process.platform === "win32")("lets the push go and says CI will check it", () => {
-    const { dir, hook } = checkout();
-    const run = spawnSync(hook, { cwd: dir, encoding: "utf8", input: "", timeout: 10_000 });
+  it("lets a push without dependencies go and says CI will check it", () => {
+    const run = checkout().push();
     expect(run.status).toBe(0);
-    expect(run.stdout).toContain("no dependencies in this checkout");
+    expect(run.stdout + run.stderr).toContain("no dependencies in this checkout");
   });
 
-  it.skipIf(process.platform === "win32")("stays out of the way when skipped", () => {
-    const { dir, hook } = checkout();
-    writeFileSync(join(dir, "ignored"), "");
-    const run = spawnSync(hook, { cwd: dir, encoding: "utf8", input: "", timeout: 10_000, env: { ...process.env, OMB_SKIP_HOOKS: "1" } });
+  it("stays out of the way when skipped", () => {
+    const run = checkout().push(true);
     expect(run.status).toBe(0);
-    expect(run.stdout).toContain("skipped");
+    expect(run.stdout + run.stderr).toContain("skipped");
   });
+
+  it("runs the installed CLIs without shell shims and blocks both kinds of bad push", () => {
+    const { dir, repo, push } = checkout();
+    const links: string[] = [];
+    try {
+      mkdirSync(join(dir, "node_modules"));
+      for (const name of ["oxlint", "vitest"]) {
+        const link = join(dir, "node_modules", name);
+        symlinkSync(fileURLToPath(new URL(`../node_modules/${name}`, import.meta.url)), link, "junction");
+        links.push(link);
+      }
+      mkdirSync(join(dir, "scripts/testing"), { recursive: true });
+      for (const file of ["pre-push-check.mjs", "testing/file-size-ratchet.test.ts"]) {
+        copyFileSync(fileURLToPath(new URL(file, import.meta.url)), join(dir, "scripts", file));
+      }
+      const file = "scripts/cli & 测试.mjs";
+      const commit = (content: string) => {
+        writeFileSync(join(dir, file), content);
+        repo("add", "--", file);
+        repo("commit", "-q", "-m", "fixture");
+      };
+      const remoteHead = () => repo("--git-dir=remote.git", "rev-parse", "refs/heads/main");
+      commit("export const ok = true;\n");
+      const good = push();
+      expect(good.status, good.stderr).toBe(0);
+      expect(good.stdout + good.stderr).toContain("1 changed file(s) checked");
+      expect(good.stdout + good.stderr).not.toMatch(/ENOENT|CI will check/);
+      const accepted = repo("rev-parse", "HEAD");
+      expect(remoteHead()).toBe(accepted);
+      for (const [name, content] of [["lint", "const = ;\n"], ["source guards", "export const ok = true;\n" + "// line\n".repeat(1000)]]) {
+        commit(content);
+        const bad = push();
+        expect(bad.status, bad.stderr).toBe(1);
+        expect(bad.stdout + bad.stderr).toContain(`pre-push: ${name} failed`);
+        expect(remoteHead()).toBe(accepted);
+      }
+    } finally {
+      for (const link of links) unlinkSync(link);
+    }
+  }, 100_000);
 });
