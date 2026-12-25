@@ -7401,6 +7401,7 @@
   "keys.row.getKey": "获取密钥",
   "keys.row.checkHint": "检测会向 {name} 发送请求，可能消耗额度。",
   "keys.row.autoCheckHint": "保存后会自动向 {name} 发送请求检测密钥，可能消耗额度。",
+  "keys.row.savedUnverified": "已保存 · 尚未验证",
   "keys.row.endsIn": "{label} 已保存，末四位为 {last4}",
   "keys.row.savedKey": "{label} 已保存",
   "keys.row.open": "打开",

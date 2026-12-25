@@ -3231,10 +3231,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .finally(() => { if (probes.get(path) === probe) probes.delete(path); });
   }, []);
 
+  // A refresh that started earlier must not put its older model list back after a newer refresh answered.
+  const refreshModelsSeq = useRef(0);
   const refreshModels = useCallback(async (instanceId: string) => {
+    const seq = ++refreshModelsSeq.current;
     const { instances } = await api(`/api/instances/${encodeURIComponent(instanceId)}/refresh-models`, {
       method: "POST",
     });
+    if (seq !== refreshModelsSeq.current) return;
     rawDispatch({ type: "instances", instances });
   }, []);
 

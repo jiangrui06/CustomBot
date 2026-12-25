@@ -51,7 +51,7 @@ describe("a saved key", () => {
     expect(html).toContain("••••••••a1b2");
     expect(html).toContain("Anthropic API key is saved and ends in a1b2");
     // Being testable is not being tested: Connected appears only after a passed check.
-    expect(html).toContain(">Saved<");
+    expect(html).toContain(">Saved · not verified yet<");
     expect(html).toContain("Checking sends a request to Anthropic and may use your quota.");
     expect(html).not.toContain("Saving automatically");
     expect(html).not.toContain(">Connected<");
@@ -64,7 +64,7 @@ describe("a saved key", () => {
   it("says Saved, not Connected, for a key nothing can test", () => {
     fixture.config = { deepseek: { configured: true, last4: "9z9z" } };
     const html = render({ id: "deepseek" });
-    expect(html).toContain(">Saved<");
+    expect(html).toContain(">Saved · not verified yet<");
     expect(html).not.toContain(">Connected<");
     expect(html).toContain("••••••••9z9z");
   });
