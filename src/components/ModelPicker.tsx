@@ -226,7 +226,7 @@ export function ModelPicker({
   const [railId, setRailId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const { loadingInstances, refreshingId, refreshErrors, refreshLocalInstances, refreshModels } = useModelRefresh(actions);
+  const { loadingInstances, refreshingId, refreshErrors, lastRefreshed, refreshLocalInstances, refreshModels } = useModelRefresh(actions);
   const [probing, setProbing] = useState<ReadonlySet<string>>(() => new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [scope, setScope] = useState<"bot" | "thread">("thread");
@@ -311,6 +311,7 @@ export function ModelPicker({
     pickerInstances.find((instance) => instance.instanceId === (railId ?? selection.instanceId)) ?? pickerInstances[0];
   const displayedInstanceId = railInstance?.instanceId;
   const refreshError = displayedInstanceId && refreshErrors.get(displayedInstanceId);
+  const lastRefreshedAt = displayedInstanceId ? lastRefreshed.get(displayedInstanceId) : undefined;
   // A plan account discovers its allowed models only after sign-in: an empty catalog must still lead to cloud sign-in,
   // never local models.
   const hasOfficialModels = Boolean(railInstance?.snapshot.chatgptPlan || railInstance?.models.options.some((option) => !option.custom));
@@ -725,7 +726,9 @@ export function ModelPicker({
                   : pane === "custom" && <div className="mt-0.5 text-[12px] leading-4 text-ink-tertiary">{t("model.localHint")}</div>}
                 {refreshError && (
                   <p role="alert" data-model-refresh-error className="mt-1 break-words text-[12px] leading-4 text-warning">
-                    {t("model.refreshFailed", { detail: refreshError })}
+                    {lastRefreshedAt
+                      ? t("model.refreshFailedAt", { at: new Date(lastRefreshedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), detail: refreshError })
+                      : t("model.refreshFailed", { detail: refreshError })}
                   </p>
                 )}
               </div>

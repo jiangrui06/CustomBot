@@ -7,6 +7,8 @@ export function useModelRefresh({ refreshInstances, refreshModels: readModels }:
   const [loadingInstances, setLoadingInstances] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [refreshErrors, setRefreshErrors] = useState(() => new Map<string, string>());
+  /** When each connection last got a model list through this picker; shown with a later failure. */
+  const [lastRefreshed, setLastRefreshed] = useState(() => new Map<string, number>());
   const inFlight = useRef(false);
 
   const refreshLocalInstances = useCallback(() => {
@@ -28,6 +30,7 @@ export function useModelRefresh({ refreshInstances, refreshModels: readModels }:
     try {
       await refreshInstances({ reportErrors: true });
       await readModels(instanceId);
+      setLastRefreshed((previous) => new Map(previous).set(instanceId, Date.now()));
       setRefreshErrors((previous) => {
         if (!previous.has(instanceId)) return previous;
         const next = new Map(previous);
@@ -44,5 +47,5 @@ export function useModelRefresh({ refreshInstances, refreshModels: readModels }:
     }
   };
 
-  return { loadingInstances, refreshingId, refreshErrors, refreshLocalInstances, refreshModels };
+  return { loadingInstances, refreshingId, refreshErrors, lastRefreshed, refreshLocalInstances, refreshModels };
 }

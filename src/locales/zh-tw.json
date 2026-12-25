@@ -2959,6 +2959,7 @@
   "model.refresh": "重新整理 {name} 模型",
   "model.refreshTitle": "重新整理模型",
   "model.refreshFailed": "無法重新整理模型清單：{detail}。可點重新整理重試",
+  "model.refreshFailedAt": "上次成功更新：{at}。本次重新整理失敗：{detail}。可點重新整理重試",
   "model.unconfirmed": "{name} 尚未列出它的模型。這些可能已過時。",
   "model.unreadable.failed": "無法讀取 {name} 的模型列表。這些可能已過時。",
   "model.unreadable.signedOut": "{name} 尚未登入，因此無法讀取它的模型列表。",

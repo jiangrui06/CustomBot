@@ -149,6 +149,27 @@ describe("the header model chip and Switch AI", () => {
     expect(failure()).toBeNull();
   });
 
+  it("remembers when this connection last refreshed and says so when a later refresh fails", async () => {
+    const bot = { ...busyBot, busy: false };
+    act(() => root.render(createElement(ModelPicker, { bot, threadId: "thread-1" })));
+    await act(async () => trigger().click());
+    const refreshButton = () => document.querySelector<HTMLButtonElement>("[data-model-refresh]")!;
+    const failure = () => document.querySelector("[data-model-refresh-error]");
+    // A refresh that succeeded has a time to mention; a failed one names it.
+    await act(async () => refreshButton().click());
+    expect(failure()).toBeNull();
+    fixture.refreshModels = vi.fn(() => Promise.reject(new Error("timed out")));
+    await act(async () => refreshButton().click());
+    expect(failure()?.textContent).toContain("Last successful refresh:");
+    expect(failure()?.textContent).toContain("timed out");
+    // A connection with no earlier success just reports this failure.
+    fixture.refreshModels = vi.fn(() => Promise.reject(new Error("unreachable")));
+    act(() => buttonNamed("OpenAI")!.click());
+    await act(async () => refreshButton().click());
+    expect(failure()?.textContent).toContain("Could not refresh the model list: unreachable");
+    expect(failure()?.textContent).not.toContain("Last successful refresh:");
+  });
+
   it("ignores an intent for another place", () => {
     act(() => requestAiSwitch({ botId: "maus", threadId: "thread-1", turnId: "turn-1", place: "panel" }));
     expect(trigger().disabled).toBe(true);
