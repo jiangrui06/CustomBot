@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ dispatch: (() => {}) as (...args: unknown[]) => void, instances: [] as unknown[], advanced: true,
-  refreshInstances: (() => Promise.resolve()) as () => Promise<void>, refreshModels: ((_id: string) => Promise.resolve()) as (id: string) => Promise<void> }));
+  refreshInstances: (() => Promise.resolve()) as () => Promise<void>, refreshModels: ((_id: string) => Promise.resolve()) as (id: string) => Promise<void | "superseded"> }));
 const api = vi.hoisted(() => vi.fn());
 vi.mock("@/state/api", () => ({ api, ApiError: Error }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
@@ -168,6 +168,20 @@ describe("the header model chip and Switch AI", () => {
     await act(async () => refreshButton().click());
     expect(failure()?.textContent).toContain("Could not refresh the model list: unreachable");
     expect(failure()?.textContent).not.toContain("Last successful refresh:");
+  });
+
+  it("does not record a superseded request as the last successful update", async () => {
+    const bot = { ...busyBot, busy: false };
+    act(() => root.render(createElement(ModelPicker, { bot, threadId: "thread-1" })));
+    await act(async () => trigger().click());
+    const refresh = () => document.querySelector<HTMLButtonElement>("[data-model-refresh]")!.click();
+    fixture.refreshModels = async () => "superseded" as const;
+    await act(async () => refresh());
+    fixture.refreshModels = async () => { throw new Error("timed out"); };
+    await act(async () => refresh());
+    const error = document.querySelector("[data-model-refresh-error]")?.textContent;
+    expect(error).toContain("timed out");
+    expect(error).not.toContain("Last successful refresh:");
   });
 
   it("ignores an intent for another place", () => {

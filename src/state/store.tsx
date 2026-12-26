@@ -8,6 +8,7 @@ import { addForkOptimistic, reduceForkPanel, removeForkOptimistic, runForkEffect
 import { use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createAppStore } from "./app-store"; import { readOneBot } from "./bot-read"; import { sameJson } from "./same-json"; import { forgetSharedSession } from "@/lib/session-reuse"; import { StoreContext, StoreSourceContext } from "./store-context";
 import { flushSync } from "react-dom";
+import { createInstanceRefresh } from "./instance-refresh";
 import type { BotMovedTo, BotVisibility, CardAnswerer, CloudBackend, ConnectorToolGrant, EffortLevel, InstalledPackageMetadata, LiveCallState, ServerFrame, GroupThreadUsage, ResolvedSender, SteerQueueReason, WireBot, WireGroup, WireTask, OptionCardData as WireOptionCard } from "../../shared/wire"; import type { InstanceEndpointInfo } from "../../shared/claude-endpoint";
 import { movesThreadToTop } from "../../shared/wire"; import type { DefaultBotFields } from "../../shared/default-bot";
 import { reorderIfMoved } from "../../shared/bot-order";
@@ -2046,6 +2047,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   });
   const [store] = useState(() => createAppStore<AppState, Action, ServerFrame>(reducer, withRememberedTrayPin(restoreBotSettingsSection(initialState))));
   const rawDispatch = store.dispatch, state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  const [{ refreshInstances, refreshModels, beginSnapshot }] = useState(() => createInstanceRefresh(store));
   const stateRef = useRef(state), selectionRevision = useRef(0);
   stateRef.current = state;
   const showThreads = useShowThreads();
@@ -2874,8 +2876,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {
         key: "instances",
         request: async () => {
+          const apply = beginSnapshot();
           const answer = await unlessRefused<{ instances: InstanceInfo[] } | null>("/api/instances", async () => snapshotArrays<{ instances: InstanceInfo[] }>(await api("/api/instances"), "instances"), null);
-          return () => { if (answer && !sameJson(store.getState().instances, answer.instances)) rawDispatch({ type: "instances", instances: answer.instances }); };
+          return () => { if (answer) apply(answer.instances); };
         },
       },
       {
@@ -3217,29 +3220,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       stopLive(); stopFrames();
     };
-  }, []);
-
-  const instanceProbes = useRef(new Map<string, Promise<void>>());
-  const refreshInstances = useCallback(async (options?: { reportErrors?: boolean; cached?: boolean }) => {
-    const path = options?.cached ? "/api/instances" : "/api/instances?fresh=1", probes = instanceProbes.current;
-    const probe = probes.get(path) ?? api(path, { timeoutMs: 120_000 }).then(({ instances }) => {
-      if (!Array.isArray(instances)) throw new Error(t("engineSetup.invalidStatus"));
-      rawDispatch({ type: "instances", instances });
-    });
-    probes.set(path, probe);
-    await probe.catch((error) => { if (options?.reportErrors) throw error; })
-      .finally(() => { if (probes.get(path) === probe) probes.delete(path); });
-  }, []);
-
-  // A refresh that started earlier must not put its older model list back after a newer refresh answered.
-  const refreshModelsSeq = useRef(0);
-  const refreshModels = useCallback(async (instanceId: string) => {
-    const seq = ++refreshModelsSeq.current;
-    const { instances } = await api(`/api/instances/${encodeURIComponent(instanceId)}/refresh-models`, {
-      method: "POST",
-    });
-    if (seq !== refreshModelsSeq.current) return;
-    rawDispatch({ type: "instances", instances });
   }, []);
 
   const lastFocusProbe = useRef(0);

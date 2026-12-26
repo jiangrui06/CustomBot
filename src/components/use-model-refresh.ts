@@ -29,8 +29,9 @@ export function useModelRefresh({ refreshInstances, refreshModels: readModels }:
     setRefreshingId(instanceId);
     try {
       await refreshInstances({ reportErrors: true });
-      await readModels(instanceId);
-      setLastRefreshed((previous) => new Map(previous).set(instanceId, Date.now()));
+      if (await readModels(instanceId) === "superseded") return;
+      const refreshedAt = Date.now();
+      setLastRefreshed((previous) => new Map(previous).set(instanceId, refreshedAt));
       setRefreshErrors((previous) => {
         if (!previous.has(instanceId)) return previous;
         const next = new Map(previous);

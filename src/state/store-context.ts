@@ -5,7 +5,8 @@ export interface StoreActions {
   dispatch: Dispatch<Action>;
   flushBotPatches: (botId: string) => Promise<BotAnnouncement | null>;
   refreshInstances: (options?: { reportErrors?: boolean; cached?: boolean }) => Promise<void>;
-  refreshModels: (instanceId: string) => Promise<void>;
+  /** A superseded request must not advance the picker's last successful refresh time. */
+  refreshModels: (instanceId: string) => Promise<void | "superseded">;
 }
 
 export interface StoreValue extends StoreActions {
