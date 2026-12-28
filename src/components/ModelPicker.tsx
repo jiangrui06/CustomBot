@@ -226,7 +226,7 @@ export function ModelPicker({
   const [railId, setRailId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const { loadingInstances, refreshingId, refreshErrors, lastRefreshed, refreshLocalInstances, refreshModels } = useModelRefresh(actions);
+  const { loadingInstances, refreshingId, refreshErrors, lastRefreshed, localRefreshError, refreshLocalInstances, refreshModels } = useModelRefresh(actions);
   const [probing, setProbing] = useState<ReadonlySet<string>>(() => new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [scope, setScope] = useState<"bot" | "thread">("thread");
@@ -237,6 +237,8 @@ export function ModelPicker({
   const [fullView, setFullView] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState<{ botId: string; threadId: string;
     selection: ModelSelection; updateBotDefault: boolean; name: string; from: string } | null>(null);
+  // Set when confirming was refused because the bot started working meanwhile; keeps the dialog open with the reason.
+  const [switchBusy, setSwitchBusy] = useState(false);
   const [placement, setPlacement] = useState<PickerPlacement | null>(null);
   const [changedBotModel, setChangedBotModel] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -435,6 +437,7 @@ export function ModelPicker({
       state.instances.find((candidate) => candidate.instanceId === target.modelSelection.instanceId)?.driverKind,
       botModelInstance?.driverKind)) {
       close(false);
+      setSwitchBusy(false);
       setPendingSwitch({ botId: bot.id, threadId: threadId ?? bot.threadId, selection: profile.modelSelection, updateBotDefault: false, name: botModelName, from: currentModelName });
       return;
     }
@@ -451,6 +454,7 @@ export function ModelPicker({
     if (targets.some((target) => modelSwitchNeedsAsk(approvalModeFor(target),
       state.instances.find((candidate) => candidate.instanceId === target.modelSelection.instanceId)?.driverKind,
       instance.driverKind))) {
+      setSwitchBusy(false);
       setPendingSwitch({ botId: bot.id, threadId: threadId ?? bot.threadId,
         selection: nextSelection, updateBotDefault, from: currentModelName,
         name: `${engineDisplayName(instance)} · ${modelLabel(instance, model)}${variantSuffix(instance, model, nextSelection.variant)}` });
@@ -547,6 +551,8 @@ export function ModelPicker({
   };
 
   const currentOption = active?.models.options.find((option) => option.id === selection.model);
+  // A fresh catalog that no longer lists the model in effect says so, instead of quietly marking nothing as current.
+  const unlistedModel = Boolean(railInstance && selection.instanceId === railInstance.instanceId && !currentOption && official.length > 0);
   const attention = !active ? undefined
     : active.policy ? t("policy.managedBy", { organization: active.policy.organizationName })
       : needsCli(active) ? t("model.setupRequired")
@@ -724,13 +730,17 @@ export function ModelPicker({
                 {railInstance.access === "api"
                   ? <ApiKeyHint instance={railInstance} />
                   : pane === "custom" && <div className="mt-0.5 text-[12px] leading-4 text-ink-tertiary">{t("model.localHint")}</div>}
-                {refreshError && (
+                {refreshError ? (
                   <p role="alert" data-model-refresh-error className="mt-1 break-words text-[12px] leading-4 text-warning">
                     {lastRefreshedAt
                       ? t("model.refreshFailedAt", { at: new Date(lastRefreshedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), detail: refreshError })
                       : t("model.refreshFailed", { detail: refreshError })}
                   </p>
-                )}
+                ) : localRefreshError && !loadingInstances ? (
+                  <p role="alert" data-model-refresh-error className="mt-1 break-words text-[12px] leading-4 text-warning">
+                    {t("model.refreshFailed", { detail: localRefreshError })}
+                  </p>
+                ) : null}
               </div>
 
               {pane === "custom" && canReturnToOfficial && (
@@ -804,6 +814,11 @@ export function ModelPicker({
                               ? t("model.allModels", { count: official.length })
                               : t("model.suggested")}
                         </div>
+                        {unlistedModel && railInstance && !query && (
+                          <p data-model-unlisted className="mx-2 mb-1 rounded-lg bg-warning/10 px-2 py-1 text-[12px] leading-4 text-warning">
+                            {t("model.unlistedCurrent", { model: modelLabel(railInstance, selection.model), name: engineDisplayName(railInstance) })}
+                          </p>
+                        )}
                         {shownOfficial.map(renderRow)}
                         {shownOfficial.length === 0 && (
                           <div className="px-2 py-5 text-center text-[13px] leading-[18px] text-ink-secondary">
@@ -984,6 +999,11 @@ export function ModelPicker({
         open={pendingSwitch !== null}
         title={t("model.providerSwitch.title")}
         body={<>
+          {switchBusy && (
+            <>
+              <span role="alert" data-switch-busy className="block text-danger">{t("model.providerSwitch.busy")}</span><br />
+            </>
+          )}
           <span data-switch-from>{t("model.providerSwitch.from", { current: pendingSwitch?.from ?? "" })}</span><br />
           {t(pendingSwitch?.updateBotDefault ? "model.providerSwitch.botBody" : "model.providerSwitch.threadBody", {
             model: pendingSwitch?.name ?? "",
@@ -993,9 +1013,10 @@ export function ModelPicker({
         confirmLabel={t("model.providerSwitch.confirm")}
         onCancel={() => setPendingSwitch(null)}
         onConfirm={() => {
-          if (!pendingSwitch || bot.busy || pendingSwitch.botId !== bot.id || pendingSwitch.threadId !== (threadId ?? bot.threadId)) {
+          if (!pendingSwitch || pendingSwitch.botId !== bot.id || pendingSwitch.threadId !== (threadId ?? bot.threadId)) {
             setPendingSwitch(null); return;
           }
+          if (bot.busy) { setSwitchBusy(true); return; }
           dispatch({ type: "setModel", botId: pendingSwitch.botId, threadId: pendingSwitch.threadId,
             selection: pendingSwitch.selection, updateBotDefault: pendingSwitch.updateBotDefault,
             resetApprovalToAsk: true });

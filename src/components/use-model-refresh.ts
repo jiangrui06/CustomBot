@@ -9,14 +9,17 @@ export function useModelRefresh({ refreshInstances, refreshModels: readModels }:
   const [refreshErrors, setRefreshErrors] = useState(() => new Map<string, string>());
   /** When each connection last got a model list through this picker; shown with a later failure. */
   const [lastRefreshed, setLastRefreshed] = useState(() => new Map<string, number>());
+  /** Why the last background read of the local engines failed; cleared when the next read starts. */
+  const [localRefreshError, setLocalRefreshError] = useState("");
   const inFlight = useRef(false);
 
   const refreshLocalInstances = useCallback(() => {
     if (inFlight.current) return;
     inFlight.current = true;
     setLoadingInstances(true);
+    setLocalRefreshError("");
     void refreshInstances({ cached: true })
-      .catch(() => {})
+      .catch((cause) => setLocalRefreshError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => {
         inFlight.current = false;
         setLoadingInstances(false);
@@ -48,5 +51,5 @@ export function useModelRefresh({ refreshInstances, refreshModels: readModels }:
     }
   };
 
-  return { loadingInstances, refreshingId, refreshErrors, lastRefreshed, refreshLocalInstances, refreshModels };
+  return { loadingInstances, refreshingId, refreshErrors, lastRefreshed, localRefreshError, refreshLocalInstances, refreshModels };
 }

@@ -128,6 +128,21 @@ describe("the header model chip and Switch AI", () => {
       selection: expect.objectContaining({ instanceId: "codex", model: "gpt-5.6" }) })]]);
   });
 
+  it("keeps the switch dialog open and says why when the bot starts working before confirmation", () => {
+    const bot = { ...busyBot, busy: false, approvalMode: "ask",
+      tasks: [{ threadId: "thread-1", approvalMode: "custom", modelSelection: busyBot.modelSelection }] } as unknown as Bot;
+    act(() => root.render(createElement(ModelPicker, { bot, threadId: "thread-1" })));
+    act(() => trigger().click());
+    act(() => buttonNamed("OpenAI")!.click());
+    act(() => buttonNamed("GPT-5.6")!.click());
+    const setModels = () => vi.mocked(fixture.dispatch).mock.calls.filter(([action]) => (action as { type: string }).type === "setModel");
+    act(() => root.render(createElement(ModelPicker, { bot: { ...bot, busy: true }, threadId: "thread-1" })));
+    act(() => buttonNamed("Switch with Ask")!.click());
+    expect(document.querySelector("[data-switch-busy]")?.textContent).toContain("bot is busy");
+    expect(document.querySelector("[data-switch-from]")).not.toBeNull();
+    expect(setModels()).toEqual([]);
+  });
+
   it("keeps a late refresh failure on its original connection and clears it after retry", async () => {
     const bot = { ...busyBot, busy: false };
     act(() => root.render(createElement(ModelPicker, { bot, threadId: "thread-1" })));
@@ -182,6 +197,26 @@ describe("the header model chip and Switch AI", () => {
     const error = document.querySelector("[data-model-refresh-error]")?.textContent;
     expect(error).toContain("timed out");
     expect(error).not.toContain("Last successful refresh:");
+  });
+
+  it("says when the model in effect is no longer in the connection's latest list", async () => {
+    const retired = { ...busyBot, busy: false, modelSelection: { instanceId: "opencodeGo", model: "retired-model" } } as unknown as Bot;
+    act(() => root.render(createElement(ModelPicker, { bot: retired, threadId: "thread-1" })));
+    await act(async () => trigger().click());
+    const notice = () => document.querySelector("[data-model-unlisted]")?.textContent;
+    expect(notice()).toContain("retired-model");
+    expect(notice()).toContain("OpenCode");
+    act(() => trigger().click());
+    act(() => root.render(createElement(ModelPicker, { bot: { ...busyBot, busy: false }, threadId: "thread-1" })));
+    await act(async () => trigger().click());
+    expect(notice()).toBeUndefined();
+  });
+
+  it("says why opening the list could not read the local engines", async () => {
+    fixture.refreshInstances = () => Promise.reject(new Error("sidecar offline"));
+    act(() => root.render(createElement(ModelPicker, { bot: { ...busyBot, busy: false }, threadId: "thread-1" })));
+    await act(async () => trigger().click());
+    expect(document.querySelector("[data-model-refresh-error]")?.textContent).toContain("sidecar offline");
   });
 
   it("ignores an intent for another place", () => {
