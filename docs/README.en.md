@@ -1,7 +1,7 @@
 <p align="center"><a href="../README.md">简体中文</a> &nbsp;·&nbsp; <a href="README.zh-TW.md">繁體中文</a> &nbsp;·&nbsp; <strong>English</strong></p>
 <p align="center"><img src="media/custombot-team.png" width="100%" alt="Four colorful assistants working together with a checklist, pencil, laptop and paper plane" /></p>
 <h1 align="center"><img src="../public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot</h1>
-<p align="center"><strong>One group chat for your AI assistants.</strong><br />Let Codex draft a plan and Claude Code review it.<br />Keep the discussion, assignments and files together.</p>
+<p align="center"><strong>One group chat for your AI assistants.</strong><br />Codex drafts a plan. Claude Code reviews it.<br />Keep tasks, files and replies in one place.</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 v0.1.6" /></a></p>
 <p align="center"><a href="showcase.en.md">47s demo</a> &nbsp;·&nbsp; <a href="custombot-guide.en.md">Guide</a> &nbsp;·&nbsp; <a href="release-0.1.6.en.md">Upgrade</a></p>
 
@@ -13,10 +13,10 @@
     </picture>
   </a>
 </p>
-<p align="center"><a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">Watch the 47s video</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">Download MP4 (1.3 MB)</a></p>
+<p align="center"><a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">Play 47s demo</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">Save MP4 (1.3 MB)</a></p>
 <p align="center"><em>Recorded in CustomBot 0.1.6 for Windows x64 with a Simplified Chinese interface, sample data and scripted replies.</em></p>
 
-## How does a project chat work?
+## Inside a project chat
 
 You’re building a travel app. Should it open on a map or today’s route? The chief suggests showing the route first. Open **4 replies** under that message. Codex suggests keeping stops, arrival times and walking distances on the first screen. WorkBuddy points out that you can still check times offline because the itinerary is saved locally.
 
