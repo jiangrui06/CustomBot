@@ -319,7 +319,10 @@ export function ModelPicker({
 
   const resetVariant = contained && selection.variant !== undefined ? () => {
     const { variant: _variant, ...nextSelection } = selection;
-    dispatch(reasoningChange(state.instances, bot, profile, threadId, !threadId, nextSelection));
+    // Reset has an explicit scope even for an owner. In the conversation panel
+    // it clears only this thread's override, never the assistant's default.
+    const change = reasoningChange(state.instances, bot, profile, threadId, !threadId, nextSelection);
+    dispatch(threadId ? { ...change, updateBotDefault: false } : change);
     close(true);
   } : undefined;
 

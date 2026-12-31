@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Bot, InstanceInfo } from "@/state/store";
 import type { EffortLevel } from "../../shared/wire";
+import { modelSwitchGuard } from "../../shared/model-switch-guard";
 import type { MenuGroup, SimpleMenu } from "@/lib/simple-model-menu";
 import type { SimpleThinking } from "./SimpleModelMenu";
 import { Select } from "./Select";
@@ -600,6 +601,24 @@ describe("the model picker in Simple mode", () => {
     (simple.props as { onResetVariant: () => void }).onResetVariant();
     expect(fixture.dispatch).toHaveBeenLastCalledWith({
       type: "setModel", botId: "scout", threadId: "thread-scout", updateBotDefault: false, selection: neon,
+    });
+  });
+
+  it.each([true, false])("guards a variant reset against the displayed selection and preserves its scope (conversation: %s)", (thread) => {
+    const selection = { instanceId: "antigravity", model: "gemini-4-neon" };
+    const variants = [{ id: "low", label: "Low" }];
+    fixture.instances = [{ ...engine(selection.instanceId, "antigravityAgent", "Google Gemini", "subscription", [
+      { id: selection.model, label: "Gemini 4 Neon", variants },
+    ]), capabilities: { modelVariants: true }, connectionRevision: "account-1" }];
+    const shown = { ...bot(), modelSelection: { ...selection, variant: "low" } };
+    const profile = thread ? bot() : shown;
+    fixture.bots = [profile];
+    const simple = pane(open(shown, { contained: true, thread }))!;
+    simple.props.onResetVariant!();
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({
+      type: "setModel", botId: shown.id, threadId: shown.threadId, selection, updateBotDefault: !thread,
+      ...(!thread ? { keepThreadModels: true } : {}),
+      switchGuard: modelSwitchGuard(() => "account-1", shown, profile, selection, !thread),
     });
   });
 
