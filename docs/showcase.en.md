@@ -1,14 +1,27 @@
-# CustomBot · A tour of a project chat
+# Project chat tour
 
 [Project home](README.en.md) · [User guide](custombot-guide.en.md) · [简体中文](showcase.zh-CN.md) · [繁體中文](showcase.zh-TW.md)
 
-Follow a team designing a city walks app. These four screenshots show the 0.1.6 desktop layout running from source, with sample data and scripted replies. The itinerary is an example project.
+Open the four replies about today’s route, quote the proposal back in the group and check the files the team delivered. The 47-second demo loops below. Open the video for playback controls.
 
-[Watch the new group chat demo · Windows 0.1.6](media/group-workspace.mp4)
+[Play video](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [Save MP4](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [Screenshots](#find-the-right-teammates)
+
+<p align="center">
+  <a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="media/group-topic.png" />
+      <img src="media/group-workspace-full.webp" width="100%" alt="The chief and three teammates discuss the home screen of a travel app, then open the itinerary and list of stops" />
+    </picture>
+  </a>
+</p>
+
+**00:00** Meet the team · **00:08** Check assignments · **00:13** Read a thread · **00:23** Follow up in the group · **00:37** Inspect files
+
+*The recording and screenshots show the 0.1.6 desktop interface in Simplified Chinese, with sample data and scripted replies in an isolated workspace.*
 
 ## Find the right teammates
 
-In Advanced mode on desktop, open **Assistants** and search by name or role. Start a private chat to check what each assistant can do, then create a project group and choose a lead. Here Codex builds the interface, WorkBuddy analyzes data and ZCode reviews and tests.
+On desktop, open **Assistants** and search by name or role. Start a private chat to check what each assistant can do, then create a project group and choose a lead. Here Codex builds the interface, WorkBuddy analyzes data and ZCode reviews and tests.
 
 ![Four assistant cards with illustrated portraits, names and roles](media/group-crew.png)
 

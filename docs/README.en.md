@@ -1,60 +1,77 @@
 <p align="center"><a href="../README.md">简体中文</a> &nbsp;·&nbsp; <a href="README.zh-TW.md">繁體中文</a> &nbsp;·&nbsp; <strong>English</strong></p>
 <p align="center"><img src="media/custombot-team.png" width="100%" alt="Four colorful assistants working together with a checklist, pencil, laptop and paper plane" /></p>
 <h1 align="center"><img src="../public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot</h1>
-<p align="center"><strong>Bring your AI assistants into one project chat.</strong></p>
-<p align="center">Give the brief once in CustomBot for Windows. Ask one assistant to prepare the files, another to check them, and the lead to report back to the group. Follow up with anyone without copying the conversation between apps.</p>
+<p align="center"><strong>One group chat for your AI assistants.</strong><br />Codex drafts a plan. Claude Code reviews it.<br />Keep tasks, files and replies in one place.</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 v0.1.6" /></a></p>
-<p align="center"><a href="media/group-workspace.mp4">47s demo</a> &nbsp;·&nbsp; <a href="showcase.en.md">Tour</a> &nbsp;·&nbsp; <a href="custombot-guide.en.md">Guide</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.6">Releases</a></p>
+<p align="center"><a href="showcase.en.md">47s demo</a> &nbsp;·&nbsp; <a href="custombot-guide.en.md">Guide</a> &nbsp;·&nbsp; <a href="release-0.1.6.en.md">Upgrade</a></p>
 
-> **Windows x64 · 0.1.6**　Version 0.1.5 users can check for updates in the app or install the new version above using the same installation scope. [Upgrade notes](release-0.1.6.en.md)
+<p align="center">
+  <a href="showcase.en.md">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="media/group-topic.png" />
+      <img src="media/group-workspace-preview.webp" width="100%" alt="Four assistants in a project chat, from delegation to a quoted follow-up and the final itinerary" />
+    </picture>
+  </a>
+</p>
+<p align="center"><a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">Play 47s demo</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">Save MP4 (1.3 MB)</a></p>
+<p align="center"><em>Recorded in CustomBot 0.1.6 for Windows x64 with a Simplified Chinese interface, sample data and scripted replies.</em></p>
 
-## See who took the task and what came back
+## Inside a project chat
 
-Imagine building a weekend trip planner. Should the first screen show a route or a map? Keep the discussion attached to the original message. Once the route is settled, ask another assistant to check the schedule.
+You’re building a travel app. Should it open on a map or today’s route? The chief suggests showing the route first. Open **4 replies** under that message. Codex suggests keeping stops, arrival times and walking distances on the first screen. WorkBuddy points out that you can still check times offline because the itinerary is saved locally.
 
-[![Project list on the left, the travel planning chat in the center and four replies to one decision on the right](media/group-topic.png)](showcase.en.md)
+- **Ask another assistant.** The project lead answers by default. Choose **Follow up in the group** to quote the original message, then ask `@ZCode` “Which detail would get cut off on a narrow phone?” You can edit before sending. Everyone in the group can see the message.
+- **Delegate a task.** Add the chief assistant to the group and describe what you need. In **Group details → Handoffs**, match each assignment to the reply.
+- **Check the result.** Open the itinerary under **Files** and check that the times add up. Save standing rules for future trips in the project bulletin.
 
-*0.1.6 · Captured in an isolated workspace with scripted replies and sample data.*
+## Order 25 units or 29?
 
-| What you want to do | Where to go |
-| --- | --- |
-| Choose who answers | Type `@name` and describe the deliverable. The project lead answers ordinary messages by default. |
-| Follow up on a decision | Start a thread on a message or open its reply count. **Follow up in the group** quotes the message and posts back to the group. |
-| Find a file or check progress | Open **Group details**. Files lists attachments, Handoffs shows requests and replies, and Members shows roles and links to private chats. |
-| Reuse the same criteria | Add standing instructions to the project bulletin. Assign reference material to projects or assistants in **Knowledge & memory**. |
+Get a second opinion with two messages and no file uploads.
 
-## Try a two-step handoff
+1. In **Settings → AI**, connect a tool you’ve signed in to, a model API or a local model. Cloud requests can use your quota and send content to your provider.
+2. Use **+** in the sidebar to create two assistants named **Planner** and **Reviewer**. Check that each replies in private. Choose **+ → Create project**, add both and pick a lead. Leave the project folder blank for this example.
+3. Mention Planner in the group. Wait for the answer, quote it and mention Reviewer. If you already have assistants, use their names instead.
 
-1. Connect a tool or model service in **Settings → AI**. With Auto-adapt, scan first, then select the tool and verify that it replies.
-2. Create two assistants named Planner and Reviewer. Choose **+ → Create project**, add both and select a lead. Choose a working folder if they need file access.
-3. Send the first message. Wait for the file before sending the second so the reviewer has the right input.
+**First message · Calculate the shortfall**
 
-> **You → @Planner**  Plan a Saturday walk from the lake to the pier and park, starting at 10 am and returning by 4 pm. Include arrival times, time at each stop, walking time and an hour for lunch. Attach the CSV here.
+> @Planner Demand and stock on hand are A 48/32, B 27/31 and C 35/22. Show demand, stock and units to order for each product, then give me the totals.
 
-> **You → @Reviewer**  Check the CSV row by row. Flag overlaps, missing walks and anything past 4 pm. Give me row numbers and suggested fixes.
+**Second message · Check the method**
 
-You can also add the chief assistant to the group and ask it to delegate and summarize. Open the attachment and check the times against the calculations.
+> @Reviewer Someone subtracted total stock from total demand and got 25 units. The products aren't interchangeable. Check each row and explain which method is right and why.
 
-## Follow a handoff in one group chat
+<details>
+<summary>Check your answer against the source data</summary>
 
-Open the city walks project, follow a message into its topic and see who picked up the task. Ask a follow-up in the group, then open the itinerary to check the result.
+**Order 29 units.** A is short 16 units and C is short 13. The four extra units of B can’t fill either gap. Subtracting 85 from 110 across all products would leave you four units short.
 
-[![Play the CustomBot 0.1.6 group chat demo](media/group-workspace.en.webp)](media/group-workspace.mp4)
+[Original orders](examples/warehouse/orders.csv) · [Restock sheet](examples/warehouse/restock.csv)
 
-[Play the CustomBot 0.1.6 group chat demo](media/group-workspace.mp4) · Recorded in Simplified Chinese using the production UI, sample data and scripted assistant replies in an isolated workspace.
+</details>
 
-## Projects you can check yourself
+## What else can the team do?
 
-All three duplicate-import tests failed against the original implementation and passed after the fix. [Compare the implementations and tests](examples/ticket-import)
+**Fix a ticket importer.** Can you import a ticket twice, update its title and keep its original position without a duplicate? [Compare both implementations and three tests](examples/ticket-import).
+
+**Export a board to CSV.** WorkBuddy defined the format, Trae implemented it and DeepSeek Harness wrote tests for Trae to run. [Board source and 70 tests](../projects/team-taskboard)
+
+<details>
+<summary>Explore more projects, assignments and tests</summary>
 
 | Task | Who did what | What you can inspect |
 | --- | --- | --- |
 | **Ticket counter** | Count each ticket once using its most recent status. | [Fixtures, code and tests](examples/ticket-status) |
 | **CI release checker** | WorkBuddy parsed test statuses, ZCode decided whether to ship, Codex rendered the Markdown report, and DeepSeek Harness supplied five fixtures. | [9 runnable tests](examples/release-check) |
-| **Filtered CSV export** | WorkBuddy specified the format, Trae built the export, and DeepSeek Harness wrote the tests and handed them back to Trae to run. | [Board source and 70 tests](../projects/team-taskboard) |
 | **Warehouse restocking** | WorkBuddy sent the orders and its restock sheet to Codex. Codex checked the rows and confirmed shortages of 16 and 13 units. | [Original orders and restock sheet](examples/warehouse) |
 
-## Connect tools and models
+</details>
+
+## Setup and development
+
+Start with the [connection guide](custombot-guide.en.md). From 0.1.5 you can check for updates in the app. The installer is unsigned. [Verify its SHA-256 or upgrade manually](release-0.1.6.en.md).
+
+<details>
+<summary>Connect Codex, Claude Code, WorkBuddy, model APIs and local services</summary>
 
 | What you use | Examples | How to connect |
 | --- | --- | --- |
@@ -69,12 +86,12 @@ The current source can use the local WorkBuddy CLI. ZCode builds with the requir
 
 A scan confirms that a tool was found. Usability depends on its version, sign-in status, model permissions and quota. Check which project data you can share before using cloud models or external MCP services.
 
-## What does a bot handoff contain?
-
-Describe your goal in ordinary language. When the chief delegates, it names the recipient, gives the task, attaches the inputs and states the acceptance criteria in separate tool fields. Each teammate gets the context it needs for its step. Results follow the assignment chain back.
+</details>
 
 <details>
-<summary>See an example assignment and reply</summary>
+<summary>How the chief delegates tasks and collects results</summary>
+
+Describe your goal in ordinary language. When the chief delegates, it names the recipient, gives the task, attaches the inputs and states the acceptance criteria in separate tool fields. Each teammate gets the context it needs for its step. Results follow the assignment chain back.
 
 `coordinate_bots`
 
@@ -104,14 +121,11 @@ The recipient gets a copy of the attachment. Keeping constraints in the brief an
 
 A bot can delegate again or report directly to its requester. At each handoff, the receiving bot uses its own engine and tool configuration. [Room coordination tests](../server/room-coordination.e2e.test.ts) · [File handoff tests](../server/handoff-files.e2e.test.ts)
 
-[Connection settings](../src/components/AiConnectionHub.tsx) · [Tool discovery](../server/ai-adaptation.ts) · [Provider drivers](../server/drivers) · [Project chat integration test](../server/room-coordination.e2e.test.ts)
-
+[Connection settings](../src/components/AiConnectionHub.tsx) · [Tool discovery](../server/ai-adaptation.ts) · [Provider drivers](../server/drivers)
 
 [Group workspace design](group-workspace.en.md)
 
 </details>
-
-## Run the new workspace from source
 
 <details>
 <summary>Development setup, commands and tests</summary>
@@ -143,9 +157,7 @@ pnpm build:server
 
 </details>
 
-## Downloads, updates and credits
-
-In-app update checks are available from 0.1.5. For 0.1.4 or earlier, quit from the system tray and upgrade manually once using the same installation scope and folder. The public installer is unsigned. Compare its SHA-256 with the one on the release page.
+## Credits
 
 CustomBot builds on the open-source edition of OpenMausBot. Electron hosts the desktop window, and a local service manages tool processes and sessions. The Windows edition adds software discovery, tool connections, an installation wizard and in-app updates. [Upstream project](https://github.com/milind-soni/OpenMausBot)
 

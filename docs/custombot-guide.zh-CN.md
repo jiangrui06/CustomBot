@@ -2,7 +2,9 @@
 
 [项目首页](../README.md) · [群聊图解](showcase.zh-CN.md) · [繁體中文](custombot-guide.zh-TW.md) · [English](custombot-guide.en.md)
 
-第一次使用时，先让一个助手成功回复，再邀请第二位做复核。本手册适用于 Windows x64 版 0.1.6。 [观看新版群聊演示](media/group-workspace.mp4)
+第一次使用时，先让一个助手成功回复，再邀请第二位做复核。本手册适用于 Windows x64 版 0.1.6。
+
+[播放 47 秒视频](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [下载 MP4](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4)
 
 ## 安装或更新
 
@@ -39,7 +41,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.6-setup.exe
 
 ## 在群里找回讨论和文件
 
-在本机桌面开启 **设置 → 高级模式**，打开已完成设置的普通项目群。[查看操作截图](showcase.zh-CN.md)
+在本机桌面端，打开已完成设置的普通项目群。[查看操作截图](showcase.zh-CN.md#把合适的助手拉进群)
 
 - **话题回复**　从原消息选择「发起话题」，或点击回复数。选择「在群里追问」会把引用放入群输入框，确认发送后群成员可见。私密内容请改用私聊。
 - **群聊详情**　「文件」集中展示附件，「交接」对照派单与回复，「成员」可查看负责人和进入私聊。窄窗口会改用弹窗。
