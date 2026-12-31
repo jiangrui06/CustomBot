@@ -1,28 +1,41 @@
 # CustomBot 0.1.6 · Windows x64
 
-> 歷史建置紀錄。目前原始碼變動、公開下載與升級驗證見 [Windows 版本對照](verification/custombot-phase-5-2026-12-27.zh-TW.md)。
+[简体中文](release-0.1.6.zh-CN.md) · [繁體中文](release-0.1.6.zh-TW.md) · [English](release-0.1.6.en.md)
 
-本版彙整近期連線診斷、自動探索、群聊任務復原和檔案占用管理修正。安裝程式由目前本機原始碼建置；本輪未提交或同步原始碼，GitHub 自動產生的原始碼封存不作為此安裝程式的可重現原始碼證明。
+[下載 Windows x64 安裝程式](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe) · [47 秒示範](media/group-workspace.mp4) · [使用手冊](custombot-guide.zh-TW.md)
 
-## 改善
+## 群聊有哪些變化
 
-- Windows x64 內建獨立 Node 24.23.0 LTS/npm，用於應用程式自管助手的安裝與啟動，無需修改系統 Node 或 PATH。保留外部工具原有環境；詳見 `managed-node-runtime.zh-TW.md`。相容性診斷讀取助手實際使用的 Node。
-- 自動掃描依來源回報結果，支援工具與本機服務分別重試，避免舊掃描結果覆蓋新結果。
-- npm 安裝強制檢查套件宣告的 Node.js/npm 要求，停用 force 繞過；不相容時在執行安裝指令碼前停止，保留版本資訊並提示更新執行環境及檢查路徑。此檢查依賴套件正確宣告 engines，不保證發現未宣告的執行環境相依性。
-- 區分探索、登入、模型驗證與真實執行證據，顯示驗證紀錄的時效與設定變更。
-- 改善專案占用、資料庫忙碌等待、異常復原與同回合證據更新；保守處理身分未知的程序，避免盲目重播。
-- Trae 個人版維持實驗性：保留不確定任務占用並提供明確復原路徑；停止等待不代表停止原生執行。
+- 在同一個話題中檢視一則訊息的相關回覆。需要更多細節時，可以引用訊息回到原群組追問。
 
-## 本次打包驗證
+- 在群聊詳細資料中查看交接、成員和檔案，找出誰接了任務、誰回覆了，以及成果在哪一則訊息中。
 
-- 桌面自動化單元測試：2,286 項通過，44 項略過，0 項失敗。
-- 安裝修正及註冊入口回歸：45 項通過、10 項略過。真實 npm 隔離本機套件驗證：engines 不相容時安裝指令碼未執行，相容時安裝成功；環境中的 force=true、engine-strict=false 無法覆蓋安裝參數。使用目前 Node 配合不相容版本要求驗證機制，未連線至回報使用者的電腦，也未重現其完整 DeepSeek 安裝。
-- 前端、伺服器、隨附元件及 Windows 桌面控制元件建置完成。
-- 使用隔離資料目錄啟動打包後的原生桌面程式，主程序與介面版本均為 0.1.6，更新檢查正常結束。
-- 隨附伺服器移出原始碼樹後通過代理入口、MCP、備份、權限和桌面入口驗證。
-- 安裝程式檔案版本為 0.1.6；更新中繼資料的版本、檔名、長度與 SHA-512 和實際安裝程式一致，差分更新 blockmap 已產生。SHA-256 見安裝程式旁的 `SHA256SUMS.txt`。
-- 本輪未涵蓋安裝精靈及覆蓋升級，也未替換本機正式安裝版。
+- 新增助手庫、角色頭像及「湖畔夜話」佈景主題。桌面圖示換成四位助手。
 
-近期真實 Trae 當機復原、三廠商並行及群聊驗收的範圍見 `crash-concurrency-20261203.zh-TW.md` 和 `review-fixes-20261203.zh-TW.md`；它們是對應原始碼階段的證據，不代表本次安裝程式已重跑全部情境。整機斷電、多日運行、真實系統 PID 重用和所有廠商矩陣仍未驗證。
+- Windows 版為應用程式自行管理的工具內建 Node.js 和 npm。外部工具仍使用自己的環境。
 
-安裝程式未進行程式碼簽署。記錄與打包驗證證據位於 `.local/release-0.1.6/`。
+## 從舊版升級
+
+1. 儲存工作並等待任務結束。建議先匯出重要資料的加密備份，妥善保存密碼。
+
+2. 0.1.5 可在應用程式內檢查更新。手動升級時從系統匣結束舊版，執行安裝程式，沿用原來的 Windows 使用者、安裝範圍及目錄。無須先解除安裝。
+
+3. 在「關於」確認版本為 0.1.6，再開啟原來的群聊。安裝程式會重新整理預設的桌面和開始功能表捷徑。若工作列圖示仍舊，可取消釘選後重新釘選。
+
+## 這次驗證了什麼
+
+在 Windows 沙箱內，以目前使用者身分從 GitHub 的 0.1.5 安裝程式原地升級到本版。安裝前後、首次啟動前，測試資料目錄中 47 個檔案的路徑、大小和 SHA-256 全部一致。桌面及開始功能表均顯示新圖示。啟動後可以查看原群聊、繼續私聊並搜尋原知識庫，重新啟動後新訊息仍在。新舊兩版的加密備份均已通過還原測試。
+
+聊天使用隔離的測試模型。未涵蓋為所有使用者安裝、個人釘選圖示或應用程式內連線下載的完整流程。
+
+## 下載驗證
+
+安裝程式尚未簽署。請在下載目錄執行下列命令，與[發行頁](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.6)及下方 SHA-256 核對。
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.6-setup.exe
+```
+
+`d56c5b0e432bc74584e9f3643ea03d279f9e448409d8a4ca0bdcdb21e87bf6bb`
+
+[SHA256SUMS.txt](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/SHA256SUMS.txt) · [release-receipt.json](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/release-receipt.json) · [0cfd6af](https://github.com/jiangrui06/CustomBot/commit/0cfd6af359f97f2453d0dbae8bfdc31d1869107a)

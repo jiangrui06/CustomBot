@@ -3,10 +3,10 @@
 <h1 align="center"><img src="../public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot</h1>
 <p align="center"><strong>Bring your AI assistants into one project chat.</strong></p>
 <p align="center">Give the brief once in CustomBot for Windows. Ask one assistant to prepare the files, another to check them, and the lead to report back to the group. Follow up with anyone without copying the conversation between apps.</p>
-<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 v0.1.5" /></a></p>
-<p align="center"><a href="media/three-bot-relay.mp4">67s demo</a> &nbsp;·&nbsp; <a href="showcase.en.md">Tour</a> &nbsp;·&nbsp; <a href="custombot-guide.en.md">Guide</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">Releases</a></p>
+<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 v0.1.6" /></a></p>
+<p align="center"><a href="media/group-workspace.mp4">47s demo</a> &nbsp;·&nbsp; <a href="showcase.en.md">Tour</a> &nbsp;·&nbsp; <a href="custombot-guide.en.md">Guide</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.6">Releases</a></p>
 
-> **Windows x64 download · 0.1.5**. The new group workspace and app icon are currently available only in the **0.1.6 source**. [Version comparison](verification/custombot-phase-5-2026-12-27.en.md)
+> **Windows x64 · 0.1.6**　Version 0.1.5 users can check for updates in the app or install the new version above using the same installation scope. [Upgrade notes](release-0.1.6.en.md)
 
 ## See who took the task and what came back
 
@@ -14,7 +14,7 @@ Imagine building a weekend trip planner. Should the first screen show a route or
 
 [![Project list on the left, the travel planning chat in the center and four replies to one decision on the right](media/group-topic.png)](showcase.en.md)
 
-*0.1.6 source preview · Captured in an isolated workspace with scripted replies and sample data.*
+*0.1.6 · Captured in an isolated workspace with scripted replies and sample data.*
 
 | What you want to do | Where to go |
 | --- | --- |
@@ -35,25 +35,13 @@ Imagine building a weekend trip planner. Should the first screen show a route or
 
 You can also add the chief assistant to the group and ask it to delegate and summarize. Open the attachment and check the times against the calculations.
 
-## Watch three assistants build a ticket counter in 67 seconds
+## Follow a handoff in one group chat
 
-Recorded on **Windows 0.1.5**. Each ticket can change status several times, but only the latest status counts. Codex wrote the cases, WorkBuddy implemented the function and ZCode added an edge-case test. The chief reran the tests and posted all three files to the group. All eight tests passed.
+Open the city walks project, follow a message into its topic and see who picked up the task. Ask a follow-up in the group, then open the itinerary to check the result.
 
-[![The chief dispatches to Codex, WorkBuddy implements the counter, ZCode writes tests, and the chief reports to the original room](media/three-bot-relay.webp)](media/three-bot-relay.mp4)
+[![Play the CustomBot 0.1.6 group chat demo](media/group-workspace.en.webp)](media/group-workspace.mp4)
 
-[67-second edit](media/three-bot-relay.mp4) · [Continuous room recording](media/three-bot-room.mp4) · [Seven fixtures](examples/ticket-status/cases.json) · [Implementation](examples/ticket-status/tickets.mjs) · [Tests by ZCode](examples/ticket-status/tickets.test.mjs) · [Earlier two-bot recording](media/chief-handoff.mp4)
-
-<details>
-<summary>See timestamps and recording conditions</summary>
-
-- **00:07 · Chief → Codex.** Codex turns “count only the latest status of each ticket” into seven acceptance cases and sends `cases.json` to WorkBuddy.
-- **00:24 · WorkBuddy → ZCode.** WorkBuddy implements `summarizeTickets`, checks all seven cases, and sends the code and fixtures to ZCode as a ZIP.
-- **00:39 · ZCode → WorkBuddy.** A native confirmation dialog interrupts the first review. After a clarification during the recording, ZCode delivers its edge-case tests in a chat reply. WorkBuddy saves and runs them.
-- **00:57 · Chief → original room.** The results travel back along the assignment chain. The chief reruns the suite in the shared workspace and posts the files and outcome (8 passed).
-
-Recorded in an isolated workspace. The local ZCode account used GLM-5.3-Flash with low reasoning effort. The reply timeout was raised from 180 to 600 seconds.
-
-</details>
+[Play the CustomBot 0.1.6 group chat demo](media/group-workspace.mp4) · Recorded in Simplified Chinese using the production UI, sample data and scripted assistant replies in an isolated workspace.
 
 ## Projects you can check yourself
 
@@ -61,6 +49,7 @@ All three duplicate-import tests failed against the original implementation and 
 
 | Task | Who did what | What you can inspect |
 | --- | --- | --- |
+| **Ticket counter** | Count each ticket once using its most recent status. | [Fixtures, code and tests](examples/ticket-status) |
 | **CI release checker** | WorkBuddy parsed test statuses, ZCode decided whether to ship, Codex rendered the Markdown report, and DeepSeek Harness supplied five fixtures. | [9 runnable tests](examples/release-check) |
 | **Filtered CSV export** | WorkBuddy specified the format, Trae built the export, and DeepSeek Harness wrote the tests and handed them back to Trae to run. | [Board source and 70 tests](../projects/team-taskboard) |
 | **Warehouse restocking** | WorkBuddy sent the orders and its restock sheet to Codex. Codex checked the rows and confirmed shortages of 16 and 13 units. | [Original orders and restock sheet](examples/warehouse) |
