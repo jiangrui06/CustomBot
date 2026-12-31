@@ -32,6 +32,7 @@ export function BotProfileAvatarCard({
   onPatch: (patch: AvatarPatch) => void;
 }) {
   const { fileRef, crop, uploading, generating, busy, error, upload, removeImage, generate } = useAvatarImage(bot, onPatch);
+  const companions = crop === "mascot" && (bot.mascotBody ?? "cursor") === "cursor";
 
   return (
     <div data-custombot-avatar-editor className="overflow-hidden rounded-xl border border-hairline/40 bg-card">
@@ -51,7 +52,8 @@ export function BotProfileAvatarCard({
         {crop !== "mascot" && bot.avatarUrl ? (
           <AvatarFraming bot={bot} disabled={busy} onPatch={onPatch} />
         ) : (
-          <div className="flex justify-center py-3">
+          <div className={cn("flex justify-center py-3", companions && "companion-preview")}
+            style={companions ? { color: colorSwatch(bot.color === "chrome" ? "silver" : bot.color) } : undefined}>
             <BotAvatar
               bot={bot}
               state={activeState}
@@ -156,13 +158,16 @@ export function BotProfileAvatarCard({
               aria-pressed={!bot.mascotBodyColor && bot.color === color}
               onClick={() => onPatch({ color, ...(bot.mascotBodyColor ? { mascotBodyColor: null } : {}) })}
               className={cn(
-                "size-10 rounded-full border-2 border-transparent transition-transform hover:scale-110 disabled:opacity-50",
+                "size-10 border-2 border-transparent transition-transform hover:scale-110 disabled:opacity-50",
+                companions ? "inline-flex items-center justify-center rounded-xl bg-control" : "rounded-full",
                 !bot.mascotBodyColor && bot.color === color && "ring-2 ring-accent-border ring-offset-2 ring-offset-card",
               )}
-              style={{ background: colorSwatch(color) }}
+              style={companions ? undefined : { background: colorSwatch(color) }}
               title={t(MAUS_COLOR_LABEL[color])}
               aria-label={t("mascot.useColor", { color: colorName(color) })}
-            />
+            >
+              {companions && <MausAvatar color={color} faceColor={bot.mascotFaceColor} size={38} animated={false} trackPointer={false} />}
+            </button>
           ))}
           <MascotBodyColorSwatch
             bot={bot}
