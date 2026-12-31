@@ -46,7 +46,7 @@ let state: AppState;
 let dispatch: (action: Action) => void;
 
 const { StoreProvider, useStore, openBot, openBotRow, openThread } = await import("./store");
-const { landOnSearchHit } = await import("@/lib/focus-message");
+const { openSearchConversation } = await import("@/lib/search-context");
 const { threadsWhenTreeHidden } = await import("@/components/SidebarBotActivity");
 const { setAdvancedMode } = await import("@/lib/interface-mode");
 const { setShowThreads } = await import("@/lib/thread-preferences");
@@ -201,17 +201,17 @@ describe("opening a bot with threads hidden", () => {
       .toEqual(expect.arrayContaining(["left-behind", "finished"]));
   });
 
-  it("lands on a search hit in another thread by the switch alone, with the whole thread", async () => {
+  it("opens a confirmed search destination with a bounded switch and no incidental reads", async () => {
     await threadsShown(false);
-    await landOnSearchHit({
+    openSearchConversation({
       botId: "scout", name: "Scout", threadId: "finished", messageId: "hit", role: "bot", kind: "text", at: 3,
       snippet: "the side job is done", matchStart: 4, matchLength: 8, onActivePath: true,
     }, state, dispatch, false);
     await settle();
-    expect(sent().filter((request) => request.startsWith("/api/bots/scout/tasks/"))).toEqual(["/api/bots/scout/tasks/finished {}"]);
+    expect(sent().filter((request) => request.startsWith("/api/bots/scout/tasks/"))).toEqual(["/api/bots/scout/tasks/finished?messages=80 {}"]);
     expect(reads()).toEqual(["finished"]);
     expect(unread("left-behind")).toBe(true);
-    expect(state.focusMessage).toMatchObject({ threadId: "finished", messageId: "hit" });
+    expect(state.focusMessage).toBeNull();
   });
 });
 

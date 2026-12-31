@@ -81,7 +81,8 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const choosesVisibility = !team && !defaultsMode && typeof window !== "undefined" && !window.ogb && ownerOrAdmin === true;
   const dialog = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  // Also covers Escape and clicks before React has disabled the buttons.
+  closeRef.current = () => { if (!savingRef.current) onClose(); };
   const [checkerModel, setCheckerModel] = useState<{ other: ModelSelection | null; start: ModelSelection } | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
@@ -142,8 +143,11 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         catch (cause) { parent.dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }); }
       }
       savingRef.current = false; if (alive.current) closeRef.current();
-    } catch (cause) { if (alive.current) setError(cause instanceof Error ? cause.message : String(cause)); }
-    finally {
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      if (alive.current) setError(message);
+      else parent.dispatch({ type: "error", message });
+    } finally {
       savingRef.current = false;
       parent.dispatch({ type: "botCreationPending", on: false });
       if (alive.current) setSaving(false);
@@ -170,7 +174,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
       className="flex h-[min(760px,94dvh)] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-panel shadow-2xl outline-none">
       <div className="flex shrink-0 items-center justify-between border-b border-hairline/40 px-5 py-4">
         <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
-        <button type="button" onClick={() => closeRef.current()} aria-label={t("common.close")}
+        <button type="button" disabled={localSaving} onClick={() => closeRef.current()} aria-label={t("common.close")}
           className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"><X size={18} className="pointer-events-none" /></button>
       </div>
         {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
@@ -217,9 +221,10 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
           </fieldset>}
         </div>
       </div>
+      {localSaving && <p role="status" data-save-progress className="shrink-0 border-t border-hairline/40 px-5 py-2 text-[13px] text-ink-secondary">{t("newBot.saveInProgress")}</p>}
       {error && <p role="alert" className="max-h-24 overflow-y-auto border-t border-hairline/40 px-5 py-3 text-[13px] text-danger">{error}</p>}
       <div className="flex shrink-0 justify-end gap-2 border-t border-hairline/40 px-5 py-3">
-        <button type="button" onClick={() => closeRef.current()} className="rounded-lg px-4 py-2 text-[13px] text-ink-secondary hover:bg-control">{t("common.cancel")}</button>
+        <button type="button" disabled={localSaving} onClick={() => closeRef.current()} className="rounded-lg px-4 py-2 text-[13px] text-ink-secondary hover:bg-control disabled:opacity-40">{t("common.cancel")}</button>
         <button type="button" disabled={!ready || saving || (!defaultsMode && !bot.name.trim())} onClick={() => void save()}
           className="ui-button-primary flex items-center gap-2 rounded-lg bg-accent px-5 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-40">
           {saving && <Loader2 size={15} className="animate-spin" />}{t(defaultsMode ? "newBot.saveDefaults" : "newBot.create")}

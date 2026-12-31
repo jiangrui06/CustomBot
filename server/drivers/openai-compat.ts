@@ -1,12 +1,15 @@
 // Transcript-replay driver for OpenRouter, Groq, Together, llama.cpp, and
 // other endpoints that speak the OpenAI chat-completions contract.
-import { titleCaseModelId, type ModelCatalog, type ProviderDriver } from "../contracts.ts";
+import { titleCaseModelId, type ModelCatalog, type ProviderDriver, type SendTurnInput } from "../contracts.ts";
 import { operatorEnvKey } from "../credential-env.ts";
 import { isLoopback } from "../provider-key-check.ts";
 import { lmStudioV1Catalog } from "./local-inject.ts";
 import { isContextName, isOllama, pickedName, serveWithWindow } from "./ollama-context.ts";
 import { isOllamaServer, OLLAMA_PLACEHOLDER_KEY, ollamaOrigin, ollamaUnavailable, onOllamaPort, probeOllama, thinkingEffort, type OllamaModel, type OllamaStatus } from "./ollama.ts";
-import { createOpenAIChatRuntime } from "./openai-chat.ts";
+import { modelCatalogRefresh } from "./model-catalog-refresh.ts";
+import { keyRejected } from "../key-rejections.ts";
+import { createOpenAIChatRuntime, type OpenAIChatMessage } from "./openai-chat.ts";
+import { classifyReasoning, calculationOptions, extendedReasoningBudget } from "./llama-thinking.ts";
 import { decodeReasoningEfforts, reasoningBody, reasoningCatalog, reasoningChoices, rememberReasoning, waitForCatalog, type ReasoningChoices } from "./compat-reasoning.ts";
 import {
   freeDefault, freeFallbackCatalog, freeLabel, freeToolModels, freeToolsFirst, isOpenRouterOrigin, openRouterFreeTier,
@@ -116,10 +119,62 @@ function positiveTokens(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
+interface LlamaProps {
+  total_slots?: number;
+  chat_template?: string;
+  default_generation_settings?: { n_ctx?: unknown; params?: Record<string, unknown> };
+}
+
+function canBudgetThinking(props: LlamaProps): boolean {
+  const template = props.chat_template;
+  const params = props.default_generation_settings?.params;
+  const budget = params?.reasoning_budget_tokens ?? params?.thinking_budget_tokens;
+  return !params?.reasoning_budget_message && typeof template === "string" &&
+    template.includes("<think>") && template.includes("</think>") && (budget === undefined || budget === -1);
+}
+
+// A stream of thought tokens keeps the idle timer alive even if no answer ever starts.
+// Ask llama.cpp to close just the thinking block. A total token cap would cut off the answer too.
+interface SingleSlot { canBudget: boolean; window?: number }
+function localThinkingBudget(messages: OpenAIChatMessage[], turn: { userChars: number; hasTools: boolean } & Pick<SendTurnInput, "reasoningTask">, slot?: SingleSlot) {
+  if (!slot?.canBudget) return {};
+  const last = messages.at(-1);
+  if (!last || typeof last.content !== "string" || (last.role !== "user" && last.role !== "tool")) return {};
+  // Tool rounds each get their own allowance. For chat, measure the request before adding
+  // host context. A short follow-up can still depend on a long earlier input.
+  // A forced delimiter alone can leave a small model mid-sentence. llama.cpp inserts
+  // the transition only if the model actually reaches the budget.
+  if (turn.hasTools || last.role === "tool") return {
+    reasoning_budget_tokens: 256,
+    reasoning_budget_message: "\n\n[Budget reached. Use the actual results. Call only the next required tool, or give the requested final answer if complete.]\n",
+  };
+  const longInput = turn.userChars >= 4096 || messages.some(m =>
+    m !== last && m.role === "user" && typeof m.content === "string" && m.content.length >= 4096);
+  if (longInput) {
+    return {
+      reasoning_budget_tokens: 512,
+      reasoning_budget_message: "\n\n[Budget reached. Answer only the latest user request in the requested format. Use the supplied evidence and do not invent missing details.]\n",
+    };
+  }
+  const task = turn.reasoningTask ?? (turn.userChars === last.content.length ? classifyReasoning(last.content) : "standard");
+  const extended = task === "standard" ? undefined : extendedReasoningBudget(messages, slot.window);
+  if (!extended && turn.userChars <= 96) return { reasoning_budget_tokens: 256 };
+  return {
+    reasoning_budget_tokens: extended ?? 1024,
+    ...(task === "calculation" && extended ? calculationOptions(messages, extended) : {}),
+    reasoning_budget_message: "\n\n[Budget reached. Give the final answer in the requested format. State any remaining uncertainty.]\n",
+  };
+}
+
 /** The window a /models row advertises: OpenRouter's context_length and top_provider.context_length, vLLM's
  * max_model_len and the like. A serving provider may cap the usable window below the model's nominal one. */
 export function advertisedContextWindow(row: Record<string, unknown>): number | undefined {
   const limits = ["context_length", "context_window", "max_model_len", "max_context_length", "contextWindow"].map((key) => positiveTokens(row[key]));
+  // llama.cpp may expose the runtime window here even when /props is unavailable.
+  // n_ctx_train is the training limit, not the capacity of a running slot.
+  if (row.owned_by === "llamacpp" && row.meta && typeof row.meta === "object" && "n_ctx" in row.meta) {
+    limits.push(positiveTokens(row.meta.n_ctx));
+  }
   const provider = row.top_provider;
   if (provider && typeof provider === "object") limits.push(positiveTokens((provider as Record<string, unknown>).context_length));
   const valid = limits.filter((value): value is number => value !== undefined);
@@ -238,6 +293,10 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const freeTier = () => openRouter ? openRouterFreeTier(apiKey, config.url) : Promise.resolve(null);
 
     const facts = new Map<string, OllamaModel>();
+    const localCompat = !config.catalog && !config.managedModels &&
+      onThisNetwork(config.url) && isLoopback(new URL(config.url).hostname);
+    // Slot count controls competing requests independently of thinking or tool support.
+    let singleSlotModels = new Map<string, SingleSlot>();
     const reasoningMetadata = new Map<string, ReasoningChoices>();
     const reasoningFor = (model: string) => reasoningChoices({
       model, catalog, metadata: reasoningMetadata, configured: config.reasoningEfforts,
@@ -250,9 +309,10 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       if (!ollama || Date.now() - ollama.at > OLLAMA_STATUS_MS) ollama = { at: Date.now(), status: probeOllama(config.url, { key: apiKey, timeoutMs: 3_000 }) };
       return ollama.status;
     };
-    const listOllama = async (): Promise<boolean> => {
+    const listOllama = async (current: () => boolean): Promise<boolean> => {
       if (!await answersAsOllama()) return false;
       const status = await probeOllama(config.url, { key: apiKey, timeoutMs: 8_000, capabilities: true });
+      if (!current()) return false;
       ollama = { at: Date.now(), status: Promise.resolve(status) };
       if (!isOllamaServer(config) || (status.state !== "ready" && status.state !== "no-models")) return false;
       facts.clear();
@@ -280,98 +340,108 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       return config.catalog === "openai" ? { reasoning_effort: variant } : openRouter ? { reasoning: { effort: variant } } : {};
     };
 
-    const fetchModels = async () => {
-      if (!apiKey) return;
-      if (ollamaCandidate && await listOllama()) return;
+    let catalogLoaded = false;
+    const fetchModels = modelCatalogRefresh(config.url, apiKey, async ({ current, read }) => {
+      if (ollamaCandidate && await listOllama(current)) {
+        if (!current()) return false;
+        singleSlotModels.clear();
+        catalogLoaded = true;
+        return;
+      }
+      if (!current()) return false;
       if (config.managedModels) return;
-      try {
-        // Only a server added as LM Studio: any other local server would get a request it never serves.
-        const nativeUrl = config.catalog === "lmstudio" ? loopbackLmStudioV1Url(config.url) : null;
-        if (nativeUrl) {
-          try {
-            const native = await fetch(nativeUrl, {
-              headers: { authorization: `Bearer ${apiKey}` },
-              signal: AbortSignal.timeout(8_000),
-            });
-            if (native.ok) {
-              let parsed: ReturnType<typeof lmStudioV1Catalog> = null;
-              try {
-                parsed = lmStudioV1Catalog(await native.json());
-              } catch {
-                parsed = null;
-              }
-              if (parsed?.ids.length) {
-                const options = parsed.ids.map((id) => ({ id, label: id, custom: true as const }));
-                if (config.model && !options.some((model) => model.id === config.model)) {
-                  options.unshift({ id: config.model, label: config.model, custom: true });
-                }
-                catalog = {
-                  default: config.model ?? options[0]!.id,
-                  options,
-                };
-                return;
-              }
-            }
-          } catch {
-            // Native LM Studio catalog unavailable; try OpenAI-compatible /models below.
-          }
-        }
-        const response = await fetch(`${config.url}/models`, {
-          headers: { authorization: `Bearer ${apiKey}` },
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (!response.ok) return;
-        type Row = OpenRouterModelRow & Record<string, unknown> & { name?: unknown; created?: unknown; owned_by?: unknown };
-        const json = await response.json() as { data?: Row[] } | Row[];
-        let rows = Array.isArray(json) ? json : Array.isArray(json.data) ? json.data : [];
-        rememberReasoning(reasoningMetadata, rows, (id) => gemini ? geminiChatModelId(id) : id);
-        // OpenAI lists its catalog unordered and mixed with non-chat models.
-        if (config.catalog === "openai") {
-          rows = rows
-            .filter((row) => typeof row.id === "string" && isOpenAIChatModel(row.id))
-            .sort((a, b) => (typeof b.created === "number" ? b.created : 0) - (typeof a.created === "number" ? a.created : 0));
-        }
-        const seen = new Set<string>();
-        const options: ModelCatalog["options"] = [];
-        for (const row of rows) {
-          const rawId = typeof row.id === "string" ? row.id : "";
-          const id = gemini ? geminiChatModelId(rawId) ?? "" : rawId;
-          if (!id || seen.has(id) || isContextName(id)) continue;
-          seen.add(id);
-          const label = typeof row.name === "string" && row.name.trim() ? row.name : id;
-          const contextWindow = advertisedContextWindow(row);
-          options.push({
-            id,
-            label: openRouter ? freeLabel(label, row) : label,
-            ...(contextWindow ? { contextWindow } : {}),
-            ...(takesEffort(id, row) ? { variants: EFFORT_CHOICES } : {}),
-            ...(config.catalog === "openai" ? {} : { custom: true }),
+      // Only a server added as LM Studio: any other local server would get a request it never serves.
+      const nativeUrl = config.catalog === "lmstudio" ? loopbackLmStudioV1Url(config.url) : null;
+      if (nativeUrl) {
+        try {
+          const native = await fetch(nativeUrl, {
+            headers: { authorization: `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(8_000),
           });
+          if (native.ok) {
+            let parsed: ReturnType<typeof lmStudioV1Catalog> = null;
+            try {
+              parsed = lmStudioV1Catalog(await native.json());
+            } catch {
+              parsed = null;
+            }
+            if (parsed?.ids.length) {
+              if (!current()) return false;
+              catalogLoaded = true;
+              const options = parsed.ids.map((id) => ({ id, label: id, custom: true as const }));
+              if (config.model && !options.some((model) => model.id === config.model)) {
+                options.unshift({ id: config.model, label: config.model, custom: true });
+              }
+              catalog = {
+                default: config.model ?? options[0]!.id,
+                options,
+              };
+              return;
+            }
+          }
+        } catch {
+          // Native LM Studio catalog unavailable; try OpenAI-compatible /models below.
         }
-        if (!options.length) return;
-        // llama.cpp serves its configured slot size, which can be below the model's training window; never autoload.
-        for (const selected of rows.filter((row) => row.owned_by === "llamacpp" && typeof row.id === "string")) {
-          try {
-            const url = new URL(config.url);
-            url.pathname = url.pathname.replace(/\/v1\/?$/, "").replace(/\/$/, "") + "/props";
-            url.searchParams.set("model", String(selected.id));
-            url.searchParams.set("autoload", "false");
-            const props = await fetch(url, { redirect: "error", headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(3_000) });
-            if (!props.ok) continue;
-            const json = await props.json() as { default_generation_settings?: { n_ctx?: unknown } };
-            const window = positiveTokens(json.default_generation_settings?.n_ctx);
-            const option = options.find((option) => option.id === selected.id);
-            if (window && option) option.contextWindow = window;
-          } catch {}
-        }
-        const freeTools = await freeTier() ? freeToolModels(rows) : [];
-        const ordered = freeToolsFirst(options, freeTools);
-        if (config.model && !ordered.some((model) => model.id === config.model)) {
-          ordered.unshift({ id: config.model, label: config.model, custom: true });
-        }
-        catalog = { default: config.model ?? freeDefault(freeTools) ?? ordered[0].id, options: ordered };
-      } catch {}
-    };
+      }
+      const response = await read();
+      type Row = OpenRouterModelRow & Record<string, unknown> & { name?: unknown; created?: unknown; owned_by?: unknown };
+      const json = await response.json() as { data?: Row[] } | Row[];
+      if (!current()) return false;
+      let rows = Array.isArray(json) ? json : Array.isArray(json.data) ? json.data : [];
+      rememberReasoning(reasoningMetadata, rows, (id) => gemini ? geminiChatModelId(id) : id);
+      // OpenAI lists its catalog unordered and mixed with non-chat models.
+      if (config.catalog === "openai") {
+        rows = rows
+          .filter((row) => typeof row.id === "string" && isOpenAIChatModel(row.id))
+          .sort((a, b) => (typeof b.created === "number" ? b.created : 0) - (typeof a.created === "number" ? a.created : 0));
+      }
+      const seen = new Set<string>();
+      const options: ModelCatalog["options"] = [];
+      for (const row of rows) {
+        const rawId = typeof row.id === "string" ? row.id : "";
+        const id = gemini ? geminiChatModelId(rawId) ?? "" : rawId;
+        if (!id || seen.has(id) || isContextName(id)) continue;
+        seen.add(id);
+        const label = typeof row.name === "string" && row.name.trim() ? row.name : id;
+        const contextWindow = advertisedContextWindow(row);
+        options.push({
+          id,
+          label: openRouter ? freeLabel(label, row) : label,
+          ...(contextWindow ? { contextWindow } : {}),
+          ...(takesEffort(id, row) ? { variants: EFFORT_CHOICES } : {}),
+          ...(config.catalog === "openai" ? {} : { custom: true }),
+        });
+      }
+      if (!options.length) return false;
+      // llama.cpp serves its configured slot size, which can be below the model's training window; never autoload.
+      const nextSingleSlotModels = new Map<string, SingleSlot>();
+      for (const selected of rows.filter((row) => row.owned_by === "llamacpp" && typeof row.id === "string")) {
+        try {
+          const url = new URL(config.url);
+          url.pathname = url.pathname.replace(/\/v1\/?$/, "").replace(/\/$/, "") + "/props";
+          url.searchParams.set("model", String(selected.id));
+          url.searchParams.set("autoload", "false");
+          const props = await fetch(url, { redirect: "error", headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(3_000) });
+          if (!props.ok) continue;
+          const json = await props.json() as LlamaProps;
+          const window = positiveTokens(json.default_generation_settings?.n_ctx);
+          const option = options.find((option) => option.id === selected.id);
+          if (window && option) option.contextWindow = window;
+          if (localCompat && option && json.total_slots === 1) {
+            nextSingleSlotModels.set(option.id, { canBudget: canBudgetThinking(json), window });
+          }
+        } catch {}
+      }
+      const freeTools = await freeTier() ? freeToolModels(rows) : [];
+      if (!current()) return false;
+      singleSlotModels = nextSingleSlotModels;
+      catalogLoaded = true;
+      const ordered = freeToolsFirst(options, freeTools);
+      if (config.model && !ordered.some((model) => model.id === config.model)) {
+        ordered.unshift({ id: config.model, label: config.model, custom: true });
+      }
+      catalog = { default: config.model ?? freeDefault(freeTools) ?? ordered[0].id, options: ordered };
+    });
     const loading = apiKey ? Promise.all([
       config.model ? null : freeTier().then((free) => {
         if (free && catalog === seeded) catalog = freeFallbackCatalog(seeded);
@@ -400,10 +470,24 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       tools: config.tools,
       computerUse: true,
       nudgeAnnouncedAction: true,
-      models: () => reasoningCatalog(catalog, reasoningFor),
-      prepareTurn: (turn, signal) => loading && (turn.variant || isOllamaServer(config)) ? waitForCatalog(loading, signal) : undefined,
+      models: () => {
+        // Do not present seeded examples as models served by a rejected endpoint.
+        if (!catalogLoaded && !config.managedModels && keyRejected(config.url, apiKey)) {
+          return config.model ? { default: config.model, options: [{ id: config.model, label: config.model, custom: true }] } : NO_MODELS;
+        }
+        return reasoningCatalog(catalog, reasoningFor);
+      },
+      prepareTurn: (turn, signal) => {
+        if (!loading) return;
+        if (turn.variant || isOllamaServer(config)) return waitForCatalog(loading, signal);
+        if (localCompat && !catalogLoaded) {
+          // Use the in-flight discovery for a first message, but don't block chat on a slow catalog.
+          return waitForCatalog(Promise.race([loading, new Promise(done => setTimeout(done, 1000).unref())]), signal);
+        }
+      },
       selectedReasoning: (model, variant) => Boolean(variant && fact(model)?.thinking?.choices.includes(variant)),
       refreshModels: fetchModels,
+      singleSlotModel: model => singleSlotModels.has(model),
       imageInput: (model) => fact(model)?.vision ?? true,
       ...(gemini ? { videoBytes: GEMINI_VIDEO_BYTES } : {}),
       toolUse: (model) => fact(model)?.tools ?? true,
@@ -416,13 +500,15 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         },
       } : {}),
       modelVariants: true,
-      requestBody: (model, messages, stream, variant, threadId, selectedModel) => ({
+      requestBody: (model, messages, stream, variant, threadId, selectedModel, turn) => ({
         model,
         messages,
         stream,
         stream_options: stream ? { include_usage: true } : undefined,
         ...withEffort(thinkingEffort(fact(pickedName(model))?.thinking, variant)),
         ...apiEffort(selectedModel ?? model, variant),
+        ...(turn?.hasTools && singleSlotModels.has(model) ? { parallel_tool_calls: false } : {}),
+        ...(stream && !variant && turn ? localThinkingBudget(messages, turn, singleSlotModels.get(model)) : {}),
         ...(config.provider && isOpenRouterUrl(config.url)
           ? { provider: { order: [config.provider], allow_fallbacks: false } }
           : {}),

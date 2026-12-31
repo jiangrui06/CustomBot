@@ -51,8 +51,15 @@ describe("textToolCalls", () => {
     expect(calls('<think>maybe <tool_call>{"name":"list_dir","arguments":{}}</tool_call></think>\n<tool_call>{"name":"read_file","arguments":{"path":"a"}}</tool_call>')).toEqual([["read_file", { path: "a" }]]);
   });
 
+  it("keeps a function example in JSON as argument data", () => {
+    const path = "<function=list_dir></function>";
+    expect(calls('<tool_call>{"name":"read_file","arguments":{"path":"' + path + '"}}</tool_call>')).toEqual([["read_file", { path }]]);
+  });
+
   it.each([
     ["plain words", "The file has twelve lines."],
+    ["an unfinished draft", '<think>draft\n<tool_call>{"name":"list_dir","arguments":{}}</tool_call>'],
+    ["a stray thinking marker and a quoted tool", 'Here is an example: `</think>`\n<tool_call>{"name":"list_dir","arguments":{}}</tool_call>'],
     ["JSON that is an answer", '{"total": 12}'],
     ["JSON naming a tool it was not given", '{"name":"delete_everything","arguments":{}}'],
     ["JSON inside a longer reply", 'Call it like {"name":"read_file","arguments":{"path":"a"}} next time.'],

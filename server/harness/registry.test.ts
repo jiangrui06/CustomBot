@@ -13,6 +13,19 @@ import { makeFakeDriver } from "../testing/fake-driver.ts";
 import { ENGINE_LIST_REUSE_MS, ProviderRegistry, SNAPSHOT_DEADLINE_MS, SNAPSHOT_REUSE_MS } from "./registry.ts";
 
 describe("ProviderRegistry", () => {
+  it("does not hand a cached ready state to backup selection after a credential refusal", async () => {
+    const fake = makeFakeDriver();
+    const registry = new ProviderRegistry([fake.driver]);
+    await registry.load({ a: { driver: "fake" } });
+    const live = registry.get("a")!;
+    live.snapshot = async () => ({ state: "available", authenticated: true, version: null });
+    await registry.describe();
+    expect(registry.knownSnapshot("a")?.authenticated).toBe(true);
+    Object.assign(live, { credentialRejected: () => true });
+    expect(registry.knownSnapshot("a")?.authenticated).toBe(false);
+    expect(await registry.refreshModels("a")).toBe("key_rejected");
+  });
+
   it("creates live instances for known drivers", async () => {
     const fake = makeFakeDriver();
     const registry = new ProviderRegistry([fake.driver]);

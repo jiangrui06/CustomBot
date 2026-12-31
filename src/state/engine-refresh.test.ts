@@ -60,6 +60,114 @@ it("rejects a response missing the requested model list and keeps the last good 
   expect(shown()).toEqual({ a: "a0", b: "b0" });
 });
 
+function deniedResponse(status = 502) {
+  return Response.json({
+    ...(status === 502 ? { code: "key_rejected", error: "Provider refused the key" } : {}),
+    instances: ["a", "b"].map((instanceId) => ({
+      instanceId, driverKind: "openai-compat", access: "api", displayName: instanceId,
+      snapshot: { state: "available", authenticated: false }, models: { default: "", options: [] },
+    })),
+  }, { status });
+}
+
+it.each([502, 200])("applies only the refused account and rejects its refresh (HTTP %i)", async (status) => {
+  const { store, ready, pending, respond, shown } = pendingRefreshes();
+  await ready;
+  const failure = store.refreshModels("a");
+  const other = store.refreshModels("b");
+  respond(2, { b: "b2" });
+  await other;
+  pending[1]!(deniedResponse(status));
+  await expect(failure).rejects.toMatchObject({ body: { code: "key_rejected" } });
+  expect(store.getState().instances[0]?.snapshot.authenticated).toBe(false);
+  expect(shown()).toEqual({ a: "", b: "b2" });
+  const retry = store.refreshModels("a");
+  respond(3, { a: "a3" });
+  await retry;
+  expect(shown()).toEqual({ a: "a3", b: "b2" });
+});
+
+it("does not revive a refusal after replacing a key while a previous refresh was in flight", async () => {
+  const { store, ready, pending, respond, shown } = pendingRefreshes();
+  await ready;
+  const failure = store.refreshModels("a");
+  pending[1]!(deniedResponse());
+  await expect(failure).rejects.toThrow();
+  const old = store.refreshModels("a");
+  const afterSave = store.refreshInstances();
+  respond(3, { a: "saved", b: "b0" });
+  await afterSave;
+  pending[2]!(deniedResponse());
+  await expect(old).resolves.toBe("superseded");
+  expect(shown()).toEqual({ a: "saved", b: "b0" });
+});
+
+it.each(["success", "denied", "network"])("discards %s from a replaced connection even when both keys are present", async outcome => {
+  const { store, ready, pending, shown } = pendingRefreshes();
+  await ready;
+  const initial = store.getState().instances[0]!;
+  const prior = { ...initial, connectionRevision: "before" };
+  store.dispatch({ type: "instances", instances: [prior] });
+  const old = store.refreshModels("a");
+  const current = store.refreshInstances();
+  pending[2]!(Response.json({ instances: [{ ...prior, connectionRevision: "now", models: { ...prior.models, default: "new" } }] }));
+  await current;
+  pending[1]!(outcome === "success" ? Response.json({ instances: [prior] }) :
+    outcome === "denied" ? deniedResponse() : Response.json({ error: "offline" }, { status: 503 }));
+  await expect(old).resolves.toBe("superseded");
+  expect(shown()).toEqual({ a: "new" });
+  expect(store.getState().instances[0]?.connectionRevision).toBe("now");
+});
+
+it("keeps a settings replacement when a stale whole-list read completes and still updates other providers", async () => {
+  const { store, ready, respond, shown } = pendingRefreshes();
+  await ready;
+  const [a, b] = store.getState().instances;
+  const before = { ...a!, connectionRevision: "before" };
+  store.dispatch({ type: "instances", instances: [before, b!] });
+  const old = store.refreshInstances();
+  store.dispatch({ type: "instances", instances: [{ ...before, connectionRevision: "now", models: { ...before.models, default: "new" } }, b!] });
+  respond(1, { a: "stale", b: "b1" });
+  await old;
+  expect(shown()).toEqual({ a: "new", b: "b1" });
+});
+
+it("accepts the new connection when its status read returns just after an old model refresh", async () => {
+  const { store, ready, pending, shown } = pendingRefreshes();
+  await ready;
+  const before = { ...store.getState().instances[0]!, connectionRevision: "before" };
+  store.dispatch({ type: "instances", instances: [before] });
+  const old = store.refreshModels("a");
+  const status = store.refreshInstances({ cached: true });
+  pending[1]!(Response.json({ instances: [before] }));
+  await old;
+  pending[2]!(Response.json({ instances: [{ ...before, connectionRevision: "now", models: { ...before.models, default: "new" } }] }));
+  await status;
+  expect(shown()).toEqual({ a: "new" });
+});
+
+it("reports a current refusal even though its own update advances the connection revision", async () => {
+  const { store, ready, pending } = pendingRefreshes();
+  await ready;
+  store.dispatch({ type: "instances", instances: [{ ...store.getState().instances[0]!, connectionRevision: "before" }] });
+  const latest = store.refreshModels("a");
+  const denied = await deniedResponse().json();
+  denied.instances[0].connectionRevision = "rejected";
+  pending[1]!(Response.json(denied, { status: 502 }));
+  await expect(latest).rejects.toMatchObject({ body: { code: "key_rejected" } });
+  expect(store.getState().instances[0]?.connectionRevision).toBe("rejected");
+});
+
+it("does not take a failed network read as a credential verdict", async () => {
+  const { store, ready, pending, shown } = pendingRefreshes();
+  await ready;
+  const failure = store.refreshModels("a");
+  const { instances } = await deniedResponse().json();
+  pending[1]!(Response.json({ error: "offline", instances }, { status: 502 }));
+  await expect(failure).rejects.toThrow("offline");
+  expect(shown()).toEqual({ a: "a0", b: "b0" });
+});
+
 it("ignores a late error and allows a retry after the latest request fails", async () => {
   const { store, ready, respond, shown, pending } = pendingRefreshes();
   await ready;

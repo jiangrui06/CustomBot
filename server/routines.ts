@@ -1,3 +1,4 @@
+import { recordGoalOutcome } from "./routine-goal.ts";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -1339,30 +1340,27 @@ export class RoutineManager {
         ["running", "waiting"].includes(candidate.status),
     );
     if (!run || status === "working") return null;
-    const safeDetail = redactSecretsInText(detail).trim();
-    run.goalStatus = status;
-    if (status === "failed" || status === "blocked" || status === "limit-reached") {
-      this.failRun(
-        run,
-        safeDetail ||
-          (status === "limit-reached" ? "The room goal reached its turn limit" : "The room goal is blocked"),
-      );
-    } else if (status === "needs-input" || status === "paused") {
-      this.wait(run, safeDetail.slice(0, 500) || (status === "paused" ? "The room goal is paused" : "The team needs your input"));
-      run.error = undefined;
-      this.saveLater();
-      this.emitRun(run);
-    } else {
-      run.status = status === "stopped" ? "cancelled" : "completed";
-      run.attention = undefined;
-      run.finishedAt = this.now();
-      run.error = undefined;
-      if (status !== "stopped") run.output = safeDetail.slice(0, 2_000) || undefined;
+    const outcome = recordGoalOutcome(run, status, detail, {
+      now: () => this.now(),
+      wait: reason => this.wait(run, reason),
+      fail: reason => this.failRun(run, reason),
+    });
+    if (outcome === "updated") {
       this.saveLater();
       this.emitRun(run);
     }
     queueMicrotask(() => this.tickInBackground());
     return cloneRun(run);
+  }
+
+  /** Review an ended execution without restarting it or displacing the next scheduled run. */
+  reviewGoalRun(runId: string, threadId: string, verdict: "passed" | "failed", note: string): void {
+    const run = this.runs.find(row => row.id === runId && row.threadId === threadId && row.target === "room-goal");
+    if (run?.status !== "pending-review" || run.goalStatus !== "pending-review") return;
+    run.status = run.goalStatus = verdict === "passed" ? "completed" : "failed";
+    if (verdict === "failed") run.error = note;
+    this.saveLater();
+    this.emitRun(run);
   }
 
   /** Timed from when it began, so a later occurrence can tell a wait that went unanswered. */

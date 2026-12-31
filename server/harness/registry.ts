@@ -14,6 +14,7 @@ import { withWslNotice } from "./wsl-launch.ts";
 import { modelManifest, startModelManifestRefresh } from "../model-manifest/manifest.ts";
 export { engineMemory } from "../engine-memory.ts";
 import { clientInstall } from "../contracts.ts";
+import { KEY_REJECTED_REASON } from "../key-rejections.ts";
 import type {
   AnyProviderDriver,
   EngineAccess,
@@ -300,6 +301,12 @@ export class ProviderRegistry {
 
   /** The status probed here, else the one the last run recorded: for reports, never for choosing where a turn runs. */
   knownSnapshot(instanceId: InstanceId): ProviderSnapshot | undefined {
+    // Backup selection can run in the same tick as a refusal, before the next status read.
+    const live = this.byId.get(instanceId)?.live;
+    if (live?.credentialRejected?.()) {
+      return { state: "available", authenticated: false, version: null,
+        ...(this.access(instanceId) === "api" ? { reason: KEY_REJECTED_REASON } : {}) };
+    }
     return this.lastSnapshot(instanceId) ?? (this.byId.get(instanceId)?.live ? this.seeds.get(instanceId) : undefined);
   }
 
@@ -337,11 +344,14 @@ export class ProviderRegistry {
   }
 
   /** Settings' Check and Refresh, and OpenCode's key policy changing: the engine's status is read again too. */
-  async refreshModels(instanceId: InstanceId): Promise<boolean> {
+  async refreshModels(instanceId: InstanceId): Promise<boolean | "failed" | "key_rejected"> {
     const instance = this.get(instanceId);
     if (!instance) return false;
     try {
-      await instance.refreshModels?.();
+      const refreshed = await instance.refreshModels?.();
+      if (this.get(instanceId) !== instance) return "failed";
+      if (instance.credentialRejected?.()) return "key_rejected";
+      if (refreshed === false) return "failed";
     } finally {
       this.forgetSnapshots();
     }
@@ -450,6 +460,7 @@ export class ProviderRegistry {
    * and `changed` runs when that read differs. One older than `maxAgeMs` is not reused: its engine is read first. */
   describe(options: { known?: boolean; reuse?: { ms: number; maxAgeMs?: number; changed(): void } } = {}) {
     return this.describeWith((instance) => {
+      if (instance.credentialRejected?.()) return this.read(instance);
       const seed = options.known && this.unread?.has(instance.instanceId) ? this.seeds.get(instance.instanceId) : undefined;
       if (seed) return Promise.resolve(seed);
       const last = options.reuse && this.readsOf.get(instance);

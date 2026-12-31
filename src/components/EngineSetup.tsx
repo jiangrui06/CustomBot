@@ -495,7 +495,7 @@ export function ApiKeyHint({ instance }: { instance: InstanceInfo }) {
   return (
     <>
       <div className="mt-0.5 text-[12px] leading-4 text-ink-tertiary">{t("model.apiKeyHint")}</div>
-      {key && <SavedKeyLine id={key} />}
+      {key && hasSavedApiKey(instance) && <SavedKeyLine id={key} />}
     </>
   );
 }

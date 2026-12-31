@@ -26,6 +26,7 @@ export function routineRunCard(run: RoutineRun): NonNullable<Message["routineRun
 /** The words for where the run stands; null for a status with none. */
 function stateKey(card: NonNullable<Message["routineRun"]>): ServerLineKey | null {
   switch (card.goalStatus) {
+    case "pending-review": return "server.runs.state.pendingReview";
     case "needs-input": return "server.runs.state.needsInput";
     case "blocked": return "server.runs.state.blocked";
     case "limit-reached": return "server.runs.state.limitReached";

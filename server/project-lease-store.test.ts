@@ -1,10 +1,96 @@
-import {spawn} from "node:child_process";
+import {spawn, spawnSync} from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
+import type { Message } from "./store.ts";
 import {mkdtempSync,rmSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {expect,it} from "vitest";
 import {ProjectLeaseStore} from "./project-lease-store.ts";
 import {TurnResources} from "./turn-resources.ts";
+
+it("reconciles only the crashed profile's exact terminal receipt, even if a writer is holding SQLite", async () => {
+  const root = mkdtempSync(join(tmpdir(), "lease-receipt-"));
+  const file = join(root, "leases.db");
+  const project = "project-folder:C:/receipt";
+  const store = new ProjectLeaseStore(file);
+  const lock = new DatabaseSync(file);
+  try {
+    const script = `
+      import { ProjectLeaseStore } from ${JSON.stringify(new URL("./project-lease-store.ts", import.meta.url).href)};
+      const store = new ProjectLeaseStore(process.argv[1]);
+      const owner = { threadId: "source", generation: "first" };
+      if (!store.claim(process.argv[2], owner)) process.exit(2);
+      store.bindTurn(owner, "profile-A", "first-turn");
+      store.bindTurn(owner, "profile-A", "unexpected-turn");
+      store.close();
+    `;
+    const child = spawnSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", script, file, project], {
+      windowsHide: true, encoding: "utf8", timeout: 10_000,
+    });
+    expect(child.status, child.stderr).toBe(0);
+    const row = (await store.list())[0]!;
+    expect(row.ownerAlive).toBe(false);
+    const receipt: Message = {
+      id: "result", kind: "text", role: "bot", text: "Submitted", turnId: "first-turn",
+      at: row.at + 10, turnTerminal: true, turnCompletedAt: row.at + 20, turnSucceeded: true,
+    };
+    store.reconcile("profile-B", () => [receipt]);
+    store.reconcile("profile-A", (thread) => {
+      expect(thread).toBe("source");
+      return [
+        { ...receipt, turnId: "unexpected-turn" },
+        { ...receipt, turnTerminal: false },
+        { ...receipt, turnSucceeded: undefined },
+        { ...receipt, at: row.at - 1 },
+        { ...receipt, turnCompletedAt: row.at + 5 },
+        { ...receipt, role: "user" },
+        { ...receipt, kind: "activity" },
+      ];
+    });
+    expect(store.needsReview(project + "/child")).toBe(true);
+    expect(store.needsReview(project + "-other")).toBe(false);
+    expect(store.claim(project, { threadId: "new", generation: "later" })).toBe(false);
+    lock.exec("BEGIN IMMEDIATE");
+    store.reconcile("profile-A", () => [receipt]);
+    expect(await store.list()).toHaveLength(1);
+    // An acknowledged pending release may wait for the writer without asking for manual recovery.
+    expect(store.needsReview(project)).toBe(false);
+    lock.exec("ROLLBACK");
+    await expect.poll(() => store.list(), { timeout: 5_000 }).toEqual([]);
+    expect(lock.prepare("SELECT * FROM lease_turns").all()).toEqual([]);
+    expect(store.claim(project, { threadId: "new", generation: "later" })).toBe(true);
+  } finally {
+    lock.close();
+    store.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+it("does not reconcile a live owner, a prior-format lease or an uncertain release from an apparent success", async () => {
+  const root = mkdtempSync(join(tmpdir(), "lease-preserve-"));
+  const store = new ProjectLeaseStore(join(root, "leases.db"));
+  const project = "project-folder:C:/preserve";
+  const owner = { threadId: "source", generation: "same" };
+  try {
+    expect(store.claim(project, owner)).toBe(true);
+    expect(store.claim(project + "-legacy", { threadId: "source", generation: "unbound" })).toBe(true);
+    store.bindTurn(owner, "profile", "provider");
+    const receipt: Message = {
+      id: "result", kind: "text", role: "bot", text: "Done", turnId: "provider",
+      at: Date.now(), turnTerminal: true, turnCompletedAt: Date.now(), turnSucceeded: true,
+    };
+    store.reconcile("profile", () => [receipt]);
+    expect(store.needsReview(project)).toBe(false);
+    expect(await store.list()).toHaveLength(2);
+    store.release(project, owner);
+    store.reconcile("profile", () => [receipt]);
+    expect(store.needsReview(project)).toBe(true);
+    expect(await store.list()).toHaveLength(2);
+  } finally {
+    store.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
 it("arbitrates overlapping folders across server instances and retains uncertain releases",async()=>{
  const root=mkdtempSync(join(tmpdir(),"project-leases-")),file=join(root,"leases.db"),a=new ProjectLeaseStore(file),b=new ProjectLeaseStore(file);
  try{

@@ -291,6 +291,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
   // Flushed chats wait here, also through a backup; one worker drains it, one capture call at a time.
   const queue: Waiting[] = [];
   let worker: Promise<void> | null = null;
+  let busyRetry: ReturnType<typeof setTimeout> | null = null;
 
   // The reports this process knows about: read once, written when the batch that recorded them ends,
   // so a tick over a large workspace writes once however many bots it touches. A capture's batch also
@@ -498,16 +499,22 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     return report;
   }
 
-  /** The first waiting batch, with its bot's other waiting batches that fit in the same call. */
+  // Only automatic captures yield to a foreground turn. A manual capture must
+  // neither wait for that turn nor pull its bot's deferred chats into the call.
+  const runnable = (entry: Waiting) => entry.done !== undefined || !deps.busy(entry.batch.botId);
+
+  /** The first runnable batch, with its bot's other runnable batches that fit in the same call. */
   function takeCall(): Waiting[] {
-    const first = queue.shift()!;
+    const index = queue.findIndex(runnable);
+    if (index < 0) return [];
+    const first = queue.splice(index, 1)[0]!;
     const call = [first];
     let turns = first.batch.turns.length;
     let bytes = callBytes(first.batch);
     for (let i = 0; i < queue.length;) {
       const next = queue[i]!;
       const size = callBytes(next.batch);
-      if (next.batch.botId === first.batch.botId && turns + next.batch.turns.length <= CAPTURE_CALL_MAX_TURNS && bytes + size <= CAPTURE_CALL_MAX_BYTES) {
+      if (next.batch.botId === first.batch.botId && runnable(next) && turns + next.batch.turns.length <= CAPTURE_CALL_MAX_TURNS && bytes + size <= CAPTURE_CALL_MAX_BYTES) {
         call.push(...queue.splice(i, 1));
         turns += next.batch.turns.length;
         bytes += size;
@@ -523,6 +530,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
       await Promise.resolve();
       while (!cancelled(started) && queue.length) {
         const call = takeCall();
+        if (!call.length) break;
         try {
           const report = await batched(() => captureCall(call.map((entry) => entry.batch)), true);
           for (const entry of call) entry.done?.resolve(report);
@@ -538,7 +546,18 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
   }
 
   function kick(): void {
-    if (!worker && !paused && queue.length) worker = track(work());
+    if (worker || paused || !queue.length) return;
+    if (queue.some(runnable)) worker = track(work());
+    else if (!busyRetry) {
+      // Keep the batches in the normal shutdown/forget queue until the bot is free.
+      const retry = setTimeout(() => {
+        if (busyRetry !== retry) return;
+        busyRetry = null;
+        kick();
+      }, 5_000);
+      busyRetry = retry;
+      retry.unref?.();
+    }
   }
 
   function enqueue(entry: Waiting): void {
@@ -892,7 +911,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     noteTurn(botId, threadId, turn) {
       if (!upkeepEnabled(deps.bot(botId))) return;
       if (!turn.person.trim() && !turn.bot.trim()) return;
-      buffer.add(botId, threadId, turn);
+      buffer.add(botId, threadId, turn, { queue, maxBytes: CAPTURE_CALL_MAX_BYTES });
     },
     flushThread: (threadId) => buffer.flush(threadId),
     dropBot(botId) {
@@ -951,6 +970,8 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     },
     stop() {
       generation++;
+      if (busyRetry) clearTimeout(busyRetry);
+      busyRetry = null;
       if (timer) clearInterval(timer);
       timer = null;
       if (first) clearTimeout(first);

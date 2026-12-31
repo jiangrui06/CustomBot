@@ -161,7 +161,19 @@ export function KeyRow({
     ? undefined
     : keyEngines.find((instance) => instance.snapshot.state === "unavailable" && installCommandFor(instance.install) !== null);
   const installCommand = installCommandFor(missingEngine?.install);
-  const rejected = !works && (rejectedHere ?? (saved.configured && engineRejected));
+  const reportedRefusal = rejectedHere === true || (saved.configured && engineRejected);
+  // A provider refusal supersedes a previous check, including one still in flight.
+  // Keep any replacement draft and save operation intact.
+  const refusal = useRef(0);
+  useLayoutEffect(() => {
+    if (!reportedRefusal) return;
+    refusal.current++;
+    setWorks(false);
+    setVerdict(null);
+  }, [reportedRefusal]);
+  // A check started after this refusal can finish before a slow fleet status
+  // read. Show its new verdict now. Only a proven authentication sets works.
+  const rejected = reportedRefusal && !verdict;
   const failure = problem ?? (rejected && !busy ? t("keys.testRejected") : null);
   const editing = !saved.configured || replacing;
   const fieldShown = editing && (!saved.included || saved.configured || ownKey);
@@ -181,20 +193,21 @@ export function KeyRow({
   const runCheck = async (): Promise<KeyResult> => {
     if (!target.test) return "unverified";
     const mine = ++generation.current;
+    const before = refusal.current;
     const at = checkedAt.current;
     setBusy("checking");
     try {
       const check = await checkKey(target.test);
       if (mine === generation.current && checkedAt.current !== at) return await runCheck();
-      if (mine === generation.current) {
-        setWorks(check.ok);
+      if (mine === generation.current && before === refusal.current) {
+        setWorks(check.authenticated === true);
         setVerdict(check.ok ? check.text : null);
         setProblem(check.ok ? null : check.text);
       }
       return check.result;
     } catch (cause) {
       if (mine === generation.current && checkedAt.current !== at) return await runCheck();
-      if (mine === generation.current) setProblem(errorText(cause));
+      if (mine === generation.current && before === refusal.current) setProblem(errorText(cause));
       return "unverified";
     }
   };
@@ -480,7 +493,7 @@ export function KeyRow({
             )}
             {note && <p className="text-ink-secondary">{note}</p>}
             {fieldShown && target.test && <p className="text-ink-secondary">{t("keys.row.autoCheckHint", { name: entry.name })}</p>}
-            {verdict && <p role="status" className="whitespace-pre-line text-ink-secondary">{verdict}</p>}
+            {!rejected && verdict && <p role="status" className="whitespace-pre-line text-ink-secondary">{verdict}</p>}
             {(fieldShown && target.href && !settings) || (!fieldShown && saved.configured && target.test) ? (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 {fieldShown && target.href && !settings && (

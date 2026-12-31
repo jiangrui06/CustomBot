@@ -6,14 +6,11 @@ import { KnowledgeReader } from "./KnowledgeReader";
 import { Switch } from "../SettingsPrimitives";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { t } from '@/lib/i18n';
-import { api } from '@/state/store';
-import { graphIndex, layoutGraph, graphLabel, type GraphDocument } from './knowledge-graph';
+import { GRAPH_LIMIT } from '../../../shared/knowledge-graph';
+import { useGraphLayout, useKnowledgeGraph } from './use-knowledge-graph';
+import { graphLabel, type GraphDocument } from './knowledge-graph';
 
-export function KnowledgeGraph({ documents, selectedId, onSelect, onOpen, visible = true, reading = false, onExpand, providedDocuments, renderReader, readerActions, readerStatus }: { documents: { id: string; name: string }[]; providedDocuments?: GraphDocument[]; renderReader?: (id:string)=>ReactNode; readerActions?: ReactNode; readerStatus?: string; visible?: boolean; reading?: boolean; onExpand?: () => void; selectedId?: string; onSelect?: (id: string) => void; onOpen?: (id: string) => void }) {
-  const [docs, setDocs] = useState<GraphDocument[]>([]);
-  const [retry, setRetry] = useState(0);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+export function KnowledgeGraph({ libraryId, documents, selectedId, onSelect, onOpen, visible = true, reading = false, onExpand, providedDocuments, renderReader, readerActions, readerStatus }: { libraryId?: string; documents: { id: string; name: string }[]; providedDocuments?: GraphDocument[]; renderReader?: (id:string)=>ReactNode; readerActions?: ReactNode; readerStatus?: string; visible?: boolean; reading?: boolean; onExpand?: () => void; selectedId?: string; onSelect?: (id: string) => void; onOpen?: (id: string) => void }) {
   const [paused, setPaused] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [localActive, setLocalActive] = useState('');
   const [group, setGroup] = useState('');
@@ -48,22 +45,8 @@ export function KnowledgeGraph({ documents, selectedId, onSelect, onOpen, visibl
   const moveZoom = (factor: number) => { if(svg.current && zoomControl.current) select(svg.current).call(zoomControl.current.scaleBy, factor); };
   const resetZoom = () => { if(svg.current && zoomControl.current) select(svg.current).call(zoomControl.current.transform, zoomIdentity); };
   const svg = useRef<SVGSVGElement>(null);
-  useEffect(() => {
-    if (!showGraph) return;
-    if (providedDocuments) { setDocs(providedDocuments.slice(0,150)); setLoading(false); setError(''); return; }
-    let current = true; setLoading(true); setError(''); setLocalActive('');
-    // Bound the visualization, keeping the full library available in the list.
-    void (async () => {
-      const result: GraphDocument[] = [];
-      for (let i = 0; i < Math.min(documents.length, 150); i += 8) {
-        result.push(...await Promise.all(documents.slice(i, Math.min(i + 8, 150)).map(doc => api<GraphDocument>(`/api/custombot/knowledge/documents/${doc.id}`))));
-        if (!current) return;
-      }
-      if (current) { setDocs(result); setLoading(false); }
-    })().catch(cause => { if (current) { setError(String(cause)); setLoading(false); } });
-    return () => { current = false; };
-  }, [documents, retry, showGraph, providedDocuments]);
-  const index = useMemo(() => graphIndex(showGraph ? docs : []), [docs, showGraph]);
+  const { index, loading: fetching, error, refresh } = useKnowledgeGraph(showGraph, libraryId, documents, providedDocuments);
+  useEffect(() => { setLocalActive(''); setRecent([]); }, [libraryId]);
   const { incoming, outgoing, groups, names, membership } = index;
   const currentGroup = groups.has(group) && (!active || membership.get(active) === group) ? group : '';
   const groupNames = [...groups.keys()];
@@ -77,14 +60,16 @@ export function KnowledgeGraph({ documents, selectedId, onSelect, onOpen, visibl
     return ['var(--color-accent)', 'var(--identity-teal)', 'var(--identity-orange)', 'var(--identity-purple)', 'var(--identity-pink)'][slot];
   };
   const localId = reading ? active : '';
-  const layout = useMemo(() => {
+  const layoutInput = useMemo(() => {
     const ids = localId
       ? [...new Set([localId, ...incoming.get(localId) ?? [], ...outgoing.get(localId) ?? []])].filter(id => names.has(id))
       : groups.get(currentGroup) ?? [...names.keys()];
     const included = new Set(ids);
     const links = index.links.filter(link => included.has(link.source) && included.has(link.target));
-    return layoutGraph(ids, links, size.width, size.height, localId ? undefined : membership);
-  }, [index, localId, currentGroup, size, incoming, outgoing, groups, names, membership]);
+    return { ids, links, membership: localId ? undefined : membership };
+  }, [index, localId, currentGroup, incoming, outgoing, groups, names, membership]);
+  const { layout, pending } = useGraphLayout(layoutInput, size.width, size.height);
+  const loading = fetching || pending;
   const hasCanvas = visible || (reading && names.has(active));
   useEffect(() => {
     const canvas = svg.current;
@@ -243,11 +228,11 @@ export function KnowledgeGraph({ documents, selectedId, onSelect, onOpen, visibl
         })}
       </g>
     </svg>
-    {!docs.length && <p className="graph-empty">{t('custombot.emptyLibrary')}</p>}
+    {!names.size && <p className="graph-empty">{t('custombot.emptyLibrary')}</p>}
     {reading && onExpand && <button className="atlas-expand" aria-label={t('custombot.graphShow')} onClick={onExpand}><Maximize2 size={15}/></button>}
   </div>;
   const feedback = loading ? <p role="status">{t('custombot.graphLoading')}</p> : error ?
-    <div role="alert">{error}<button onClick={() => setRetry(value => value + 1)}>{t("chat.retry")}</button></div> : null;
+    <div role="alert">{error}<button onClick={refresh}>{t("chat.retry")}</button></div> : null;
   const links = showGraph && !feedback && names.has(active) && <div className="atlas-relations">
     {relations.map(relation => <section key={relation.title}>
       <h3>{relation.title} · {relation.ids.length}</h3>
@@ -275,11 +260,11 @@ export function KnowledgeGraph({ documents, selectedId, onSelect, onOpen, visibl
           }}><i style={{background: color(key)}}/><span>{groupName(key)}</span>{groups.get(key)!.length}</button>)}
       </div>}
       {feedback ?? graph}
-      {docs.length > 0 && <small className="atlas-legend">{documents.length > 150 ? t('custombot.graphLimit') : t('custombot.graphSizeHint')}</small>}
+      {names.size > 0 && <small className="atlas-legend">{documents.length > GRAPH_LIMIT ? t('custombot.graphLimit') : t('custombot.graphSizeHint')}</small>}
     </div>}
     {active && <div key="reader" className="atlas-detail">
       {renderReader ? renderReader(active) : <KnowledgeReader preview={visible && !!onOpen} status={readerStatus} actions={readerActions} key={active} id={active}
-        onClose={() => setActive('')} onSaved={updated => setDocs(current => current.map(doc => doc.id === updated.id ? updated : doc))} />}
+        onClose={() => setActive('')} onSaved={refresh} />}
       {visible && <>
         {names.has(active) && <div className="atlas-counts">{relations.map(item => <div key={item.title}><strong>{item.ids.length}</strong><span>{item.title}</span></div>)}</div>}
         {onOpen && <button className="atlas-open" onClick={() => openDocument(active)}><BookOpen size={15}/>{t('custombot.graphRead')}</button>}

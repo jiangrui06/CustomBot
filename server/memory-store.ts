@@ -10,6 +10,7 @@ import {
   MEMORY_MAX_BYTES,
   MEMORY_MAX_LINES,
   ensureWorkspace,
+  isMemorySeed,
   isMemoryTopicName,
   workspaceDir,
 } from "./workspace.ts";
@@ -237,7 +238,7 @@ export function writeMemoryDoc(
   botId: string,
   path: string,
   text: string,
-  opts: { expectedHash?: string } = {},
+  opts: { expectedHash?: string; createOnly?: boolean } = {},
 ): MemoryWriteResult {
   const ref = parseMemoryPath(path);
   ensureWorkspace(botId);
@@ -253,7 +254,9 @@ export function writeMemoryDoc(
     );
   }
   const current = readMemoryDoc(botId, path);
-  if (opts.expectedHash !== undefined && opts.expectedHash !== current.hash) {
+  const occupied = opts.createOnly && current.exists && current.text !== after &&
+    !(path === MEMORY_INDEX && isMemorySeed(current.text));
+  if (occupied || (opts.expectedHash !== undefined && opts.expectedHash !== current.hash)) {
     throw new MemoryStoreError(
       "conflict",
       409,

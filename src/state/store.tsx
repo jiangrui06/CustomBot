@@ -23,6 +23,7 @@ import type { EngineInstall } from "./engine-install";
 import { optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send";
 import { patchedGroups, roomAnswers, snapshotPatch } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
+import { switchUnloadedVersion } from "../lib/search-context";
 import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, switchBotBranch, visibleMessages } from "./snapshot-navigation";
 export { visibleMessages } from "./snapshot-navigation";
 export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
@@ -66,6 +67,8 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { speechOwner, spokenReplyStream } from "@/lib/spoken-reply-stream";
 import { t } from "@/lib/i18n";
 export { formatTime } from "@/lib/clock-time";
+import { taskPatchFields, type TaskUpdatePatch } from "./task-patch";
+export type { TaskUpdatePatch };
 import { createBotPatchQueue, flushWhenLeaving, keepaliveFits, type BotUpdatePatch } from "./bot-patch-queue"; import { createNewTaskOnce } from "./new-task-once"; import { createNewChat, reduceNewChat, type MakeNewChatAction, type NewChat } from "./new-chat";
 import { liveCallFromFrame, nextLiveCallLookup } from "./live-call";
 import { isNoAiRefusal, useChatErrorClear } from "./chat-error";
@@ -146,6 +149,7 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
   mime?: string;
   at: number;
   parentId?: string | null;
+  editVersionIds?: string[];
   replyToId?: string;
   sendId?: string;
   from?: { botId: string; name: string; color: MausColor };
@@ -377,29 +381,6 @@ export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
   };
 }
 
-export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId">> & {
-  acknowledgeLocalAuto?: boolean;
-  updateBotDefault?: boolean;
-  resetApprovalToAsk?: boolean;
-  projectId?: string | null;
-  archivedAt?: number | null;
-  snoozedUntil?: number | null;
-  surface?: Task["surface"] | null;
-  pinned?: boolean;
-  link?: string | null;
-};
-
-function taskPatchFields(patch: TaskUpdatePatch): Partial<Task> {
-  const { acknowledgeLocalAuto: _localAck, updateBotDefault: _modelDefault, resetApprovalToAsk, projectId, archivedAt, snoozedUntil, surface, pinned, link, ...fields } = patch;
-  return { ...fields, ...(resetApprovalToAsk ? { approvalMode: "ask", autoApprove: false, alwaysAllow: [] } : {}),
-    ...(projectId === undefined ? {} : { projectId: projectId ?? undefined }),
-    ...(archivedAt === undefined ? {} : { archivedAt: archivedAt ?? undefined }),
-    ...(snoozedUntil === undefined ? {} : { snoozedUntil: snoozedUntil ?? undefined }),
-    ...(surface === undefined ? {} : { surface: surface ?? undefined, surfaceAuto: undefined }),
-    ...(pinned === undefined ? {} : { pinned: pinned ? true : undefined }),
-    ...(link === undefined ? {} : { link: link ?? undefined }) };
-}
-
 function openedUnreadDivider(state: AppState, threadId: string, unread: boolean, messages: readonly Message[], lastReadMessageId?: string, hasMore?: boolean): AppState["unreadDivider"] {
   return unread ? unreadDividerFor(threadId, messages, lastReadMessageId, hasMore) : placeUnreadDivider(state.unreadDivider?.threadId === threadId ? state.unreadDivider : null, threadId, messages, Boolean(hasMore));
 }
@@ -413,6 +394,7 @@ export { configStatusFromFrame, type ConfigStatusFrame };
 export type { EngineInstall } from "./engine-install";
 
 export interface InstanceInfo extends InstanceEndpointInfo {
+  connectionRevision?: string;
   instanceId: string;
   driverKind: string;
   displayName: string;
@@ -558,6 +540,7 @@ export interface AppState {
   connected: boolean;
   hydrated?: true;
   error: string | null;
+  switchErrorThreadId?: string;
   notice: { kind: "thread-gone" | "bot-gone" | "steer-images" | "note"; botName: string | null; text?: string; threadId?: string } | null;
   revealThread: { threadId: string; nonce: number } | null;
   newChat?: NewChat | null;
@@ -633,7 +616,7 @@ export type Action =
       replyToId?: string;
       threadId?: string;
       mode?: "chat" | "goal"; mentions?: string[]; pointed?: import("../../shared/app-frame/point").PointedElement[];
-      onError?: () => void;
+      onError?: () => void; onAccepted?: () => void;
     }
   | {
       type: "patchGroup";
@@ -666,7 +649,7 @@ export type Action =
       replyToId?: string;
       threadId?: string;
       dataContext?: import("../../shared/data-context").DataContext; pointed?: import("../../shared/app-frame/point").PointedElement[]; openPage?: import("../lib/open-page").OpenPage; mode?: "chat" | "goal";
-      followUp?: import("../../shared/follow-up").FollowUp; mentions?: string[]; onError?: () => void;
+      followUp?: import("../../shared/follow-up").FollowUp; mentions?: string[]; onError?: () => void; onAccepted?: () => void;
     }
   | { type: "pendingQueued"; threadId: string; queueId: string; text: string; reason?: SteerQueueReason }
   | { type: "consumePendingQueued"; threadId: string; queueId: string }
@@ -676,7 +659,7 @@ export type Action =
   | { type: "steerGroupQueued"; groupId: string; queueId: string; threadId?: string; onError?: () => void; onSettled?: () => void }
   | { type: "editMessage"; botId: string; messageId: string; text: string; threadId?: string; sendId?: string }
   | { type: "switchBranch"; botId: string; messageId: string; threadId?: string }
-  | { type: "threadActive"; threadId: string; activeLeafId: string }
+  | { type: "threadActive"; threadId: string; activeLeafId: string; searchTail?: { messages: Message[]; hasMore: boolean } }
   | { type: "loadOlderMessages"; threadId: string } | { type: "trimHeldMessages"; threadId: string; keepFromId?: string }
   | { type: "olderMessages"; threadId: string; generation: number; before?: string; messages: Message[]; hasMore: boolean }
   | { type: "answerCard"; botId: string; messageId: string; answer: string; threadId?: string; groupId?: string }
@@ -725,10 +708,10 @@ export type Action =
   | { type: "dataView"; view: AppState["dataView"] }
   | { type: "loadDataSheet"; botId: string; onError?: (message: string) => void }
   | { type: "modelVariantRuntime"; event: RuntimeEvent }
-  | { type: "setModel"; botId: string; selection: ModelSelection; threadId?: string; updateBotDefault?: boolean; resetApprovalToAsk?: boolean }
+  | { type: "setModel"; botId: string; selection: ModelSelection; threadId?: string; updateBotDefault?: boolean; keepThreadModels?: boolean; resetApprovalToAsk?: boolean; switchGuard?: string }
   | { type: "interrupt"; botId: string; threadId?: string; onError?: () => void }
   | { type: "connected"; value: boolean }
-  | { type: "error"; message: string | null }
+  | { type: "error"; message: string | null; switchThreadId?: string }
   | { type: "notice"; notice: AppState["notice"] }
   | { type: "revealThread"; threadId: string }
   | { type: "toggleSettings"; open?: boolean; section?: BotSettingsSection; botId?: string }
@@ -1341,7 +1324,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       return state;
     }
     case "setModel":
-      if (action.threadId) {
+      if (action.threadId && !action.keepThreadModels) {
         const picked = reducer(state, { type: "updateTask", botId: action.botId, threadId: action.threadId,
           patch: { modelSelection: action.selection, resetApprovalToAsk: action.resetApprovalToAsk } });
         return updateBot(picked, action.botId, (bot) => ({ ...bot, tasks: bot.tasks?.map((task) => task.threadId !== action.threadId ? task
@@ -1359,11 +1342,14 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "connected":
       return { ...state, connected: action.value };
     case "error":
+      // A successful retry may only clear its own switch error, even when messages are identical.
+      if (action.message === null && action.switchThreadId && state.switchErrorThreadId !== action.switchThreadId) return state;
       return {
         ...(action.message && state.selectedId
           ? withMascotMotion(state, state.selectedId, "alert")
           : state),
         error: action.message,
+        switchErrorThreadId: action.message ? action.switchThreadId : undefined,
       };
     case "toggleSettings": {
       if (action.botId !== undefined && !state.bots.some((bot) => bot.id === action.botId && !bot.hidden)) return state;
@@ -1558,6 +1544,8 @@ function reduceApp(state: AppState, action: Action): AppState {
       if (!bot) return state;
       return updateBot(bumpTranscriptGeneration(state, action.threadId), bot.id, (b) => ({
         ...b,
+        // A search can explicitly activate a leaf older than the held tail. Keep paging contiguous.
+        ...(action.searchTail && !b.messages.some(m => m.id === action.activeLeafId) ? action.searchTail : {}),
         activeLeafId: action.activeLeafId,
       }));
     }
@@ -2094,7 +2082,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       settled: (botId, threadId) => waitForExecutionSettings(stateRef.current.bots.filter((bot) => bot.id === botId), threadId), navigated: (botId) => navigation.set(botId, (navigation.get(botId) ?? 0) + 1), create: (botId, projectId) => botPatchQueue.flush(botId).then(() => api<{ bot: Bot }>(`/api/bots/${botId}/tasks`, { method: "POST", body: JSON.stringify({ projectId }) })) });
     let creatingBot = false;
     let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-    const showError = (e: unknown) => { if (isBotLimitRefusal(e)) return; if (isNoAiRefusal(e)) wrapped({ type: "notice", notice: { kind: "note", botName: null, text: e.message } }); else rawDispatch({ type: "error", message: e instanceof Error ? e.message : String(e) }); };
+    const showError = (e: unknown, switchThreadId?: string) => {
+      if (isBotLimitRefusal(e)) return;
+      if (isNoAiRefusal(e)) wrapped({ type: "notice", notice: { kind: "note", botName: null, text: e.message } });
+      else rawDispatch({ type: "error", message: e instanceof Error ? e.message : String(e), switchThreadId });
+    };
     const showSavedState = (owner: SavedOwner) => (error: unknown) => {
       showError(error);
       void api<SavedSnapshot>("/api/bots?messages=0").then((snapshot) => {
@@ -2148,19 +2140,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const askBridge = patch.resetApprovalToAsk ? askResetBridge() : undefined;
           if (askBridge) return askBridge.setMode(botId, "ask", {
             threadId, modelSelection: patch.modelSelection, updateBotDefault: Boolean(patch.updateBotDefault),
+            ...(patch.switchGuard ? { switchGuard: patch.switchGuard } : {}),
           });
           return persistTaskApproval(botId, threadId, patch, desktopApprovalBridge());
         });
       const execution = Promise.all([previous?.execution, promise]);
       void execution.catch(() => {});
-      const pending = { botId, updatesDefault: Boolean(patch.updateBotDefault || previous?.updatesDefault), patch: { ...previous?.patch, ...patch }, promise, execution };
+      // Profile-only writes serialize with this thread but never overlay its own model.
+      const pending = { botId, updatesDefault: Boolean(patch.updateBotDefault || previous?.updatesDefault),
+        patch: { ...previous?.patch, ...(!patch.keepThreadModels ? patch : {}) }, promise, execution };
       taskWrites.set(threadId, pending);
       void pending.promise.then((bot) => {
+        if (patch.switchGuard) rawDispatch({ type: "error", message: null, switchThreadId: threadId });
         if (taskWrites.get(threadId) !== pending) return;
         taskWrites.delete(threadId);
         if (bot) rawDispatch({ type: "botPatched", bot: withTaskWrites(bot) });
       }).catch((error) => {
-        showError(error);
+        // Guarded requests can also fail for unrelated settings. A later model
+        // pick should only dismiss a connection conflict, never those failures.
+        const conflict = patch.switchGuard && (error instanceof ApiError
+          ? error.body?.errorKey === "serverError.model.switchChanged" : patch.resetApprovalToAsk);
+        showError(error, conflict ? threadId : undefined);
+        if (patch.switchGuard) void refreshInstances({ cached: true });
         // Keep blocking sends while reconciliation fails (it is asked again) or a newer write owns this lane.
         if (taskWrites.get(threadId) === pending) {
           pending.patch = {};
@@ -2196,6 +2197,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       store.flushFrames(); if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showKnowledge", "showTeamMap", "showFiles", "showWebPanel", "showPublishedApps", "showSkillBurgers", "showTeamFiles", "showAnnouncements"].includes(action.type)) selectionRevision.current++;
       // Pin before any await or optimistic state change.
       action = pinBotThreadAction(action, stateRef.current.bots); holdMarkedUnread(action, stateRef.current);
+      if (action.type === "switchBranch" && action.threadId && stateRef.current.forkPanel?.threadId !== action.threadId) {
+        const { botId, threadId, messageId } = action;
+        const bot = stateRef.current.bots.find(b => b.id === botId && b.threadId === threadId);
+        if (bot && !bot.messages.some(m => m.id === messageId)) {
+          void switchUnloadedVersion(botId, threadId, messageId, () => stateRef.current, rawDispatch).catch(showError);
+          return;
+        }
+      }
       if (runNewChat(action)) return;
       if (action.type === "taskSwitched") action = { ...action, bot: withTaskWrites(action.bot) as Bot };
       if (action.type === "botPatched") action = { ...action, bot: withTaskWrites(action.bot) };
@@ -2367,6 +2376,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(action.pointed?.length ? { pointed: action.pointed } : {}), ...(action.openPage ? { openPage: action.openPage } : {}), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(action.followUp ? { followUp: action.followUp } : {}), ...(action.mentions?.length ? { mentions: action.mentions } : {}) }),
               }), arrived))
             .then((sent) => {
+              action.onAccepted?.();
               if (!("body" in sent)) return;
               const body = sent.body;
               if (body?.message && typeof body.threadId === "string") {
@@ -2613,6 +2623,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               }),
             }), arrived))
             .then((sent) => {
+              action.onAccepted?.();
               if (!("body" in sent)) return;
               const body = sent.body;
               if (body?.message && typeof body.threadId === "string") {
@@ -2660,6 +2671,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             persistTaskPatch(action.botId, action.threadId, {
               modelSelection: action.selection,
               ...(action.updateBotDefault ? { updateBotDefault: true } : {}),
+              ...(action.keepThreadModels ? { keepThreadModels: true } : {}),
+              ...(action.switchGuard ? { switchGuard: action.switchGuard } : {}),
               ...(action.resetApprovalToAsk ? { resetApprovalToAsk: true } : {}),
             });
             break;
@@ -2667,7 +2680,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (botBeforeUpdate) {
             botPatchQueue.enqueue(
               action.botId,
-              { modelSelection: action.selection, threadId: botBeforeUpdate.switchingTo ?? botBeforeUpdate.threadId },
+              { modelSelection: action.selection, threadId: botBeforeUpdate.switchingTo ?? botBeforeUpdate.threadId,
+                ...(action.keepThreadModels ? { keepThreadModels: true } : {}) },
               botBeforeUpdate,
             );
           }

@@ -4,9 +4,16 @@ import { t } from "@/lib/i18n";
 
 export { engineDisplayName } from "@/lib/engine-name";
 
+/** A compatible server's custom model IDs still use its key. A signed-out subscription
+ * may instead expose local models through an independent route. */
+export function needsApiKey(instance: InstanceInfo | undefined): boolean {
+  return instance?.access === "api" && instance.serverKind !== "ollama"
+    && instance.snapshot.state === "available" && instance.snapshot.authenticated === false;
+}
+
 export function configuredModelInstances(instances: readonly InstanceInfo[], selectedInstanceId?: string): InstanceInfo[] {
   return instances.filter((instance) =>
-    instance.instanceId === selectedInstanceId
+    instance.instanceId === selectedInstanceId || needsApiKey(instance)
       || (instance.snapshot.state === "available" && (instance.models.options.length > 0 || instance.snapshot.chatgptPlan === true)));
 }
 

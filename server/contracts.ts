@@ -127,6 +127,10 @@ export interface SendTurnInput {
   /** Drivers namespace process-level resources (broker socket, CLI session) by botId too: threadIds may coincide across bots. */
   botId?: string;
   text: string;
+  /** Direct turn length before the host adds the clock, recall and delivery instructions. */
+  userTextLength?: number;
+  /** Computed from the human request before adding quoted messages, recall, time or host notes. */
+  reasoningTask?: "standard" | "extended" | "calculation";
   /** The recall block the harness put in front of `text`; it informs this turn only, so a replay can leave it out. */
   recalled?: string;
   /** Reasserted every turn so a resumed native session cannot keep a stale, more permissive mode. */
@@ -620,7 +624,12 @@ export interface ProviderInstance {
   /** False while the sign-in can refuse a model its catalog lists (Codex on a ChatGPT account): a short message and background text then stay on the bot's own model. */
   readonly quickModelsUsable?: () => boolean;
   /** Refresh a live catalog without recreating the provider instance. */
-  readonly refreshModels?: () => Promise<void>;
+  /** False preserves the last usable list without claiming the provider refreshed it. */
+  readonly refreshModels?: () => Promise<void | false>;
+  /** Live credential evidence, including refusals on another instance sharing the same endpoint and key. */
+  readonly credentialRejected?: () => boolean;
+  /** Positive evidence that a follow-up request would occupy the same local inference slot. */
+  readonly singleSlotModel?: (model: string) => boolean;
   /** Set while the last run's catalog is still refreshing; a turn awaits it, listen does not. */
   readonly startupModelRefresh?: Promise<void>;
   /** Optional first-party runtime installation and account setup. */

@@ -288,7 +288,7 @@ const Bubble = memo(function Bubble({
   workedFor?: number;
   editing: boolean;
   pinned: boolean;
-  versions?: readonly Message[];
+  versions?: readonly Pick<Message, "id">[];
   onStartEdit: (messageId: string) => void;
   onCancelEdit: () => void;
   onSubmitEdit: (messageId: string, text: string) => void;
@@ -376,7 +376,7 @@ const Bubble = memo(function Bubble({
   if (peer && peerLong && !expanded && (!focusedSearch || folded)) return <div {...{ [MESSAGE_ROW]: "" }} className="group flex w-full flex-col items-start"><PeerLabel peer={peer} bots={bots} /><PeerCompactRow preview={peerLong} onOpen={() => setExpanded(true)} /></div>;
   const forks = user && versions ? versions : [message];
   const versionIndex = forks.findIndex((v) => v.id === message.id);
-  const switchTo = (v: Message | undefined) => {
+  const switchTo = (v: Pick<Message, "id"> | undefined) => {
     if (v && !busy && !v.id.startsWith("optimistic-")) dispatch({ type: "switchBranch", botId, threadId, messageId: v.id });
   };
   const togglePin = () =>

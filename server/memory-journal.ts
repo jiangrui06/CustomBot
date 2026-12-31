@@ -320,6 +320,7 @@ export function recordMemoryChange(botId: string, change: MemoryChangeInput): Me
 }
 
 export interface JournaledWriteOptions {
+  createOnly?: boolean;
   actor: MemoryActor;
   via: string;
   threadId?: string;
@@ -332,7 +333,7 @@ export function journalMemoryWrite(
   text: string,
   opts: JournaledWriteOptions,
 ): { doc: MemoryDoc; entry: MemoryJournalEntry | null } {
-  const result = writeMemoryDoc(botId, path, text, { expectedHash: opts.expectedHash });
+  const result = writeMemoryDoc(botId, path, text, { expectedHash: opts.expectedHash, createOnly: opts.createOnly });
   const entry = recordMemoryChange(botId, {
     path,
     actor: opts.actor,

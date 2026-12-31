@@ -26,6 +26,7 @@ export interface OneOnOneGoalDeps {
     unattended: boolean;
     /** The goal run this step belongs to: the step is its own turn, so it can hand work to teammates. */
     goalRunId: string;
+    onGoalTurnStarted: (turnId: string) => void;
     onSettled: (outcome: HostTurnResult) => void;
   }): Promise<unknown>;
   isUnattended(botId: string, threadId: string): boolean;
@@ -114,6 +115,18 @@ export function createOneOnOneGoals(deps: OneOnOneGoalDeps) {
       const settled = new Promise<HostTurnResult>((resolve) => { settle = resolve; });
       const lead = deps.turns.begin(threadId);
       let outcome: GoalStepOutcome | undefined;
+      let bound: NonNullable<LiveGoalRun["evidenceTurns"]>[number] | undefined;
+      let closed = false;
+      const bind = (turnId?: string) => {
+        if (!turnId || bound || closed || run.finished || live.get(threadId) !== goal) return;
+        if (lead.turnId && lead.turnId !== turnId) return;
+        lead.turnId = turnId;
+        run.evidenceTurns ??= [];
+        if (run.evidenceTurns.some(turn => turn.turnId === turnId)) return;
+        bound = { turnId, member: bot.name };
+        run.evidenceTurns.push(bound);
+        run.responsibleName = bot.name;
+      };
       try {
         try {
           await deps.startTurn(bot.id, instructions, {
@@ -123,6 +136,7 @@ export function createOneOnOneGoals(deps: OneOnOneGoalDeps) {
             origin: request.origin,
             unattended: deps.isUnattended(bot.id, threadId),
             goalRunId: run.runId,
+            onGoalTurnStarted: bind,
             onSettled: settle,
           });
         } catch (error) {
@@ -144,6 +158,7 @@ export function createOneOnOneGoals(deps: OneOnOneGoalDeps) {
           return { ran: false, replyText: "", outcome, stopReason: message };
         }
         run.turnCount += 1;
+        bind(lead.turnId);
         const working = noticeFailure("chat.notice.goalWorking", { name: bot.name, turn: String(run.turnCount), max: String(run.maxTurns) });
         deps.cards.progress(threadId, run, working.message, working.text);
         const result = await settled;
@@ -156,9 +171,13 @@ export function createOneOnOneGoals(deps: OneOnOneGoalDeps) {
           ran: true,
           replyText: result.ok ? lead.assistantItems.join("\n") : "",
           outcome,
-          ...(result.ok ? {} : { stopReason: result.text }),
+          ...(result.ok ? {} : { stopReason: result.text, startRefusal: lead.assistantItems.length ? undefined : result.startRefusal }),
         };
       } finally {
+        // A synchronous adapter can settle before dispatch returns the provider id.
+        bind(lead.turnId);
+        closed = true;
+        if (bound && !run.finished) bound.outcome = outcome;
         deps.turns.end(threadId, lead, outcome);
       }
     }
@@ -213,6 +232,8 @@ export function createOneOnOneGoals(deps: OneOnOneGoalDeps) {
     const goal = live.get(threadId);
     if (!goal || goal.cancelled) return false;
     goal.cancelled = true;
+    const turn = goal.run.evidenceTurns?.at(-1);
+    if (turn && !turn.outcome) turn.outcome = "cancelled";
     live.delete(threadId);
     finish(threadId, goal, outcome.status, outcome.detail);
     goal.wake?.();
@@ -224,7 +245,7 @@ export function createOneOnOneGoals(deps: OneOnOneGoalDeps) {
     return Boolean(goal && !goal.cancelled && goal.run.runId === runId);
   }
 
-  return { start, stop, isLive };
+  return { start, stop, isLive, activeRun: (threadId: string) => live.get(threadId)?.run };
 }
 
 export type OneOnOneGoals = ReturnType<typeof createOneOnOneGoals>;

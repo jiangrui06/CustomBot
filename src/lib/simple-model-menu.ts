@@ -3,7 +3,7 @@ import { needsCli, needsSignIn } from "@/components/EngineSetup";
 import { t } from "./i18n";
 import { modelOptionLabel } from "./model-label";
 import { filterCustomModels, partitionCustomModels, suggestedModels } from "./custom-models";
-import { engineDisplayName, isCustomOnly, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail } from "./engine-rail";
+import { engineDisplayName, isCustomOnly, needsApiKey, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail } from "./engine-rail";
 import { favoriteKey, favoriteModels } from "./favorite-models";
 import { localModelDetail } from "./local-model";
 import { displayModelLabel, shortModelLabel } from "./model-friendly";
@@ -117,6 +117,7 @@ export function repeatedModelLabels(options: readonly ModelOption[]): Set<string
 }
 
 function listedModels(instance: InstanceInfo) {
+  if (needsApiKey(instance)) return { signedOut: true, own: [], all: [] };
   const signedOut = !isCustomOnly(instance) && needsSignIn(instance);
   const own = signedOut ? [] : modelChoices(instance, instance.models.options.filter((option) => !option.custom));
   const local = partitionCustomModels(instance.models.options.filter((option) => option.custom));
@@ -152,6 +153,7 @@ function currentRow(input: SimpleMenuInput): MenuCurrent {
   if (option?.needsCliUpdate) return { ...row, meta: t("engines.updateClaude"), warning: true, blocked: true };
   if (active.policy) return { ...row, meta: t("policy.managedBy", { organization: active.policy.organizationName }), warning: true };
   if (needsCli(active)) return { ...row, meta: t("model.setupRequired"), warning: true };
+  if (needsApiKey(active)) return { ...row, meta: t("engineSetup.apiKey.change"), warning: true };
   if (needsSignIn(active) && !isCustomOnly(active) && !option?.custom) return { ...row, meta: t("model.signInRequired"), warning: true };
   if (bot.follows === true) return { ...row, meta: t(input.updatesBotDefault ? "model.simple.botsModelScope" : "model.simple.botsModel", { name: bot.name }) };
   const family = signInFamily(active);

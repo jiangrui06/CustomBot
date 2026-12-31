@@ -30,7 +30,7 @@ function server(answer: Partial<BotDefaultsAnswer> = {}, fail?: { on: "POST" | "
     if (path === "/api/bots" && method === "POST") {
       bot = { id: "created", threadId: "created-main", name: body.name, title: "", description: "", soul: "", color: "green", notifications: true,
         unread: false, messages: [], section: body.section, modelSelection: body.modelSelection ?? { instanceId: "", model: "" } } as Bot;
-      return paused ? { bot, paused: true } : { bot };
+      return { bot, rollbackTag: '"created-v1"', ...(paused ? { paused: true } : {}) };
     }
     if (path === "/api/bots/created" && method === "PATCH") { bot = { ...bot!, ...body }; return { bot }; }
     return {};
@@ -155,7 +155,7 @@ describe("New bot", () => {
     const { calls, request } = server({}, { on, error: "this workspace is limited to 200 bots" });
     const sent = await newBot(request);
     expect(sent).toEqual([{ type: "error", message: "Couldn't make a new bot: this workspace is limited to 200 bots" }]);
-    if (on === "PATCH") expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/bots/created" });
+    if (on === "PATCH") expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/bots/created?rollback=creation" });
     expect(fixture.track).not.toHaveBeenCalled();
     const onError = vi.fn();
     expect(await newBot(server({}, { on, error: "offline" }).request, { onError })).toEqual([]);

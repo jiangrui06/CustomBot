@@ -44,7 +44,7 @@ export function chatActivityMessages(messages: Message[], advanced: boolean, act
     if (approval && !approval.answered && !approval.dismissed && !approval.expired) return true;
     if (approval && !activity.tools) return false;
     if (activity.routines) return true;
-    if (message.kind === "routine.run") return message.routineRun?.status === "waiting" || message.routineRun?.status === "failed";
+    if (message.kind === "routine.run") return message.routineRun?.status === "pending-review" || message.routineRun?.status === "waiting" || message.routineRun?.status === "failed";
     return !message.automation || Boolean(message.automation.needsYou || message.automation.failed || message.automation.partial || message.automation.copyOf);
   });
 }

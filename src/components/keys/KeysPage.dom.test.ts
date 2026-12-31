@@ -199,6 +199,75 @@ describe("the keys page", () => {
     expect(section("computers").textContent).toContain("1 configured");
   });
 
+  it("withdraws a successful check when the provider refuses the saved key and waits for a new check after recovery", async () => {
+    const auth = (authenticated: boolean) => {
+      fx.instances = [{ instanceId: "openai", access: "api", snapshot: { state: "available", authenticated } }];
+      flushSync(() => setConfig({ ...fx.config, openai: { configured: true, last4: "1234" } }));
+    };
+    const check = () => flushSync(() => row("openai")!.querySelector<HTMLButtonElement>("[data-key-check]")!.click());
+    auth(true);
+    fx.api.mockResolvedValue({ ok: true, check: "authentication" });
+    page();
+    check();
+    await vi.waitFor(() => expect(row("openai")!.textContent).toContain("API key authenticated"));
+    expect(row("openai")!.textContent).toContain("Connected");
+
+    auth(false);
+    expect(section("ai").textContent).toContain("1 configured");
+    expect(row("openai")!.querySelector("[data-key-replace]")).not.toBeNull();
+    expect(row("openai")!.textContent).toContain("The provider rejected this key.");
+    expect(row("openai")!.textContent).not.toMatch(/Connected|API key authenticated/);
+    auth(true);
+    expect(row("openai")!.textContent).not.toMatch(/Connected|API key authenticated|rejected this key/);
+    check();
+    await vi.waitFor(() => expect(row("openai")!.textContent).toContain("Connected"));
+  });
+
+  it("shows a reachable model list without declaring the key connected", async () => {
+    setConfig({ ...fx.config, openai: { configured: true, last4: "1234" } });
+    fx.api.mockResolvedValue({ ok: true, check: "models", models: ["public-model"] });
+    page();
+    flushSync(() => row("openai")!.querySelector<HTMLButtonElement>("[data-key-check]")!.click());
+    await vi.waitFor(() => expect(row("openai")!.textContent).toContain("public-model"));
+    expect(row("openai")!.textContent).toContain("Saved · not verified yet");
+    expect(row("openai")!.textContent).not.toContain("Connected");
+  });
+
+  it("shows a new check immediately when another engine delays the status refresh, then honors a new refusal", async () => {
+    const auth = (authenticated: boolean) => {
+      fx.instances = [{ instanceId: "openai", access: "api", snapshot: { state: "available", authenticated } }];
+      flushSync(() => setConfig({ ...fx.config, openai: { configured: true, last4: "1234" } }));
+    };
+    auth(false);
+    page();
+    expect(row("openai")!.textContent).toContain("The provider rejected this key.");
+    fx.api.mockResolvedValue({ ok: true, check: "models", models: ["restored-model"] });
+    flushSync(() => row("openai")!.querySelector<HTMLButtonElement>("[data-key-check]")!.click());
+    await vi.waitFor(() => expect(row("openai")!.textContent).toContain("restored-model"));
+    expect(row("openai")!.textContent).not.toMatch(/Connected|rejected this key/);
+    auth(true);
+    auth(false);
+    expect(row("openai")!.textContent).toContain("The provider rejected this key.");
+    expect(row("openai")!.textContent).not.toContain("restored-model");
+  });
+
+  it("does not revive a delayed success after the engine refused the key and a replacement was saved", async () => {
+    let finish!: () => void;
+    fx.api.mockImplementation(() => new Promise((resolve) => { finish = () => resolve({ ok: true, check: "authentication" }); }));
+    setConfig({ ...fx.config, openai: { configured: true, last4: "1234" } });
+    page();
+    const check = row("openai")!.querySelector<HTMLButtonElement>("[data-key-check]")!;
+    flushSync(() => check.click());
+    fx.instances = [{ instanceId: "openai", access: "api", snapshot: { state: "available", authenticated: false } }];
+    flushSync(() => setConfig({ ...fx.config }));
+    fx.instances = [{ instanceId: "openai", access: "api", snapshot: { state: "available", authenticated: true } }];
+    flushSync(() => setConfig({ ...fx.config, openai: { configured: true, last4: "4321" } }));
+    finish();
+    await vi.waitFor(() => expect(check.disabled).toBe(false));
+    expect(row("openai")!.textContent).toContain("4321");
+    expect(row("openai")!.textContent).not.toMatch(/Connected|API key authenticated/);
+  });
+
   it("filters rows live by name, purpose and section, and says so when nothing matches", () => {
     page();
     const search = host.querySelector<HTMLInputElement>("[data-keys-search]")!;

@@ -4,21 +4,21 @@ import { api, useStore, formatTime } from "@/state/store";
 import { BotAvatar } from "./Avatar";
 import { cn } from "@/lib/cn";
 import type { SearchHit } from "@/lib/search-hit";
-import { landOnSearchHit } from "@/lib/focus-message";
-import { useShowThreads } from "@/lib/thread-preferences";
+import { MessageSearchPreview } from "./MessageSearchPreview";
 import { t } from "@/lib/i18n";
 
 export const MIN_QUERY = 2;
 const DEBOUNCE_MS = 250;
 
 export function SearchResults({ query, onLanded }: { query: string; onLanded: () => void }) {
-  const { state, dispatch } = useStore();
-  const showThreads = useShowThreads();
+  const { state } = useStore();
+  const [preview, setPreview] = useState<SearchHit | null>(null);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const q = query.trim();
 
   useEffect(() => {
+    setPreview(null);
     if (q.length < MIN_QUERY) {
       setHits(null);
       setError(null);
@@ -26,28 +26,27 @@ export function SearchResults({ query, onLanded }: { query: string; onLanded: ()
     }
     setHits(null);
     setError(null);
-    let alive = true;
+    const controller = new AbortController();
     const t = setTimeout(() => {
-      api(`/api/search?q=${encodeURIComponent(q)}&limit=40`)
-        .then((r: { hits: SearchHit[] }) => alive && (setHits(r.hits), setError(null)))
-        .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+      api(`/api/search?q=${encodeURIComponent(q)}&limit=40`, { signal: controller.signal })
+        .then((r: { hits: SearchHit[] }) => !controller.signal.aborted && (setHits(r.hits), setError(null)))
+        .catch((e: unknown) => !controller.signal.aborted && setError(e instanceof Error ? e.message : String(e)));
     }, DEBOUNCE_MS);
     return () => {
-      alive = false;
+      controller.abort();
       clearTimeout(t);
     };
   }, [q]);
 
   if (q.length < MIN_QUERY) return null;
 
-  const land = async (hit: SearchHit) => {
-    try {
-      await landOnSearchHit(hit, state, dispatch, showThreads);
-      onLanded();
-    } catch (e) {
-      dispatch({ type: "error", message: e instanceof Error ? e.message : String(e) });
-    }
-  };
+  if (preview) return (
+    <div className="mt-2" onKeyDown={event => {
+      if (event.key === "Escape") { event.stopPropagation(); setPreview(null); }
+    }}>
+      <MessageSearchPreview hit={preview} global onReturn={() => setPreview(null)} onOpen={onLanded} />
+    </div>
+  );
 
   return (
     <div className="mt-2 border-t border-hairline/40 pt-2">
@@ -64,7 +63,7 @@ export function SearchResults({ query, onLanded }: { query: string; onLanded: ()
         return (
           <button
             key={`${hit.threadId}:${hit.messageId}`}
-            onClick={() => void land(hit)}
+            onClick={() => setPreview(hit)}
             className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-raised/60"
           >
             {bot ? (

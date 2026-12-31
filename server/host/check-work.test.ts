@@ -90,6 +90,14 @@ function fixture(options: { checkWork?: CheckWorkBot["checkWork"]; checkerReplie
 }
 
 describe("readVerdict", () => {
+  it.each([
+    "Pass rate: 0% (0/10)", "PASS - 2 tests failed", "PASS\nissues: 1", "pass\n1. missing file",
+    "issues: 0 (2 failed)", "0 issues\ncannot check", "issues: 0.5", "pass_fail", "> pass", "pa**ss",
+    "issues: 1.5", "issues: 9999999999999999999", "PASS\r\nFAIL", "issues: 0\n\nPASS",
+  ])("never approves a malformed or contradictory verdict: %s", (reply) => {
+    expect(readVerdict(reply)).toEqual({ kind: "unclear" });
+  });
+
   it("reads the first line in any case: pass, issues with a count in the usual ways, cannot check with its reason; anything else is never a pass", () => {
     for (const pass of ["pass", "Pass - no issues.", "**PASS**", "issues: 0"]) expect(readVerdict(pass)).toEqual({ kind: "pass" });
     expect(readVerdict("issues: 2\n1. ...")).toEqual({ kind: "issues", count: 2 });
@@ -101,6 +109,22 @@ describe("readVerdict", () => {
 });
 
 describe("check before done", () => {
+  it("does not approve a final pass fragment after a contradictory message in the same check", async () => {
+    const f = fixture({ checkerReplies: [{ text: "PASS", meanwhile: () => {
+      f.lines("check-1").push({ id: "first", role: "bot", kind: "text", text: "2 tests failed." });
+    } }] });
+    await f.start();
+    expect(f.posted.at(-1)?.ok).toBe(false);
+    expect(f.posted.at(-1)?.output).toContain("2 tests failed");
+  });
+
+  it("cannot reuse an earlier report on an empty second round", async () => {
+    const f = fixture({ checkerReplies: [{ text: "issues: 1\n1. bad date" }, { text: "" }] });
+    await f.start();
+    expect(f.runs.map(run => run.kind)).toEqual(["check", "fix", "check"]);
+    expect(f.posted.at(-1)?.ok).toBe(false);
+  });
+
   it("does nothing at all when the setting is off", async () => {
     const f = fixture({ checkWork: null });
     const before = structuredClone(f.lines("chat"));
@@ -177,7 +201,7 @@ describe("check before done", () => {
   it.each([
     ["the checker's model fails", { checkerReplies: [{ ok: false, failure: "the model is overloaded" }] }, "Not checked: Vera stopped: the model is overloaded", true],
     ["the checker is refused by a usage limit", { checkerReplies: [{ throws: "This bot reached its usage limit" }] }, "Not checked: Vera could not start: This bot reached its usage limit", false],
-    ["the checker answers without a verdict", { checkerReplies: [{ text: "I can't do that." }] }, "Not checked: Vera's reply did not start with pass or issues", true],
+    ["the checker answers without a verdict", { checkerReplies: [{ text: "I can't do that." }] }, "Not checked: Vera did not return a clear verdict. Check the full report.", true],
     ["the checker cannot check", { checkerReplies: [{ text: "cannot check: there is no source to compare with" }] }, "Not checked: Vera could not check: there is no source to compare with", true],
     ["the fix fails", { checkerReplies: [{ text: "issues: 1\n1. x" }], fixes: [{ ok: false, failure: "stopped" }] }, "Not checked: the fix did not finish: stopped", true],
   ])("delivers the answer as not checked when %s, and keeps no empty check thread", async (_case, options, line, ran) => {

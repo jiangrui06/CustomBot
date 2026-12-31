@@ -18,7 +18,7 @@ describe("configured bot creation", () => {
       const body = JSON.parse(String(init?.body ?? "{}"));
       bodies.push(body);
       if (init?.method === "PATCH") bot = { ...bot, ...body };
-      return { bot };
+      return { bot, ...(path === "/api/bots" ? { rollbackTag: '"created-v1"' } : {}) };
     }) as unknown as typeof api;
     let grants = 0;
     const approvals = { setMode: vi.fn(async (_id: string, grant: string, options?: { threadId?: string }) => {
@@ -30,11 +30,54 @@ describe("configured bot creation", () => {
     return { draft, events, bodies, request, approvals };
   }
 
+  it("reuses the submission key after losing a POST response and separates independent drafts", async () => {
+    const submit = fixture("ask"), another = fixture("ask");
+    const keys: Array<string | null> = [];
+    const request: typeof api = async (path, init) => {
+      if (path === "/api/bots") {
+        keys.push(new Headers(init?.headers).get("Idempotency-Key"));
+        if (keys.length === 1) throw new TypeError("lost response");
+      }
+      return submit.request(path, init);
+    };
+    await expect(createConfiguredBot(submit.draft, request)).rejects.toThrow("lost response");
+    await createConfiguredBot(submit.draft, request);
+    await createConfiguredBot(another.draft, request);
+    expect(keys).toEqual([submit.draft.id, submit.draft.id, another.draft.id]);
+    expect(keys[0]).not.toBe(keys[2]);
+  });
+
   it("sets the chosen audience in the first creation request", async () => {
     const f = fixture("ask");
     await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals, "admins");
     expect(f.events[0]).toBe("POST /api/bots");
     expect(f.bodies[0]).toMatchObject({ visibility: "admins", useDefaults: false });
+  });
+
+  it("never deletes a replayed bot when the setup response is lost", async () => {
+    const f = fixture("ask");
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/bots") return { bot: { ...f.draft.bot, id: "existing" }, replayed: true };
+      if (init?.method === "PATCH") throw new TypeError("connection reset");
+      return f.request(path, init);
+    }) as unknown as typeof api;
+    await expect(createConfiguredBot(f.draft, request)).rejects.toThrow("connection reset");
+    expect(f.events).toEqual([]);
+  });
+
+  it("conditions cleanup on the original creation version and never falls back to an unconditional delete", async () => {
+    const f = fixture("ask");
+    const attempts: Array<[string, string | null]> = [];
+    const request: typeof api = async (path, init) => {
+      if (init?.method === "PATCH") throw new TypeError("lost setup");
+      if (init?.method === "DELETE") {
+        attempts.push([path, new Headers(init.headers).get("If-Match")]);
+        throw new Error("precondition failed");
+      }
+      return f.request(path, init);
+    };
+    await expect(createConfiguredBot(f.draft, request)).rejects.toThrow("lost setup");
+    expect(attempts).toEqual([["/api/bots/created?rollback=creation", '"created-v1"']]);
   });
 
   it("names who a new team bot reports to in the creation request, and nobody anywhere else", async () => {
@@ -70,7 +113,7 @@ describe("configured bot creation", () => {
     await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
     expect(f.bodies[0]).not.toHaveProperty("modelSelection");
     expect(f.bodies[0]).not.toHaveProperty("requireAvailableModel");
-    expect(f.events).not.toContain("DELETE /api/bots/created");
+    expect(f.events).not.toContain("DELETE /api/bots/created?rollback=creation");
   });
 
   for (const mode of ["ask", "auto", "full", "custom"] as const) {
@@ -83,7 +126,7 @@ describe("configured bot creation", () => {
       expect(f.events.filter(event => event.startsWith("grant"))).toEqual(
         mode === "full" || mode === "custom" ? ["grant bot", "grant initial"] : [],
       );
-      expect(f.events).not.toContain("DELETE /api/bots/created");
+      expect(f.events).not.toContain("DELETE /api/bots/created?rollback=creation");
     });
   }
 
@@ -100,14 +143,14 @@ describe("configured bot creation", () => {
   it("still refuses Custom without the desktop bridge and removes the half-made bot", async () => {
     const f = fixture("custom");
     await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("packaged desktop app");
-    expect(f.events).toEqual(["POST /api/bots", "DELETE /api/bots/created"]);
+    expect(f.events).toEqual(["POST /api/bots", "DELETE /api/bots/created?rollback=creation"]);
   });
 
   for (const fail of [1, 2]) {
     it(`rolls back when native grant ${fail} fails`, async () => {
       const f = fixture("full", fail);
       await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals)).rejects.toThrow("Grant rejected");
-      expect(f.events.at(-1)).toBe("DELETE /api/bots/created");
+      expect(f.events.at(-1)).toBe("DELETE /api/bots/created?rollback=creation");
     });
   }
 
@@ -116,7 +159,7 @@ describe("configured bot creation", () => {
     f.approvals.setMode.mockImplementation(async () => ({ ...f.draft.bot, id: "created", threadId: "initial", approvalMode: "ask" }));
     await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals)).rejects.toThrow("was not granted");
     expect(f.approvals.setMode).toHaveBeenCalledTimes(1);
-    expect(f.events.at(-1)).toBe("DELETE /api/bots/created");
+    expect(f.events.at(-1)).toBe("DELETE /api/bots/created?rollback=creation");
   });
 
   describe("a template with memory, skills and a routine", () => {
@@ -142,7 +185,7 @@ describe("configured bot creation", () => {
         open.delete(event);
         if (event === failing) throw new Error("Refused");
         if (path === "/api/routines") return { routine: { id: "routine-1" } };
-        return { bot: { ...draft.bot, id: "created", threadId: "initial", approvalMode: "ask" } };
+        return { bot: { ...draft.bot, id: "created", threadId: "initial", approvalMode: "ask" }, rollbackTag: '"created-v1"' };
       }) as unknown as typeof api;
       return { draft, events, request, widest: () => widest };
     }
@@ -166,7 +209,7 @@ describe("configured bot creation", () => {
     it("removes the routine and the bot when a skill is refused, after every other request has answered", async () => {
       const f = templated(setup[2]);
       await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("Refused");
-      expect(f.events.slice(-2)).toEqual(["DELETE /api/routines/routine-1", "DELETE /api/bots/created"]);
+      expect(f.events.slice(-2)).toEqual(["DELETE /api/routines/routine-1", "DELETE /api/bots/created?rollback=creation"]);
       expect(f.events).not.toContain(setup[3]);
       expect(f.events).toContain(setup[1]);
       expect(f.events).not.toContain("PATCH /api/routines/routine-1");
@@ -175,7 +218,7 @@ describe("configured bot creation", () => {
     it("removes the bot when a memory file is refused", async () => {
       const f = templated(setup[0]);
       await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("Refused");
-      expect(f.events.slice(-2)).toEqual(["DELETE /api/routines/routine-1", "DELETE /api/bots/created"]);
+      expect(f.events.slice(-2)).toEqual(["DELETE /api/routines/routine-1", "DELETE /api/bots/created?rollback=creation"]);
       expect(f.events).not.toContain(setup[1]);
     });
   });

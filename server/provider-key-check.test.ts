@@ -38,6 +38,17 @@ describe("loopback hosts for HTTP key checks", () => {
 
 // A local stand-in for a provider's models endpoint; no real provider is contacted in this file.
 describe("provider key check", () => {
+  it.each([
+    [403, "Forbidden for this model", "unexpected"],
+    [401, "Insufficient credits", "unexpected"],
+    [403, "API key has been revoked", "rejected"],
+    [400, "Incorrect API key provided", "rejected"],
+  ] as const)("classifies %i %s consistently with inference", async (status, detail, reason) => {
+    const reply = await checkProviderKey({ provider: "openai", key: "fixture-check" },
+      async () => new Response(detail, { status }));
+    expect(reply).toEqual({ ok: false, reason, status });
+  });
+
   let server: Server;
   let base: string;
   let seen: Array<{ path: string; headers: Record<string, string | string[] | undefined> }>;

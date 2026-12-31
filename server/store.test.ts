@@ -27,6 +27,7 @@ import { TeamComputers } from "./team-computers.ts";
 import { allowsTool } from "../shared/tool-scope.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { KnowledgeStore } from "./knowledge.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 
@@ -134,6 +135,40 @@ describe("Store", () => {
     const restored = new Store(selection).bot(bot.id)!;
     expect(restored).toHaveProperty("toolScope", { allow: "all" });
     expect(allowsTool((restored as unknown as { toolScope: unknown }).toolScope, { kind: "native", name: "read" })).toBe(false);
+  });
+
+  it("preserves knowledge on a failed registry save and settles a later interrupted purge only with a valid roster", () => {
+    const knowledge = new KnowledgeStore(join(DATA_DIR, "custombot-knowledge.db"));
+    const open = () => new Store(selection, undefined, undefined, undefined, undefined, knowledge);
+    try {
+      const store = open();
+      const { id } = store.createBot({ name: "清理边界" });
+      const library = knowledge.create("共享知识");
+      knowledge.bind(`bot:${id}`, [library]);
+      knowledge.archive(id, "memory/a.md", "记忆正文", "disabled");
+      const save = vi.spyOn(store as unknown as { saveBots(): void }, "saveBots")
+        .mockImplementationOnce(() => { throw new Error("disk full"); });
+      expect(() => store.deleteBot(id)).toThrow("disk full");
+      save.mockRestore();
+      expect(store.bot(id)).toBeTruthy();
+      expect(knowledge.archives(id)).toHaveLength(1);
+      expect(knowledge.bound(`bot:${id}`)).toEqual([library]);
+      const finish = vi.spyOn(knowledge, "finishBotDeletion")
+        .mockImplementationOnce(() => { throw new Error("interrupted"); });
+      expect(() => store.deleteBot(id)).toThrow("interrupted");
+      finish.mockRestore();
+      expect(store.bot(id)).toBeNull();
+      const roster = join(DATA_DIR, "bots.json");
+      const valid = readFileSync(roster, "utf8");
+      writeFileSync(roster, "not json");
+      open();
+      expect(knowledge.archives(id)).toHaveLength(1);
+      expect(knowledge.bound(`bot:${id}`)).toEqual([library]);
+      writeFileSync(roster, valid);
+      open();
+      expect(knowledge.archives(id)).toEqual([]);
+      expect(knowledge.bound(`bot:${id}`)).toEqual([]);
+    } finally { knowledge.close(); }
   });
 
   it("takes a deleted bot out of every room it was in and passes its lead role on", () => {

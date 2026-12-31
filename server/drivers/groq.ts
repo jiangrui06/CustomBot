@@ -1,3 +1,4 @@
+import { modelCatalogRefresh } from "./model-catalog-refresh.ts";
 import { z } from "zod";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -62,27 +63,21 @@ export const GroqDriver: ProviderDriver<GroqConfig> = {
       return { default: options.some(option => option.id === preferred) ? preferred : options[0].id, options };
     };
     let catalog = withConfiguredModel(DEFAULT_MODELS.options);
-    const refreshModels = async () => {
-      if (!apiKey) return;
-      try {
-        const response = await fetch(`${config.url}/models`, {
-          headers: { authorization: `Bearer ${apiKey}` }, redirect: "error",
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (!response.ok) return;
-        const rows = z.object({ data: z.array(z.unknown()) }).parse(await response.json()).data;
-        const options: ModelCatalog["options"] = [];
-        const seen = new Set<string>();
-        for (const row of rows) {
-          const parsed = modelCard.safeParse(row);
-          if (!parsed.success || parsed.data.active === false || NON_CHAT_MODELS.test(parsed.data.id) || seen.has(parsed.data.id)) continue;
-          const { id, context_window } = parsed.data;
-          seen.add(id);
-          options.push({ ...(known.get(id) ?? { id, label: id }), ...(context_window ? { contextWindow: context_window } : {}) });
-        }
-        if (options.length) catalog = withConfiguredModel(options);
-      } catch {}
-    };
+    const refreshModels = modelCatalogRefresh(config.url, apiKey, async ({ current, read }) => {
+      const response = await read();
+      const rows = z.object({ data: z.array(z.unknown()) }).parse(await response.json()).data;
+      const options: ModelCatalog["options"] = [];
+      const seen = new Set<string>();
+      for (const row of rows) {
+        const parsed = modelCard.safeParse(row);
+        if (!parsed.success || parsed.data.active === false || NON_CHAT_MODELS.test(parsed.data.id) || seen.has(parsed.data.id)) continue;
+        const { id, context_window } = parsed.data;
+        seen.add(id);
+        options.push({ ...(known.get(id) ?? { id, label: id }), ...(context_window ? { contextWindow: context_window } : {}) });
+      }
+      if (!current() || !options.length) return false;
+      catalog = withConfiguredModel(options);
+    });
     if (apiKey) void refreshModels();
     return createOpenAIChatRuntime({
       input, driverKind: "groq", apiKey, apiUrl: config.url,

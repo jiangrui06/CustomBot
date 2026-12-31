@@ -174,8 +174,41 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     const response = await fetch(`${base}/api/bots/${bot.id}/context`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId }) });
     return { status: response.status, body: await response.json() as Record<string, any> };
   };
-  return { store, bot, threadId, state, post, edit, cancelQueued, context, show, row, sent, patches: vi.spyOn(store, "patchMessage") };
+  const branch = async (body: unknown) => {
+    const response = await fetch(base + "/api/bots/" + bot.id + "/active-branch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: response.status, body: await response.json() };
+  };
+  return { store, bot, threadId, state, post, edit, branch, cancelQueued, context, show, row, sent, patches: vi.spyOn(store, "patchMessage") };
 }
+
+describe("POST /api/bots/:id/active-branch", () => {
+  it("rejects a stale preview before changing the branch or rewinding the task", async () => {
+    const { threadId, store, branch } = await fixture();
+    const first = store.appendMessage(threadId, { role: "user", kind: "text", text: "first" });
+    const current = store.branchMessage(threadId, first.id, "current")!;
+    const switchLeaf = vi.spyOn(store, "setActiveLeaf");
+    const patch = vi.spyOn(store, "patchTask");
+    for (const expectedActiveLeafId of [first.id, null]) {
+      expect(await branch({ threadId, messageId: first.id, expectedActiveLeafId })).toMatchObject({
+        status: 409, body: { code: "active_branch_changed" },
+      });
+    }
+    expect(switchLeaf).not.toHaveBeenCalled();
+    expect(patch).not.toHaveBeenCalled();
+    expect(store.activeLeaf(threadId)).toBe(current.id);
+    expect(await branch({ threadId, messageId: first.id, expectedActiveLeafId: current.id })).toEqual({
+      status: 200, body: { activeLeafId: first.id },
+    });
+    expect(await branch({ threadId, messageId: current.id })).toEqual({ status: 200, body: { activeLeafId: current.id } });
+  });
+
+  it("enforces thread access before comparing the expected leaf", async () => {
+    const { threadId, branch, store } = await fixture({ cloudThreadRefusal: () => "denied" });
+    const read = vi.spyOn(store, "activeLeaf");
+    expect(await branch({ threadId, messageId: "missing", expectedActiveLeafId: "stale" })).toMatchObject({ status: 403 });
+    expect(read).not.toHaveBeenCalled();
+  });
+});
 
 describe("POST /api/bots/:id/context", () => {
   const counted: ContextBreakdown = { tokens: 6000, window: 200000, categories: [{ id: "messages", kind: "used", tokens: 6000 }] };

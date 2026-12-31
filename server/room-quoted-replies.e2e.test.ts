@@ -291,7 +291,7 @@ it("still excludes a room-held member from goal coordination", async () => {
   replyContent = 'Goal done.\n<openmaus-goal>{"status":"completed","detail":"Fixture goal done."}</openmaus-goal>';
   try {
     await api("POST", `/api/groups/${room.id}/messages`, { text: "@Atlas please finish this goal.", threadId: room.threadId, mode: "goal" });
-    await expect.poll(async () => (await messages(room)).find((message) => message.kind === "goal.run")?.goalRun?.status, { timeout: 30_000 }).toBe("completed");
+    await expect.poll(async () => (await messages(room)).find((message) => message.kind === "goal.run")?.goalRun?.status, { timeout: 30_000 }).toBe("pending-review");
     expect((await messages(room)).find((message) => message.kind === "goal.run")?.goalRun).toMatchObject({
       coordinatorBotId: bots[1]!.id, turnCount: 1,
     });

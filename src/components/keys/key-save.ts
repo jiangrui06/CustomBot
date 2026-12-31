@@ -49,12 +49,12 @@ export function tregVerdict(result: { ok?: unknown; balanceUsd?: unknown; messag
   return `${t("keys.treg.working")}${balance}`;
 }
 
-export interface KeyCheck { result: KeyResult; ok: boolean; text: string }
+export interface KeyCheck { result: KeyResult; ok: boolean; authenticated?: boolean; text: string }
 
 export async function checkKey(provider: TestableProvider): Promise<KeyCheck> {
   const answer = await api("/api/keys/test", { method: "POST", body: JSON.stringify({ provider }) });
   const result = keyTestResult(answer);
-  if (answer.check === "treg") return { result, ok: answer.ok === true, text: tregVerdict(answer) };
+  if (answer.check === "treg") return { result, ok: answer.ok === true, authenticated: answer.ok === true, text: tregVerdict(answer) };
   if (!answer.ok) {
     const text = answer.reason === "rejected" ? t("keys.testRejected")
       : answer.reason === "unreachable" ? t("keys.testUnreachable")
@@ -64,5 +64,5 @@ export async function checkKey(provider: TestableProvider): Promise<KeyCheck> {
   const outcome = answer.check === "authentication"
     ? answer.freeTier === true ? `${t("keys.testAuthenticated")}\n${t("keys.testFreeTier")}` : t("keys.testAuthenticated")
     : answer.models?.length ? t("keys.testCatalog", { models: answer.models.join(", ") }) : t("keys.testCatalogNoModels");
-  return { result, ok: true, text: `${t("keys.testSaved")} ${outcome}` };
+  return { result, ok: true, authenticated: answer.check === "authentication" && answer.ok === true, text: `${t("keys.testSaved")} ${outcome}` };
 }

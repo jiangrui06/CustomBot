@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { ApiError } from "@/state/api";
 import type { useStoreActions } from "@/state/store-select";
 
 type RefreshActions = Pick<ReturnType<typeof useStoreActions>, "refreshInstances" | "refreshModels">;
@@ -13,12 +14,19 @@ export function useModelRefresh({ refreshInstances, refreshModels: readModels }:
   const [localRefreshError, setLocalRefreshError] = useState("");
   const inFlight = useRef(false);
 
+  const clearError = (instanceId: string) => setRefreshErrors((previous) => {
+    if (!previous.has(instanceId)) return previous;
+    const next = new Map(previous);
+    next.delete(instanceId);
+    return next;
+  });
+
   const refreshLocalInstances = useCallback(() => {
     if (inFlight.current) return;
     inFlight.current = true;
     setLoadingInstances(true);
     setLocalRefreshError("");
-    void refreshInstances({ cached: true })
+    void refreshInstances({ cached: true, reportErrors: true })
       .catch((cause) => setLocalRefreshError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => {
         inFlight.current = false;
@@ -30,18 +38,17 @@ export function useModelRefresh({ refreshInstances, refreshModels: readModels }:
     if (!instanceId || inFlight.current) return;
     inFlight.current = true;
     setRefreshingId(instanceId);
+    setLocalRefreshError("");
     try {
       await refreshInstances({ reportErrors: true });
       if (await readModels(instanceId) === "superseded") return;
       const refreshedAt = Date.now();
       setLastRefreshed((previous) => new Map(previous).set(instanceId, refreshedAt));
-      setRefreshErrors((previous) => {
-        if (!previous.has(instanceId)) return previous;
-        const next = new Map(previous);
-        next.delete(instanceId);
-        return next;
-      });
+      clearError(instanceId);
     } catch (cause) {
+      // The connection's key repair card follows its current snapshot. A second
+      // copy of that error here would linger even after the key was replaced.
+      if (cause instanceof ApiError && cause.body?.code === "key_rejected") return clearError(instanceId);
       // The user can switch connections while a request is pending.
       const detail = cause instanceof Error ? cause.message : String(cause);
       setRefreshErrors((previous) => new Map(previous).set(instanceId, detail));

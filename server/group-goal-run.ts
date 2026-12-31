@@ -1,4 +1,6 @@
 import type { ServerText } from "../shared/server-text.ts";
+import { TurnAuthenticationRefusedError, TurnNotStartedError, TurnUsageLimitRefusedError } from "./contracts.ts";
+import { outOfProcesses } from "./process-shortage.ts";
 import { noticeFailure } from "./chat-notices.ts";
 import type { GroupGoalRunStatus } from "../shared/group-goal-run.ts";
 import type { GroupDefaultResponder } from "./store.ts";
@@ -217,6 +219,7 @@ export function groupGoalCoordinatorInstructions(args: {
       ? "Use the conversation as the progress ledger. Do the next concrete piece of work now, then decide whether the goal is genuinely complete, needs the human, is blocked, or needs another turn."
       : "Use the conversation as the progress ledger. Decide whether the goal is genuinely complete, needs the human, is blocked, or needs one named teammate next.",
     "Do not continue merely to generate discussion. Do not claim completion unless the requested deliverable or answer is present in the conversation.",
+    "For requested checks, give the actual result and any failures. Name the final artifacts. If asked to deliver files here, use attach_file for those files when available and say if delivery failed. A completion report is not the user's acceptance.",
     "Write a brief human-facing update or final answer, then end with exactly one private control envelope on its own line.",
     self
       ? `${GROUP_GOAL_CONTROL_OPEN}{"status":"continue","next":"${self.id}","instruction":"Your next step","detail":"Short progress note"}${GROUP_GOAL_CONTROL_CLOSE}`
@@ -263,6 +266,8 @@ export interface GoalStepResult {
   ran: boolean;
   replyText: string;
   outcome?: GoalStepOutcome;
+  /** Set only by the host when the engine proves the request never ran. */
+  startRefusal?: "retryable" | "refused";
   stopReason?: string | null;
   stopReasonText?: ServerText;
 }
@@ -285,16 +290,39 @@ export interface GoalRunDeps<Bot extends GoalRunMember> {
   note(text: string): void;
 }
 
-// spend_capped is deliberately absent: a cap refusal is deterministic.
-const TRANSIENT_STEP: ReadonlySet<GoalStepOutcome | undefined> = new Set(["provider_failed", "dispatch_failed", "stalled", "timed_out"]);
+export function goalStartRefusal(error: unknown): GoalStepResult["startRefusal"] {
+  if (!(error instanceof TurnNotStartedError)) return undefined;
+  return error instanceof TurnAuthenticationRefusedError || error instanceof TurnUsageLimitRefusedError || outOfProcesses(error.message)
+    ? "refused" : "retryable";
+}
 
-async function stepOnceRetried<Bot extends GoalRunMember>(deps: GoalRunDeps<Bot>, bot: Bot, coordinator: boolean, instructions: string): Promise<GoalStepResult> {
-  const first = await deps.step(bot, coordinator, instructions);
-  if (!TRANSIENT_STEP.has(first.outcome) || deps.cancelled()) return first;
-  const why = { provider_failed: "chat.notice.part.providerFailed", dispatch_failed: "chat.notice.part.dispatchFailed", stalled: "chat.notice.part.goalStalled", timed_out: "chat.notice.part.goalTimedOut" }[first.outcome as "provider_failed" | "dispatch_failed" | "stalled" | "timed_out"];
-  const retry = noticeFailure("chat.notice.goalRetry", { name: bot.name, why });
-  deps.progress(retry.message, retry.text);
-  return deps.step(bot, coordinator, instructions);
+const INTERRUPTED = {
+  provider_failed: "chat.notice.part.providerFailed",
+  dispatch_failed: "chat.notice.part.dispatchFailed",
+  stalled: "chat.notice.part.goalStalled",
+  timed_out: "chat.notice.part.goalTimedOut",
+} as const;
+
+// A missing acknowledgement, empty answer or absent turn ID never proves that a write did not happen.
+async function stepOnceRetried<Bot extends GoalRunMember>(
+  deps: GoalRunDeps<Bot>, bot: Bot, coordinator: boolean, instructions: string,
+): Promise<GoalStepResult | undefined> {
+  for (let attempt = 0; ; attempt++) {
+    const result = await deps.step(bot, coordinator, instructions);
+    if (deps.cancelled() || deps.run.finished) return;
+    const outcome = result.outcome;
+    if (!outcome || !Object.hasOwn(INTERRUPTED, outcome)) return result;
+    const why = INTERRUPTED[outcome as keyof typeof INTERRUPTED];
+    if (!result.startRefusal || result.replyText.trim() || outcome === "stalled" || outcome === "timed_out") {
+      const warning = noticeFailure("chat.notice.goalUncertain", { name: bot.name, why });
+      deps.finish("blocked", warning.message, warning.text);
+      return;
+    }
+    if (attempt || result.startRefusal !== "retryable" || deps.run.turnCount >= deps.run.maxTurns) return result;
+    const retry = noticeFailure("chat.notice.goalRetry", { name: bot.name, why });
+    deps.progress(retry.message, retry.text);
+    if (deps.cancelled() || deps.run.finished) return;
+  }
 }
 
 /** The goal run loop, the same for a room and a one-on-one chat (a room of one). */
@@ -323,7 +351,7 @@ export async function runGoalRun<Bot extends GoalRunMember>(deps: GoalRunDeps<Bo
       note,
       solo: deps.solo,
     }));
-    if (deps.cancelled()) return;
+    if (!coordinatorResult || deps.cancelled()) return;
     if (coordinatorResult.outcome === "unavailable") {
       deps.finish("blocked", `${coordinator.name} is not available.`);
       return;
@@ -393,7 +421,7 @@ export async function runGoalRun<Bot extends GoalRunMember>(deps: GoalRunDeps<Bo
       turn: workerTurn,
       maxTurns: run.maxTurns,
     }));
-    if (deps.cancelled()) return;
+    if (!workerResult || deps.cancelled()) return;
     if (workerResult.outcome === "unavailable") {
       deps.finish("blocked", `${workerBot.name} is not available.`);
       return;

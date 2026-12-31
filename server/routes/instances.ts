@@ -1,6 +1,7 @@
 import { agentEndpointAddress, discoverAgentEndpointModels, hasExplicitModel, isGatewayEndpoint } from "../agent-endpoint-models.ts";
 import { codexEndpointSchema, codexEndpointUpdateSchema, newCodexEndpoint, updateCodexEndpoint, withCodexEndpointInfo, isCodexEndpoint } from "../codex-endpoints.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
+import { KEY_REJECTED_REASON } from "../key-rejections.ts";
 import { modelManifest } from "../model-manifest/manifest.ts";
 import { randomUUID } from "node:crypto";
 import { aiConfigIdentity } from "../ai-adaptation.ts";
@@ -424,7 +425,12 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
               await persistProviderInstance(instanceId, instances);
             } finally { providerConfigBusy.set(false); }
           }
-          if (!(await registry.refreshModels(instanceId))) return json(res, 404, { error: "unknown instance" });
+          const result = await registry.refreshModels(instanceId);
+          if (!result) return json(res, 404, { error: "unknown instance" });
+          if (result === "key_rejected") {
+            return json(res, 502, { code: result, error: KEY_REJECTED_REASON, instances: await describeInstances() });
+          }
+          if (result === "failed") return json(res, 502, { error: "Could not refresh models. Check the provider and try again." });
           return json(res, 200, { instances: await describeInstances() });
         }
         if (action === "install") {

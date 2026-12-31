@@ -1,3 +1,4 @@
+import { modelCatalogRefresh } from "./model-catalog-refresh.ts";
 import { z } from "zod";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
 import { operatorEnvKey } from "../credential-env.ts";
@@ -68,38 +69,29 @@ export const MistralDriver: ProviderDriver<MistralConfig> = {
     };
     let catalog = withConfiguredModel(DEFAULT_MODELS.options);
     let imageModels = new Set<string>();
-    const refreshModels = async () => {
-      if (!apiKey) return;
-      try {
-        const response = await fetch(`${config.url}/models`, {
-          headers: { authorization: `Bearer ${apiKey}` },
-          redirect: "error",
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (!response.ok) return;
-        const json: unknown = await response.json();
-        const rows = Array.isArray(json) ? json : z.object({ data: z.array(z.unknown()) }).parse(json).data;
-        const options: ModelCatalog["options"] = [];
-        const seen = new Set<string>();
-        const images = new Set<string>();
-        for (const row of rows) {
-          const parsed = modelCard.safeParse(row);
-          if (!parsed.success || parsed.data.archived || parsed.data.capabilities?.completion_chat === false) continue;
-          const card = parsed.data;
-          for (const id of [card.id, ...(card.aliases ?? [])]) {
-            if (!id.trim() || seen.has(id)) continue;
-            seen.add(id);
-            if (card.capabilities?.vision) images.add(id);
-            options.push({ id, label: id === card.id ? card.name?.trim() || id : id,
-              ...(card.max_context_length ? { contextWindow: card.max_context_length } : {}) });
-          }
+    const refreshModels = modelCatalogRefresh(config.url, apiKey, async ({ current, read }) => {
+      const response = await read();
+      const json: unknown = await response.json();
+      const rows = Array.isArray(json) ? json : z.object({ data: z.array(z.unknown()) }).parse(json).data;
+      const options: ModelCatalog["options"] = [];
+      const seen = new Set<string>();
+      const images = new Set<string>();
+      for (const row of rows) {
+        const parsed = modelCard.safeParse(row);
+        if (!parsed.success || parsed.data.archived || parsed.data.capabilities?.completion_chat === false) continue;
+        const card = parsed.data;
+        for (const id of [card.id, ...(card.aliases ?? [])]) {
+          if (!id.trim() || seen.has(id)) continue;
+          seen.add(id);
+          if (card.capabilities?.vision) images.add(id);
+          options.push({ id, label: id === card.id ? card.name?.trim() || id : id,
+            ...(card.max_context_length ? { contextWindow: card.max_context_length } : {}) });
         }
-        if (options.length) {
-          catalog = withConfiguredModel(options);
-          imageModels = images;
-        }
-      } catch {}
-    };
+      }
+      if (!current() || !options.length) return false;
+      catalog = withConfiguredModel(options);
+      imageModels = images;
+    });
     if (apiKey) void refreshModels();
     return createOpenAIChatRuntime({
       input, driverKind: "mistral", apiKey, apiUrl: config.url,

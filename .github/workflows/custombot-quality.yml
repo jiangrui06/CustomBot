@@ -1,0 +1,45 @@
+name: CustomBot regressions
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custombot-quality-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  regressions:
+    name: CustomBot Windows regressions
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1, from packageManager
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run Windows regressions
+        id: regression
+        run: node scripts/custombot-quality.mjs
+      - name: Preserve test results even on failure
+        if: ${{ !cancelled() && steps.regression.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: custombot-windows-regressions
+          path: ${{ runner.temp }}/custombot-quality-*/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Check release verification without packaging
+        run: node --test scripts/windows-release.node-test.mjs

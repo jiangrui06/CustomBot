@@ -146,6 +146,7 @@ function fakeProcess() {
 
 test("confirmed model switches use only scoped Ask requests", () => {
   const selection = { instanceId: "claude", model: "sonnet" };
+  assert.throws(() => trustedApprovalModeRequest(REQUEST_ID, "bot-1", "ask", false, "thread-1", selection, false, false, false, false, ""), /invalid confirmed model switch guard/);
   assert.deepEqual(trustedApprovalModeRequest(REQUEST_ID, "bot-1", "ask", false, "thread-1", selection, false), {
     type: "approval-trusted-mode-set", requestId: REQUEST_ID, botId: "bot-1", mode: "ask",
     threadId: "thread-1", modelSelection: selection, updateBotDefault: false,
@@ -161,8 +162,9 @@ test("a thread-only switch verifies the thread mode without changing the bot def
   const proc = fakeProcess();
   const coordinator = createTrustedApprovalModeCoordinator({ randomId: () => REQUEST_ID });
   const pending = coordinator.request(proc, "bot-1", "ask", {
-    threadId: "thread-1", modelSelection: { instanceId: "claude", model: "sonnet" }, updateBotDefault: false,
+    threadId: "thread-1", modelSelection: { instanceId: "claude", model: "sonnet" }, updateBotDefault: false, switchGuard: "reviewed",
   });
+  assert.equal(proc.messages[0].switchGuard, "reviewed");
   const bot = { id: "bot-1", approvalMode: "custom", tasks: [{ threadId: "thread-1", approvalMode: "ask" }] };
   coordinator.receive(proc, { type: "approval-trusted-mode-result", requestId: REQUEST_ID, ok: true, bot });
   assert.deepEqual(await pending, bot);

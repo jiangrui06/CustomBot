@@ -10,7 +10,7 @@ import { rankByName } from "@/lib/palette-rank";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
 import type { SearchHit } from "@/lib/search-hit";
-import { landOnSearchHit } from "@/lib/focus-message";
+import { MessageSearchPreview } from "./MessageSearchPreview";
 import { imeComposing } from "@/lib/send-key";
 import { readColorScheme } from "@/lib/color-scheme";
 import { applySkinChoice, THEME_SKINS } from "@/lib/skins";
@@ -33,6 +33,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
   const showThreads = useShowThreads();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [preview, setPreview] = useState<SearchHit | null>(null);
   const [messageHits, setMessageHits] = useState<SearchHit[]>([]);
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
@@ -54,6 +55,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
   }, []);
 
   useEffect(() => {
+    setPreview(null);
     if (!open) return;
     setQuery("");
     setMessageHits([]);
@@ -72,14 +74,14 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
       return;
     }
     setMessageHits([]);
-    let alive = true;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      api(`/api/search?q=${encodeURIComponent(q)}&limit=12`)
-        .then((result: { hits?: SearchHit[] }) => alive && setMessageHits(result.hits ?? []))
-        .catch(() => alive && setMessageHits([]));
+      api(`/api/search?q=${encodeURIComponent(q)}&limit=12`, { signal: controller.signal })
+        .then((result: { hits?: SearchHit[] }) => !controller.signal.aborted && setMessageHits(result.hits ?? []))
+        .catch(() => !controller.signal.aborted && setMessageHits([]));
     }, 150);
     return () => {
-      alive = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [open, q]);
@@ -105,12 +107,8 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
 
   const activate = async (entry: PaletteEntry) => {
     if (entry.kind === "message") {
-      const hit = entry.hit;
-      try {
-        await landOnSearchHit(hit, store.state(), dispatch, showThreads);
-      } catch (error) {
-        dispatch({ type: "error", message: error instanceof Error ? error.message : String(error) });
-      }
+      setPreview(entry.hit);
+      return;
     } else if (entry.kind === "theme") {
       applySkinChoice(readColorScheme() === "dark" ? THEME_SKINS.light : THEME_SKINS.dark);
     } else if (entry.kind === "bot") {
@@ -127,7 +125,10 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      setOpen(false);
+      if (preview) setPreview(null);
+      else setOpen(false);
+    } else if (preview) {
+      return;
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setCursor(entries.length ? (selected + 1) % entries.length : 0);
@@ -179,7 +180,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
           <input
             autoFocus
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setPreview(null); setQuery(e.target.value); }}
             aria-label={t("commandPalette.searchLabel")}
             placeholder={t("commandPalette.searchPlaceholder")}
             className="w-full bg-transparent text-[14px] text-ink placeholder:text-ink-secondary focus:outline-none"
@@ -188,6 +189,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
             esc
           </kbd>
         </div>
+        {preview ? <MessageSearchPreview hit={preview} global onReturn={() => setPreview(null)} onOpen={() => setOpen(false)} /> :
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           {entries.length === 0 && (
             <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">
@@ -271,7 +273,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
                 true,
               );
             })}
-        </div>
+        </div>}
       </div>
     </div>
   );

@@ -160,6 +160,7 @@ it("recovers once on the same thread with its history and permissions, leaving t
     const after = await state();
     const task = after.tasks.find((entry: any) => entry.threadId === threadId);
     expect(task).toMatchObject({ modelSelection: backup, busy: false });
+    expect((await api("GET", "/api/project-leases")).leases).toEqual([]);
     expect(task.approvalMode).toBe(beforeTask.approvalMode);
     expect(task.alwaysAllow).toEqual(beforeTask.alwaysAllow);
     expect(after.modelSelection).toEqual(primary);
@@ -250,6 +251,7 @@ it("recovers a coordinated specialist and returns its result to the Chief exactl
     expect(specialistMessages.filter((message) => message.roomRequest?.id === child.id && message.roomRequest.phase === "request" && message.text?.includes(brief))).toHaveLength(1);
     expect(specialistMessages.some((message) => message.role === "user")).toBe(false);
     expect(specialistMessages.filter((message) => message.tool?.name?.startsWith("recovery:"))).toHaveLength(1);
+    expect((await api("GET", "/api/project-leases")).leases).toEqual([]);
     const fleet = await api("GET", "/api/bots");
     expect(fleet.groups).toEqual([]);
     const after = fleet.bots.find((bot: any) => bot.id === specialist.id);
@@ -308,6 +310,27 @@ it.each([
     expect(messages.filter((message: any) => message.role === "user" && message.text === "DO_NOT_REPLAY_THIS_9S")).toHaveLength(1);
     expect(messages.some((message: any) => message.tool?.ok === false)).toBe(true);
     expect(messages.some((message: any) => message.tool?.name?.startsWith("recovery:"))).toBe(false);
+  });
+}, 90_000);
+
+it("allows a manual retry in the same project after a proven non-start with backups disabled", async () => {
+  await withRecoveryFixture({ enabled: false }, async ({ api, control, calls, failureFile, backupPrompts }) => {
+    const { bot } = await control("new-bot", "--name", "Same project");
+    const threadId = bot.activeTaskId;
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
+    const send = () => control("send", "--bot", bot.id, "--task", threadId, "--text", "RETRY_SAME_DIRECTORY");
+    const wait = () => control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30");
+    await send();
+    expect((await wait()).status).toBe("failed");
+    expect(calls().filter(call => call.method === "initialize.error")).toHaveLength(1);
+    expect(calls().filter(call => call.method === "session/prompt")).toHaveLength(0);
+    expect((await api("GET", "/api/project-leases")).leases).toEqual([]);
+    rmSync(failureFile);
+    await send();
+    expect((await wait()).status).toBe("settled");
+    expect(calls().filter(call => call.method === "session/prompt.result")).toHaveLength(1);
+    expect(backupPrompts()).toHaveLength(0);
+    expect((await api("GET", "/api/project-leases")).leases).toEqual([]);
   });
 }, 90_000);
 
@@ -416,6 +439,7 @@ it.each(["Stop", "new message"])("does not recover a superseded turn after %s", 
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
     expect(backupPrompts()).toHaveLength(0);
     expect((await state()).tasks.find((task: any) => task.threadId === threadId)).toMatchObject({ modelSelection: primary, busy: false });
+    expect((await api("GET", "/api/project-leases")).leases).toEqual([]);
     const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");
     for (const text of ["SUPERSEDED_WORK_5U", "NEW_INTENT_6V"]) {
       expect(messages.filter((message: any) => message.role === "user" && message.text === text)).toHaveLength(1);

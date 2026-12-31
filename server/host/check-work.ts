@@ -16,17 +16,23 @@ import type { Message } from "../store.ts";
 import { ensureTaskWorkspace } from "../workspace.ts";
 import { placeInInbox } from "./handoff-inbox.ts";
 
-/** What a checker's reply says, read from its first line only: anything else is never a pass. */
+/** A positive verdict consumes the entire reply. Issue reports can include details below the header. */
 export type Verdict = { kind: "pass" } | { kind: "issues"; count: number } | { kind: "cannot"; reason: string } | { kind: "unclear" };
 
 export function readVerdict(reply: string): Verdict {
-  const first = reply.split("\n").map((line) => line.replace(/[*_`#>]/g, "").trim()).find(Boolean) ?? "";
-  if (/^pass\b/i.test(first)) return { kind: "pass" };
+  // Only a complete, unambiguous report can grant a pass. Do not strip
+  // arbitrary Markdown: a quote or a substring is not a verdict.
+  const report = reply.trim();
+  const token = report.replace(/^(\*\*|__|\x60)([^\r\n]+)\1$/, "$2").trim();
+  if (/^(?:pass(?:\s*[-–—]\s*no issues\.?)?|issues?(?:\s+found)?\s*:?\s*0|0\s+issues?)$/i.test(token)) {
+    return { kind: "pass" };
+  }
+  const first = report.split(/[\r\n]/, 1)[0]!.trim().replace(/^(\*\*|__|\x60)(.+)\1$/, "$2");
   const cannot = /^cannot check\b[\s:.\-–—]*(.*)$/i.exec(first);
   if (cannot) return { kind: "cannot", reason: cannot[1]!.trim() };
-  const count = /^issues?(?:\s+found)?\s*[:\-–—]?\s*(\d+)\b/i.exec(first) ?? /^(\d+)\s+issues?\b/i.exec(first);
-  if (!count) return { kind: "unclear" };
-  return Number(count[1]) === 0 ? { kind: "pass" } : { kind: "issues", count: Number(count[1]) };
+  const count = /^issues?(?:\s+found)?\s*[:\-–—]?\s*(\d+)$/i.exec(first) ?? /^(\d+)\s+issues?$/i.exec(first);
+  const value = Number(count?.[1]);
+  return Number.isSafeInteger(value) && value > 0 ? { kind: "issues", count: value } : { kind: "unclear" };
 }
 
 /** An answer worth a check: one that attached a file, or ran to CHECK_WORK_MIN_CHARS characters. A short reply or one
@@ -123,7 +129,7 @@ const RULES = [
   "- added or unsupported detail: anything the source does not support, or, with no source, a claim the answer gives no ground for;",
   "- regression: something right in the source, or in an earlier version of the answer, that is worse now, or text that went missing.",
   "A style preference the request did not ask for is not an issue. Do not change the work, do not hand it on, and do not ask the person anything.",
-  "The first line of your reply must be exactly \"pass\" when there is nothing to report, or \"issues: N\" followed by a numbered list: where, what the source or request says, what the result says, and the fix in one line. When you cannot read what you need, the first line is \"cannot check: \" and the reason.",
+  "When there is nothing to report, reply with exactly \"pass\" and nothing else. Otherwise the first line must be \"issues: N\" followed by a numbered list: where, what the source or request says, what the result says, and the fix in one line. When you cannot read what you need, the first line is \"cannot check: \" and the reason.",
 ].join("\n");
 
 /** The checks under way, in a file, for CheckWorkDeps.saved. */
@@ -242,17 +248,21 @@ export function createCheckWork(deps: CheckWorkDeps) {
       ...(flow.round > 1 && flow.report ? ["", "<earlier-report>", inside("earlier-report", flow.report), "</earlier-report>"] : []),
       "", "<result>", inside("result", flow.answer), "</result>",
     ].join("\n");
-    await turn(flow, place, "check", brief, (outcome) => checked(flow, outcome, place));
+    const previous = deps.messages(place.threadId).at(-1)?.id;
+    await turn(flow, place, "check", brief, (outcome) => checked(flow, outcome, place, previous));
   }
 
-  function checked(flow: Flow, outcome: HostTurnResult, place: Place): void {
+  function checked(flow: Flow, outcome: HostTurnResult, place: Place, previous?: string): void {
     const label = flow.label ?? "";
     if (!outcome.ok) return notChecked(flow, deps.line(flow.threadId, "server.checkWork.checkerFailed", { checker: label, reason: (outcome.failure?.text || outcome.text).split("\n", 1)[0]!.slice(0, 240) }));
-    const written = deps.messages(place.threadId).filter((message) => message.role === "bot" && message.kind === "text" && !message.from && message.text?.trim())
-      .map((message) => message.text!.trim());
-    const last = written.at(-1) ?? outcome.text.trim();
-    let verdict = readVerdict(last), report = last;
-    if (verdict.kind === "unclear" && written.length > 1) { report = written.join("\n\n"); verdict = readVerdict(report); }
+    // The checker thread is reused across rounds. Never borrow a verdict from
+    // the previous check or ignore a conflicting fragment in the new one.
+    const messages = deps.messages(place.threadId);
+    const cursor = previous === undefined ? -1 : messages.findIndex(message => message.id === previous);
+    const current = previous !== undefined && cursor === -1 ? [] : messages.slice(cursor + 1);
+    const written = current.filter(message => message.role === "bot" && message.kind === "text" && !message.from && message.text?.trim());
+    const report = written.map(message => message.text!.trim()).join("\n\n") || outcome.text.trim();
+    const verdict = readVerdict(report);
     flow.report = report;
     if (verdict.kind === "pass") return end(flow, { key: "server.checkWork.passed", params: { checker: label, rounds: flow.round }, ok: true });
     if (verdict.kind === "cannot") return notChecked(flow, deps.line(flow.threadId, "server.checkWork.cannotCheck", { checker: label, reason: verdict.reason || "?" }));

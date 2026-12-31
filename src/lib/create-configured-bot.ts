@@ -2,7 +2,7 @@ import { api, desktopApprovalBridge, persistBotUpdate, persistTaskApproval, type
 import type { Routine } from "./routines";
 import type { BotCreationDraft } from "./bot-creation-draft";
 import { imageAttachmentFromFile } from "./composer-attachments";
-import type { BotVisibility } from "../../shared/wire";
+import type { BotCreateResponse, BotVisibility } from "../../shared/wire";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { t } from "@/lib/i18n";
 
@@ -32,8 +32,11 @@ export async function createConfiguredBot(
   if (!profile.name?.trim()) throw new Error(t("newBot.nameRequired"));
   const preset = draft.preset;
   const chosenAi = modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
-  const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
-    method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
+  const response = await request<{ bot: Bot } & Pick<BotCreateResponse, "paused" | "rollbackTag" | "replayed">>("/api/bots", {
+    // The draft owns this operation across network retries. A separate form, even
+    // with identical settings, gets its own key. Keep the normal creation defaults.
+    method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": draft.id },
+    body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, ...chosenAi, section: profile.section,
       useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}),
       ...(Object.hasOwn(template.profile, "toolScope") ? { settings: { toolScope } } : {}),
@@ -66,7 +69,7 @@ export async function createConfiguredBot(
         for (const [path, text] of Object.entries(template.memory)) {
           if (preset?.notes.includes(path)) continue;
           await request(`/api/bots/${botId}/memory/file`, {
-            method: "PUT", body: JSON.stringify({ path, text }),
+            method: "PUT", body: JSON.stringify({ path, text, createOnly: true }),
           });
         }
       })(),
@@ -88,15 +91,23 @@ export async function createConfiguredBot(
     const failed = setup.find((step) => step.status === "rejected");
     if (failed) throw failed.reason;
   } catch (error) {
-    const cleanup: string[] = [];
+    let cleaned = true;
     for (const routine of routines) {
       try { await request(`/api/routines/${routine.id}`, { method: "DELETE" }); }
-      catch { cleanup.push(`routine ${routine.id}`); }
+      catch { cleaned = false; }
     }
-    try { await request(`/api/bots/${bot.id}`, { method: "DELETE" }); }
-    catch { cleanup.push(`bot ${bot.name} (${bot.id})`); }
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(cleanup.length ? `${message}. Cleanup failed for ${cleanup.join(", ")}; remove them before retrying.` : message);
+    // The original POST may have succeeded in another window. An old server,
+    // a replay, or a refused precondition never authorizes a blind DELETE.
+    if (!response.replayed && response.rollbackTag && cleaned) {
+      try {
+        await request(`/api/bots/${bot.id}?rollback=creation`, {
+          method: "DELETE", headers: { "If-Match": response.rollbackTag },
+        });
+      } catch { cleaned = false; }
+      if (cleaned) throw error;
+    }
+    throw new Error(t("newBot.setupIncomplete", { name: bot.name, error: message }));
   }
   // Creation is complete: never delete a bot whose routine may have run, undo a Chief handover, or invite a duplicate retry.
   if (chiefOfStaff) {

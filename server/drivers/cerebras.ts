@@ -1,3 +1,4 @@
+import { modelCatalogRefresh } from "./model-catalog-refresh.ts";
 import { z } from "zod";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
 import { operatorEnvKey } from "../credential-env.ts";
@@ -59,28 +60,21 @@ export const CerebrasDriver: ProviderDriver<CerebrasConfig> = {
       return { default: options.some((option) => option.id === preferred) ? preferred : options[0].id, options };
     };
     let catalog = withConfiguredModel(DEFAULT_MODELS.options);
-    const refreshModels = async () => {
-      if (!apiKey) return;
-      try {
-        const response = await fetch(`${config.url}/models`, {
-          headers: { authorization: `Bearer ${apiKey}` },
-          redirect: "error",
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (!response.ok) return;
-        const json: unknown = await response.json();
-        const rows = Array.isArray(json) ? json : z.object({ data: z.array(z.unknown()) }).parse(json).data;
-        const options: ModelCatalog["options"] = [];
-        const seen = new Set<string>();
-        for (const row of rows) {
-          const parsed = modelCard.safeParse(row);
-          if (!parsed.success || !parsed.data.id.trim() || seen.has(parsed.data.id)) continue;
-          seen.add(parsed.data.id);
-          options.push(known.get(parsed.data.id) ?? { id: parsed.data.id, label: parsed.data.id });
-        }
-        if (options.length) catalog = withConfiguredModel(options);
-      } catch {}
-    };
+    const refreshModels = modelCatalogRefresh(config.url, apiKey, async ({ current, read }) => {
+      const response = await read();
+      const json: unknown = await response.json();
+      const rows = Array.isArray(json) ? json : z.object({ data: z.array(z.unknown()) }).parse(json).data;
+      const options: ModelCatalog["options"] = [];
+      const seen = new Set<string>();
+      for (const row of rows) {
+        const parsed = modelCard.safeParse(row);
+        if (!parsed.success || !parsed.data.id.trim() || seen.has(parsed.data.id)) continue;
+        seen.add(parsed.data.id);
+        options.push(known.get(parsed.data.id) ?? { id: parsed.data.id, label: parsed.data.id });
+      }
+      if (!current() || !options.length) return false;
+      catalog = withConfiguredModel(options);
+    });
     if (apiKey) void refreshModels();
     return createOpenAIChatRuntime({
       input, driverKind: "cerebras", apiKey, apiUrl: config.url,

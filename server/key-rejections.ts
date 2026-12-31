@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 
 export const KEY_REJECTED_REASON = "The provider rejected this key. Change it in Settings → AI.";
 
-const rejected = new Set<string>();
+// Reading a public model list cannot overturn a refusal from an actual inference.
+const rejected = new Map<string, { source: "catalog" | "request" }>();
+const pendingLists = new Map<string, symbol>();
 const listeners = new Set<() => void>();
 
 const fingerprint = (key: string) => createHash("sha256").update(key.trim()).digest("hex").slice(0, 32);
@@ -16,20 +18,51 @@ export function keyRejected(url: string, key: string): boolean {
 
 export function noteKeyRejected(url: string, key: string): void {
   const mark = markOf(url, key);
-  if (rejected.has(mark)) return;
-  rejected.add(mark);
-  changed();
+  pendingLists.delete(mark);
+  const wasRejected = rejected.has(mark);
+  rejected.set(mark, { source: "request" });
+  if (!wasRejected) changed();
 }
 
 export function noteKeyAccepted(url: string, key: string): void {
-  if (rejected.size > 0 && rejected.delete(markOf(url, key))) changed();
+  if (!rejected.size && !pendingLists.size) return;
+  const mark = markOf(url, key);
+  pendingLists.delete(mark);
+  if (rejected.delete(mark)) changed();
+}
+
+/** An overlapping, older completion must not undo a newer refusal. */
+export function beginKeyAttempt(url: string, key: string) {
+  const mark = markOf(url, key);
+  const before = rejected.get(mark);
+  return () => {
+    if (before && rejected.get(mark) === before) noteKeyAccepted(url, key);
+  };
+}
+
+/** Only the latest list request for these credentials may change their state. */
+export function beginCatalogCheck(url: string, key: string) {
+  const mark = markOf(url, key);
+  const ticket = Symbol();
+  pendingLists.set(mark, ticket);
+  return (result: "accepted" | "authenticated" | "rejected" | "unknown") => {
+    if (pendingLists.get(mark) !== ticket) return;
+    pendingLists.delete(mark);
+    if (result === "rejected") {
+      const prior = rejected.get(mark);
+      rejected.set(mark, { source: prior?.source ?? "catalog" });
+      if (!prior) changed();
+    } else if (result === "authenticated" || (result === "accepted" && rejected.get(mark)?.source === "catalog")) {
+      if (rejected.delete(mark)) changed();
+    }
+  };
 }
 
 export function forgetKey(key: string): void {
   if (rejected.size === 0) return;
   const suffix = ` ${fingerprint(key)}`;
   const before = rejected.size;
-  for (const mark of rejected) if (mark.endsWith(suffix)) rejected.delete(mark);
+  for (const mark of rejected.keys()) if (mark.endsWith(suffix)) rejected.delete(mark);
   if (rejected.size !== before) changed();
 }
 

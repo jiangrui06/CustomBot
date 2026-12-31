@@ -12,6 +12,7 @@ import { formatTime, openThread, useStore, type Message } from "@/state/store";
 const DETAIL_LIMIT = 280;
 
 const COPY = {
+  "pending-review": { label: "routines.goal.pending-review", tone: "text-warning" },
   queued: { label: "routines.status.queued", tone: "text-ink-secondary" },
   running: { label: "routines.status.running", tone: "text-accent" },
   waiting: { label: "routines.status.waiting", tone: "text-warning" },
@@ -25,6 +26,7 @@ const COPY = {
 >;
 
 const GOAL_COPY = {
+  "pending-review": COPY["pending-review"],
   completed: COPY.completed,
   "needs-input": { label: "routines.goal.needs-input", tone: "text-warning" },
   blocked: { label: "routines.goal.blocked", tone: "text-danger" },
@@ -78,7 +80,7 @@ export function RoutineRunCard({
       ? (run.error ?? run.summary)
       : (run.summary ?? run.error),
   );
-  const actionLabel = t(run.goalStatus === "needs-input" ? "routines.run.review" : "routines.run.open");
+  const actionLabel = t(run.goalStatus === "needs-input" || run.goalStatus === "pending-review" ? "routines.run.review" : "routines.run.open");
 
   return (
     <section

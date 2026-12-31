@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,7 +65,7 @@ beforeAll(async () => {
         FAKE_CLAUDE_REPLIES: JSON.stringify(["Here is the summary draft."]),
         FAKE_CLAUDE_REPLY_STATE: join(home, "helper-replies.txt"),
       }),
-      crash: fixture("Crashing lead", { FAKE_CLAUDE_MODE: "exit-early" }),
+      crash: fixture("Crashing lead", { FAKE_CLAUDE_MODE: "exit-early", FAKE_CLAUDE_PROMPTS: join(home, "crash-log.jsonl") }),
     },
   }));
   const port = await freePortBlock([0, 1]);
@@ -163,7 +163,7 @@ describe("goal wait cap and transient retry", () => {
       };
     }, { timeout: 20_000 }).toEqual({
       cards: 1,
-      status: "completed",
+      status: "pending-review",
       detail: "Helper drafted the summary.",
       reassignChip: true,
       hangSpoke: false,
@@ -195,7 +195,7 @@ describe("goal wait cap and transient retry", () => {
     expect((await api("POST", `/api/bots/${lead.id}/interrupt`)).status).toBe(200);
   });
 
-  it("retries a lead whose provider dies exactly once before the run fails", async () => {
+  it("blocks without resending after a lead records the request and dies", async () => {
     const lead = await createBot("Crashing lead", "crash");
     const helper = await createBot("Spare helper", "helper");
     const room = await createRoom("Crash team", lead.id, [lead.id, helper.id]);
@@ -205,14 +205,9 @@ describe("goal wait cap and transient retry", () => {
     await expect.poll(async () => {
       const { cards } = await roomState(room.id);
       return { cards: cards.length, status: cards[0]?.goalRun?.status };
-    }, { timeout: 20_000 }).toEqual({ cards: 1, status: "failed" });
+    }, { timeout: 20_000 }).toEqual({ cards: 1, status: "blocked" });
 
-    const state = (await api("GET", `/api/groups/${room.id}/goal-runs`)).body;
-    void state;
-    const { room: current } = await roomState(room.id);
-    const activity = current?.messages.filter((message: { kind: string }) => message.kind === "activity") ?? [];
-    const failures = activity.filter((message: { tool?: { name?: string } }) => /error:/i.test(message.tool?.name ?? ""));
-    expect(failures.length).toBeGreaterThanOrEqual(2);
+    expect(readFileSync(join(home, "crash-log.jsonl"), "utf8").trim().split(/\r?\n/)).toHaveLength(1);
   });
 
   it("chat: a responder that stays busy past the cap is skipped with the bounded truth, and the next responder still runs", async () => {

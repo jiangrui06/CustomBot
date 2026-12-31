@@ -124,6 +124,9 @@ describe("classifyRoutineFailure", () => {
     ["this workspace has reached its monthly spend limit of $20.00", { cause: "cap" }, { kind: "final" }],
     ["The routine was deleted before it could start", { cause: "refused" }, { kind: "final" }],
     [DENIED, { stopReason: "tool_error" }, { kind: "final" }],
+    ["The model announced another action without tool progress after a nudge.", { stopReason: "incomplete_action" }, { kind: "final" }],
+    ["provider did not finish the response (length)", { stopReason: "max_tokens" }, { kind: "final" }],
+    ["This message is too large for Qwen. Start a new chat or pick a model that accepts more.", { stopReason: "request_too_large" }, { kind: "final" }],
     // A start that failed before its turn began is judged by its words, and never retried as a crash.
     [NO_HOURS, { cause: "refused" }, { kind: "final" }],
     [CRASH, { cause: "refused" }, { kind: "final" }],

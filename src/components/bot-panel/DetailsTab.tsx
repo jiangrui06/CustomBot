@@ -61,7 +61,7 @@ export function DetailsTab({ bot, derived, onOpen }: {
   const ownerOrAdmin = useOwnerOrAdmin();
   const instances = useStoreSelector((state) => state.instances);
   const driverOf = (instanceId: string) => instances.find((instance) => instance.instanceId === instanceId)?.driverKind;
-  const reasoningSetsDefault = ownerOrAdmin === true
+  const reasoningSetsDefault = ownerOrAdmin === true && bot.modelSelection.instanceId === thread.modelSelection.instanceId
     && !modelSwitchNeedsAsk(approvalModeFor(bot), driverOf(bot.modelSelection.instanceId), driverOf(thread.modelSelection.instanceId));
   const routinesOn = derived.botRoutines.filter((routine) => routine.enabled).length;
   const conversationItems = CONVERSATION_ITEMS.flatMap((key) => items.filter((item) => item.key === key));

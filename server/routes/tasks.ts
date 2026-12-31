@@ -28,7 +28,7 @@ type HostedModels = NonNullable<ReturnType<typeof hostedModelPolicy>>;
 export interface TaskRouteDeps {
   store: Pick<Store,
     | "bot" | "bots" | "taskByThread" | "project" | "projectBotForTask" | "patchTask" | "patchProject" | "tasks"
-    | "switchTaskModel" | "switchTask" | "retitleTask" | "reorderProjects" | "refreshTaskPermissions" | "messagesTail"
+    | "switchTaskModel" | "applyModelDefault" | "switchTask" | "retitleTask" | "reorderProjects" | "refreshTaskPermissions" | "messagesTail"
     | "messagesFor" | "deleteTasks" | "deleteProject" | "createTask" | "forkTask" | "createProject">;
   /** On a Cloud home only the owner changes how a bot asks for approval. */
   cloudHome: boolean;
@@ -62,8 +62,8 @@ export interface TaskRouteDeps {
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean):
     | { ok: true; selection: ModelSelection }
     | ({ ok: false; status: number } & ServerErrorBody);
-  checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefault: boolean, resetApprovalToAsk: boolean, requireAvailableModel?: boolean):
-    | { ok: true }
+  checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefault: boolean, resetApprovalToAsk: boolean, requireAvailableModel?: boolean, switchGuard?: unknown):
+    | { ok: true; selection: ModelSelection }
     | ({ ok: false; status: number } & ServerErrorBody);
   threadTitleGate(bot: Pick<BotRecord, "modelSelection">): { ok: true; instance: ProviderInstance } | { ok: false; refusal: string };
   generateThreadTitle(provider: ProviderInstance, text: string, source: ThreadTitleSource): Promise<string | null>;
@@ -267,7 +267,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "body must be a JSON object" });
       const current = store.projectBotForTask(m[1], m[2]);
       if (!current) return json(res, 404, { error: "no such task" });
-      const allowed = new Set(["title", "projectId", "modelSelection", "updateBotDefault", "resetApprovalToAsk", "approvalMode", "autoApprove", "requireAvailableModel", "pinnedMessageId", "acknowledgeLocalAuto", "archivedAt", "pinned", "snoozedUntil", "surface", "refreshPermissions", "link"]);
+      const allowed = new Set(["title", "projectId", "modelSelection", "updateBotDefault", "keepThreadModels", "resetApprovalToAsk", "switchGuard", "approvalMode", "autoApprove", "requireAvailableModel", "pinnedMessageId", "acknowledgeLocalAuto", "archivedAt", "pinned", "snoozedUntil", "surface", "refreshPermissions", "link"]);
       if (Object.keys(body).some((key) => !allowed.has(key))) return json(res, 400, { error: "unsupported thread setting" });
       const notYours = cloudThreadRefusal(auth, m[2]);
       if (notYours) return json(res, 403, { error: notYours });
@@ -284,6 +284,27 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       }
       if (body.requireAvailableModel === true && body.modelSelection === undefined) return json(res, 400, { error: "requireAvailableModel requires modelSelection" });
       if (body.updateBotDefault === true && body.modelSelection === undefined) return json(res, 400, { error: "updateBotDefault requires modelSelection" });
+      if (body.switchGuard !== undefined && (!body.modelSelection || typeof body.switchGuard !== "string" || !body.switchGuard)) {
+        return json(res, 400, { error: "switchGuard requires a reviewed model selection" });
+      }
+      if (body.keepThreadModels !== undefined) {
+        // Only a guarded reasoning change to the existing default can use this
+        // path. The selected thread may be pinned to a different account.
+        if (body.keepThreadModels !== true || body.updateBotDefault !== true || !body.switchGuard ||
+          Object.keys(body).some(key => !["modelSelection", "updateBotDefault", "keepThreadModels", "switchGuard"].includes(key))) {
+          return json(res, 400, { error: "keepThreadModels requires a guarded default reasoning change" });
+        }
+        const profile = store.bot(m[1]);
+        if (!profile) return json(res, 404, { error: "no such bot" });
+        const checked = checkedTaskModelSwitch(profile, body.modelSelection, true, false, false, body.switchGuard);
+        if (!checked.ok) return json(res, checked.status, refusalBody(checked));
+        if (checked.selection.instanceId !== profile.modelSelection.instanceId || checked.selection.model !== profile.modelSelection.model) {
+          return json(res, 400, { error: "keepThreadModels can only change default reasoning" });
+        }
+        const updated = store.applyModelDefault(profile.id, checked.selection)!;
+        return json(res, 200, { task: wireTask(store.taskByThread(profile.id, m[2])!, updated.modelSelection),
+          bot: publicBot(updated) } satisfies TaskResponse);
+      }
       if (body.resetApprovalToAsk === true && (body.modelSelection === undefined ||
         (body.approvalMode !== undefined && body.approvalMode !== "ask") || body.autoApprove === true)) {
         return json(res, 400, { error: "resetApprovalToAsk requires a model selection and cannot be combined with another approval mode" });
@@ -401,7 +422,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (patch.modelSelection) {
         const checked = checkedTaskModelSwitch({ ...current,
           ...(patch.approvalMode ? { approvalMode: patch.approvalMode, autoApprove: patch.autoApprove } : {}),
-        }, patch.modelSelection, body.updateBotDefault === true, body.resetApprovalToAsk === true, body.requireAvailableModel === true);
+        }, patch.modelSelection, body.updateBotDefault === true, body.resetApprovalToAsk === true, body.requireAvailableModel === true, body.switchGuard);
         if (!checked.ok) return json(res, checked.status, refusalBody(checked));
       }
       const task = patch.modelSelection

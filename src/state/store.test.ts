@@ -163,6 +163,16 @@ describe("independent bot threads", () => {
     expect(currentTaskBot({ ...bot, tasks: [{ threadId: "first", title: "Legacy", createdAt: 1 }] }).modelSelection).toEqual(bot.modelSelection);
   });
 
+  it("dismisses only the failed review for the thread whose new selection was saved", () => {
+    const failed = reducer(start(), { type: "error", message: "Try again", switchThreadId: "first" });
+    const clear = { type: "error", message: null, switchThreadId: "first" } as const;
+    expect(reducer(failed, { ...clear, switchThreadId: "second" })).toBe(failed);
+    expect(reducer(failed, clear).error).toBeNull();
+    const unrelated = reducer(failed, { type: "error", message: "Try again" });
+    expect(reducer(unrelated, clear)).toBe(unrelated);
+    expect(reducer(unrelated, { type: "error", message: null }).error).toBeNull();
+  });
+
   it("edits only the pinned thread model and approval defaults", () => {
     const modelSelection = { instanceId: "codex", model: "new-model" };
     const modeled = reducer(start(), { type: "setModel", botId: bot.id, threadId: "first", selection: modelSelection });

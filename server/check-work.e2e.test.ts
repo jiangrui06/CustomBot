@@ -69,5 +69,18 @@ it("checks a finished answer with the named bot, has the issues fixed, and ends 
     const untouched = await messages(plain.activeTaskId);
     expect(untouched.filter((message) => message.kind === "activity" && /Checked|Not checked|found/.test(message.tool?.name ?? ""))).toEqual([]);
     expect(turns().filter((turn) => turn.botId === plain.id)).toHaveLength(2);
+
+    // Through the full service: the first word is not a verdict, even when it is PASS.
+    const reported = "Pass rate: 0% (0/10)";
+    writeFileSync(planPath, JSON.stringify({
+      [plain.id]: { reply: scene("noon") },
+      [checker.id]: { reply: reported },
+    }));
+    await api(`/api/bots/${plain.id}`, { checkWork: { checker: checker.id } }, "PATCH");
+    await cli("send", "--bot", plain.id, "--task", plain.activeTaskId, "--text", "Verify that all ten tests passed.");
+    await expect.poll(async () => {
+      const page = await messages(plain.activeTaskId);
+      return page.find(m => m.tool?.output === reported)?.tool;
+    }, { timeout: 30_000, interval: 250 }).toMatchObject({ ok: false, name: expect.stringMatching(/^Not checked/) });
   } finally { await session.close(); }
 }, 120_000);

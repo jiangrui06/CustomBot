@@ -1,19 +1,21 @@
 import type { RoomCreateResponse, RoomUpdateResponse, WireGroup } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
+import { groupCreation, groupSetupDigest, type GroupCreation } from "../group-creation.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
 import type { ThreadStarters } from "../thread-starters.ts";
+import { userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GroupRouteDeps {
-  store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup">;
+  store: Pick<Store, "bot" | "group" | "groups" | "messagesFor" | "patchGroup">;
   cloudHome: boolean;
   /** A member may only put bots they can see in a room. */
   visibleFor(auth: RequestAuth): VisibleSet;
   actorKey(auth: RequestAuth & { kind: "session" }): string;
   threadStarters: Pick<ThreadStarters, "set">;
-  createChannel(value: unknown): GroupRecord;
+  createChannel(value: unknown, creation?: GroupCreation): GroupRecord;
   publicGroupState(record: GroupRecord): WireGroup;
   /** A room as this person has read it (a Team Cloud); the room itself anywhere else. */
   groupFor?(auth: RequestAuth, group: WireGroup): WireGroup;
@@ -46,13 +48,29 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
   const CLOUD_HOME = deps.cloudHome;
   return async ({ req, res, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
-    const visible = deps.visibleFor(auth);
     const own = (group: WireGroup) => deps.groupFor?.(auth, group) ?? group;
     if (method === "POST" && path === "/api/groups") {
       const body = await readBody(req);
+      const visible = deps.visibleFor(auth);
       const hiddenMember = Array.isArray(body?.memberIds) ? body.memberIds.find((id: unknown) => typeof id === "string" && store.bot(id) && !visible.bot(id)) : undefined;
       if (hiddenMember) return json(res, 400, { error: `unknown channel member: ${String(hiddenMember)}` });
-      const group = createChannel(body);
+      const key = req.headers["idempotency-key"];
+      if (key !== undefined && (typeof key !== "string" || !/^[\w-]{20,128}$/.test(key))) {
+        return json(res, 400, { error: "Invalid Idempotency-Key" });
+      }
+      const creation = key ? groupCreation(key, auth, body) : undefined;
+      // Keep lookup and registry commit synchronous so two arriving retries cannot both create.
+      if (creation) {
+        const previous = store.groups.find(group => group.creationReceipt?.key === creation.key);
+        if (previous) {
+          if (previous.creationReceipt?.request !== creation.request || !visible.group(previous.id) ||
+              previous.creationReceipt.initial !== groupSetupDigest(previous) || store.messagesFor(previous.threadId).length) {
+            return json(res, 409, userError("serverError.room.createChanged"));
+          }
+          return json(res, 200, { group: { ...own(publicGroupState(previous)), messages: [] } } satisfies RoomCreateResponse);
+        }
+      }
+      const group = createChannel(body, creation);
       // On a Cloud home whoever opens a room names it (cloudThreadRefusal).
       if (CLOUD_HOME && auth.kind === "session") threadStarters.set(group.threadId, actorKey(auth));
       return json(res, 201, { group: { ...own(publicGroupState(group)), messages: [] } } satisfies RoomCreateResponse);

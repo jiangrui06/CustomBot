@@ -9,7 +9,7 @@ import { flushNativeLog } from "../drivers/native.ts";
 import { editionForMembers, editionStatus, entitled } from "../enterprise.ts";
 import { reportableServerVersion } from "../environment.ts";
 import { fleetAvailable, fleetRequest, fleetSocketPath } from "../fleet-client.ts";
-import { noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
+import { beginCatalogCheck, keyRejected } from "../key-rejections.ts";
 import { loadPlanUsage, planAccountsFromInstances } from "../plan-usage.ts";
 import { tregProviderApi } from "../included-services.ts";
 import { checkProviderKey, PROVIDER_KEY_KINDS, providerBaseUrl, type ProviderKeyKind } from "../provider-key-check.ts";
@@ -171,12 +171,12 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       if (key.length > 512) return json(res, 400, { error: "That does not look like an API key." });
       const url = !pairedDevice && typeof body?.url === "string" && body.url.trim() ? body.url.trim() : (saved && "url" in saved ? saved.url : undefined);
       res.setHeader("cache-control", "no-store");
+      const base = providerBaseUrl(kind, url);
+      const finish = beginCatalogCheck(base, key);
       const verdict = await checkProviderKey({ provider: kind, key, url });
-      if (kind !== "anthropic") {
-        const base = providerBaseUrl(kind, url);
-        if (verdict.ok) noteKeyAccepted(base, key);
-        else if (verdict.reason === "rejected") noteKeyRejected(base, key);
-      }
+      finish(verdict.ok ? (verdict.check === "authentication" ? "authenticated" : "accepted")
+        : verdict.reason === "rejected" ? "rejected" : "unknown");
+      if (verdict.ok && keyRejected(base, key)) return json(res, 200, { ok: false, reason: "rejected" });
       return json(res, 200, verdict);
     }
 

@@ -3,6 +3,13 @@ import { describe, expect, it } from "vitest";
 import { plainPreviewText } from "./plain-preview.ts";
 
 describe("the one line a sidebar or a notification shows", () => {
+  it("shows a knowledge title once as written, without changing unrelated links or literal code", () => {
+    const url = "/api/custombot/knowledge/documents/doc-9#p=1-10-0123456789abcdef";
+    const label = "真实说明&#91;三&#93;&#95;A&#95;&#38;#91;.md";
+    expect(plainPreviewText("[" + label + "](" + url + ")")).toBe("真实说明[三]_A_&#91;.md");
+    expect(plainPreviewText("[x&#91;](https://test.invalid/) `&#91;`")).toBe("x&#91; &#91;");
+  });
+
   it("keeps the words of the markdown a person typed, and none of its markers", () => {
     expect(plainPreviewText("**bold** and _italic_ and ~~strike~~")).toBe("bold and italic and strike");
     expect(plainPreviewText("- [ ] buy milk")).toBe("buy milk");

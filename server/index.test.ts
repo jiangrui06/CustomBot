@@ -1619,10 +1619,10 @@ describe("harness HTTP API", () => {
     expect(room.messages.find(
       (message: { id: string }) => message.id === "restarted-goal-card",
     )).toMatchObject({
-      text: "Goal failed: OpenMausBot restarted before this goal finished.",
+      text: "Goal failed: The service restarted before the result was confirmed. Check existing files and actions before resuming.",
       goalRun: {
         status: "failed",
-        detail: "OpenMausBot restarted before this goal finished.",
+        detail: "The service restarted before the result was confirmed. Check existing files and actions before resuming.",
         turnCount: 2,
         finishedAt: expect.any(Number),
       },
@@ -4146,7 +4146,7 @@ describe("harness HTTP API", () => {
         return { working, status: card?.goalRun?.status, detail: card?.goalRun?.detail, turnCount: card?.goalRun?.turnCount, rows: goalRows() };
       }, { timeout: 15_000 }).toEqual({
         working: false,
-        status: "completed",
+        status: "pending-review",
         detail: "Parker parked at the computer; the lead finished the goal directly.",
         turnCount: 3,
         rows: [[leadId, null, "completed", 1, null], [workerId, null, "failed", 1, null], [leadId, null, "completed", 1, null]],

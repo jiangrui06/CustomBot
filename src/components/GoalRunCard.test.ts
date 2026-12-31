@@ -27,6 +27,13 @@ function message(status: GroupGoalRunCardData["status"], detail?: string): Messa
 }
 
 describe("GoalRunCard", () => {
+  it("reports the complete failure count even when the recent tools all passed", () => {
+    const row = message("pending-review");
+    row.goalRun!.evidence = {turns: [], files: [], tools: [{messageId: "ok", name: "step", ok: true}], failedToolCount: 32, truncated: true};
+    const html = renderToStaticMarkup(createElement(GoalRunCard, {message: row}));
+    expect(html).toContain("Some tools reported failures");
+    expect(html).toContain("32");
+  });
   it("shows failed tool evidence and registered attachments without claiming independent verification",()=>{
     const row=message("completed");row.goalRun!.responsibleName="Worker";row.goalRun!.evidence={turns:[{turnId:"one",member:"Worker",outcome:"provider_failed"}],tools:[{messageId:"tool",name:"test command",ok:false,output:"1 test failed"}],files:[{messageId:"file",name:"result.txt"}],truncated:false};
     const markup=renderToStaticMarkup(createElement(GoalRunCard,{message:row,onEvidence:()=>{}}));expect(markup).toContain("Turn failed");expect(markup).not.toContain("provider_failed");expect(markup).toContain("Tool returned failure");expect(markup).toContain("1 test failed");expect(markup).toContain("result.txt");expect(markup).toContain("not disk verification");
@@ -44,7 +51,8 @@ describe("GoalRunCard", () => {
   });
 
   it.each([
-    ["completed", "Completed"],
+    ["completed", "Reported complete"],
+    ["pending-review", "Awaiting review"],
     ["needs-input", "Needs your input"],
     ["blocked", "Blocked"],
     ["limit-reached", "Turn limit reached"],

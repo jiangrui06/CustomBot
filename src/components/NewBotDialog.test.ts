@@ -199,6 +199,26 @@ describe("bot draft dialog", () => {
     for (const other of [start, null]) expect(line(other, { instanceId: "claude", model: "opus" })).toBe("");
   });
 
+  it("keeps the draft through same-tick close, cancel and duplicate clicks until save settles", async () => {
+    fixture.ready = true;
+    const held = Promise.withResolvers<never>();
+    fixture.create.mockReturnValueOnce(held.promise);
+    const buttons = render().nodes.filter(node => node.type === "button");
+    const submit = buttons.at(-1)!.props.onClick!;
+    const cancel = buttons.at(-2)!.props.onClick!;
+    const close = buttons.find(node => node.props["aria-label"] === "Close")!.props.onClick!;
+    submit();
+    submit();
+    cancel();
+    close();
+    held.reject(new Error("Name already exists"));
+    await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalledWith({ type: "botCreationPending", on: false }));
+    expect(fixture.create).toHaveBeenCalledOnce();
+    expect(fixture.close).not.toHaveBeenCalled();
+    cancel();
+    expect(fixture.close).toHaveBeenCalledOnce();
+  });
+
   it("can cancel a loading draft without creating or deleting a bot", () => {
     const result = render();
     result.nodes.find(node => node.type === "button" && node.props["aria-label"] === "Close")!.props.onClick!();

@@ -71,10 +71,8 @@ const AFTER_RESET_MS = 60_000;
 const DAY_MS = 24 * 60 * 60_000, WEEK_MS = 7 * DAY_MS;
 /** startTurn's codes for a bot or thread that is busy for now. */
 const BUSY_CODES = new Set(["thread_busy", "thread_limit", "workspace_busy", "settling"]);
-/** Stop reasons of a turn someone ended on purpose (Stop, a typed "stop", a settings change that cut it short), the AI
- * declined, or a tool call the person denied or that failed after its corrective rounds: a second start would undo or
- * repeat it. */
-const NOT_RETRIED_STOPS = new Set(["cancelled", "interrupted", "refusal", "tool_error"]);
+/** Restarting could undo a stop, repeat an earlier tool's side effects, or hit the same input or output limit. */
+const NOT_RETRIED_STOPS = new Set(["cancelled", "interrupted", "refusal", "tool_error", "incomplete_action", "max_tokens", "request_too_large"]);
 /** What the provider answered for a reason a second start would meet again. */
 const REFUSED_KINDS = new Set(["refused", "tool_schema", "tool_count"]);
 const OWNER_CAUSES = new Set<RoutineOwnerCause>(["signed_out", "credits", "usage_limit", "setup"]);

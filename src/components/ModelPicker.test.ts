@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppState, Bot, InstanceInfo } from "@/state/store";
 import type { EffortLevel } from "../../shared/wire";
+import { modelSwitchGuard } from "../../shared/model-switch-guard";
 import { Select } from "./Select";
 
 // The store module touches window and localStorage at import time, so it is stubbed to render under the node
@@ -28,6 +29,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 
 const { EffortRow, ModelPicker, ModelVariantRow } = await import("./ModelPicker");
+const { initialState, reducer } = await import("@/state/store");
 const { ClaudeAccountSelect, ModelEngineRail } = await import("./ModelPickerFull");
 const { modelSelectionForPick } = await import("@/lib/model-choices");
 
@@ -72,6 +74,38 @@ function renderEffort(instances: InstanceInfo[], effort?: EffortLevel): string {
 }
 
 describe("EffortRow", () => {
+  it("edits default reasoning without taking over an independently pinned conversation", () => {
+    fixture.instances = [{ ...engine(["low", "high"]), connectionRevision: "account-1" }];
+    const before = bot("low");
+    const pinned = { threadId: before.threadId, createdAt: 1, title: "Independent", followsBotModel: false,
+      modelSelection: { instanceId: "other", model: "independent" } };
+    before.tasks = [pinned, { ...pinned, threadId: "follows", followsBotModel: true, modelSelection: before.modelSelection }];
+    const next = { ...before.modelSelection, effort: "high" as const };
+    const row = EffortRow({ bot: before, compact: true })!;
+    const select = Children.toArray(row.props.children).at(-1) as ReactElement<{ onChange: (event: ChangeEvent<HTMLSelectElement>) => void }>;
+    select.props.onChange({ target: { value: "high" } } as ChangeEvent<HTMLSelectElement>);
+    const action = fixture.dispatch.mock.lastCall![0];
+    const edited = reducer({ ...initialState, bots: [before] }, action).bots[0]!;
+    expect(edited.tasks![0]).toEqual(pinned);
+    expect(edited.tasks![1]!.modelSelection).toEqual(next);
+    expect(edited.modelSelection).toEqual(next);
+    expect(action).toMatchObject({ type: "setModel", threadId: before.threadId, updateBotDefault: true, keepThreadModels: true,
+      switchGuard: modelSwitchGuard(() => "account-1", before, before, next, true) });
+  });
+
+  it("guards effort changes against the rendered model, defaults and account", () => {
+    fixture.instances = [{ ...engine(["high"]), connectionRevision: "account-1" }];
+    const before = bot("low");
+    const next = { ...before.modelSelection, effort: "high" as const };
+    const row = EffortRow({ bot: before, threadId: before.threadId, updateBotDefault: true, compact: true })!;
+    const select = Children.toArray(row.props.children).at(-1) as ReactElement<{ onChange: (event: ChangeEvent<HTMLSelectElement>) => void }>;
+    select.props.onChange({ target: { value: "high" } } as ChangeEvent<HTMLSelectElement>);
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({
+      type: "setModel", botId: before.id, threadId: before.threadId, selection: next, updateBotDefault: true,
+      switchGuard: modelSwitchGuard(() => "account-1", before, before, next, true),
+    });
+  });
+
   it("uses a compact dropdown without changing scope or conflating None with Default", () => {
     fixture.instances = [engine(["none", "low", "high"])];
     const row = EffortRow({ bot: bot("high"), threadId: "independent-thread", updateBotDefault: true, compact: true })!;
@@ -178,6 +212,22 @@ describe("OpenCode model variants", () => {
   beforeEach(() => { fixture.instances = [opencode()]; fixture.modelVariantSessions = {}; fixture.dispatch.mockClear(); });
   const render = (variant?: string) => renderToStaticMarkup(createElement(ModelVariantRow, { bot: selected(variant), threadId: "thread-atlas" }));
 
+  it("guards variant picks and clearing against the model shown before the click", () => {
+    fixture.instances = [{ ...opencode(), connectionRevision: "account-2" }];
+    const before = selected("default");
+    const row = ModelVariantRow({ bot: before, threadId: before.threadId, compact: true })!;
+    const label = Children.toArray(row.props.children)[0] as ReactElement<{ children: ReactNode }>;
+    const select = Children.toArray(label.props.children).at(-1) as ReactElement<{ onChange: (event: ChangeEvent<HTMLSelectElement>) => void }>;
+    for (const [value, variant] of [["1", "minimal"], ["unset", undefined]] as const) {
+      const next = selected(variant).modelSelection;
+      select.props.onChange({ target: { value } } as ChangeEvent<HTMLSelectElement>);
+      expect(fixture.dispatch).toHaveBeenLastCalledWith({
+        type: "setModel", botId: before.id, threadId: before.threadId, selection: next,
+        switchGuard: modelSwitchGuard(() => "account-2", before, before, next, false),
+      });
+    }
+  });
+
   it("keeps opaque variant ids and omission distinct in the compact dropdown", () => {
     const row = ModelVariantRow({ bot: selected("default"), threadId: "thread-atlas", compact: true })!;
     const label = Children.toArray(row.props.children)[0] as ReactElement<{ children: ReactNode }>;
@@ -275,7 +325,7 @@ describe("OpenCode model variants", () => {
     const row = ModelVariantRow({ bot: selected(), updateBotDefault: true })!;
     const group = Children.toArray(row.props.children).at(-1) as ReactElement<{ children: ReactNode }>;
     (Children.toArray(group.props.children)[1] as ReactElement<{ onClick: () => void }>).props.onClick();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: "atlas", threadId: undefined, updateBotDefault: true,
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: "atlas", threadId: undefined, updateBotDefault: true, keepThreadModels: true,
       selection: { instanceId: "opencode", model: "provider/model", variant: "minimal" } });
   });
 

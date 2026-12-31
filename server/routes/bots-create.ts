@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { creationRollbackTag } from "../bot-creation-guard.ts";
+import type { KnowledgeStore } from "../knowledge.ts";
+import { canonicalJson } from "../../shared/package-format.ts";
 import type { BotCreateResponse, WireBot } from "../../shared/wire.ts";
 import { freshLook } from "../bot-look.ts";
 import { LINK_PREFIX } from "../bot-link/protocol.ts";
@@ -26,6 +30,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export type ModelSelectionCheck = { ok: true; selection: ModelSelection } | ({ ok: false; status: number } & ServerErrorBody);
 
 export interface BotCreateRouteDeps {
+  knowledge?: Pick<KnowledgeStore, "bound" | "archives">;
   store: Store;
   cfg: AppConfig;
   presetStore: Pick<PresetStore, "resolve">;
@@ -56,6 +61,11 @@ export interface BotCreateRouteDeps {
   /** The Chief of Staff of a scope changed: these bots' flags did. */
   chiefChanged?(changed: readonly BotRecord[]): void;
 }
+
+const creationDigest = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
+const initialBot = (bot: BotRecord) => creationDigest([
+  bot.id, bot.threadId, bot.name, bot.title, bot.description, bot.soulHash, bot.section, bot.modelSelection,
+]);
 
 const OWN_ID = /^[\w-]{8,128}$/;
 
@@ -118,6 +128,37 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         // The saved New bot defaults are an admin's choices, some of them an admin's alone to make.
         body = { ...body, useDefaults: false };
       }
+      // A lost response must not turn a retry into a second bot. Keep this separate
+      // from import IDs, which skip greeting and have their own collision rules.
+      const key = req.headers["idempotency-key"];
+      if (key !== undefined && (typeof key !== "string" || !/^[\w-]{20,128}$/.test(key))) {
+        return json(res, 400, { error: "Invalid Idempotency-Key" });
+      }
+      const receipt = key && {
+        key: creationDigest(key),
+        request: creationDigest([auth.kind, auth.kind === "session" ? auth.session.id : auth.companionDevice, body]),
+      };
+      const respond = (bot: BotRecord, status: 200 | 201, warnings: string[] = []) => json(res, status, {
+        ...(status === 200 ? { replayed: true as const } : receipt ? { rollbackTag: creationRollbackTag(bot.id, store, routines, deps.knowledge) } : {}),
+        ...(warnings.length ? { warnings } : {}), ...(deps.paused(bot.id) ? { paused: true } : {}),
+        bot: {
+          ...wireBot(bot),
+          messages: store.messagesFor(bot.threadId),
+          activeLeafId: store.activeLeaf(bot.threadId),
+        },
+      } satisfies BotCreateResponse<ReturnType<typeof store.messagesFor>[number]>);
+      const replay = () => {
+        if (!receipt) return undefined;
+        const existing = store.bots.find(item => item.creationReceipt?.key === receipt.key);
+        if (!existing) return undefined;
+        // Never attach a changed form, another caller, or an old setup to an edited bot.
+        if (existing.creationReceipt?.request !== receipt.request || existing.creationReceipt.initial !== initialBot(existing)) {
+          return () => json(res, 409, userError("serverError.bot.createChanged"));
+        }
+        return () => respond(existing, 200);
+      };
+      const previous = replay();
+      if (previous) return previous();
       const kept = keptBotIds(body, store);
       if ("error" in kept) return json(res, kept.error.includes("already") ? 409 : 400, { error: kept.error });
       const { id: _id, threadId: _threadId, ...rest } = body;
@@ -192,6 +233,9 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       let selection: ModelSelection;
       if (body.modelSelection === undefined) {
         selection = await defaultSelection();
+        // Another request can have committed while the default model was loading.
+        const concurrent = replay();
+        if (concurrent) return concurrent();
       } else {
         const checked = checkedModelSelection(body.modelSelection, undefined, body.requireAvailableModel === true);
         if (!checked.ok) return json(res, checked.status, refusalBody(checked));
@@ -226,6 +270,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           voiceNoteEveryReply: ordinary.voiceNoteEveryReply ?? undefined,
           autoApprove: ordinary.approvalMode === "auto",
         });
+        if (receipt) made.creationReceipt = { ...receipt, initial: initialBot(made) };
       } });
       const createdRoutines: Array<{ id: string; enabled: boolean }> = [];
       try {
@@ -280,14 +325,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         catch { warnings.push(`Bot created; routine ${routine.id} could not be activated.`); }
       }
       deps.personaliseSetupCard?.(bot);
-      return json(res, 201, {
-        ...(warnings.length ? { warnings } : {}), ...(deps.paused(bot.id) ? { paused: true } : {}),
-        bot: {
-          ...wireBot(bot),
-          messages: store.messagesFor(bot.threadId),
-          activeLeafId: store.activeLeaf(bot.threadId),
-        },
-      } satisfies BotCreateResponse<ReturnType<typeof store.messagesFor>[number]>);
+      return respond(bot, 201, warnings);
     }
     return PASS;
   };
