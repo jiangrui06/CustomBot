@@ -3,5 +3,10 @@
     "installer": "1987f7170705ec79aa182009e176d251a0a9a4a56cf4387ba5eb463b97e5c72d",
     "blockmap": "a685e930523aa999763a18f6625d6dc1e08d774c749ede9b4924ca8ae90771db",
     "metadata": "df7de48274f5579fd2ab92edd3b1ce8504d4746bb715bc66e110120bd6f5c0f8"
+  },
+  "0.1.6": {
+    "installer": "d56c5b0e432bc74584e9f3643ea03d279f9e448409d8a4ca0bdcdb21e87bf6bb",
+    "blockmap": "43742d16d44a40006d2715eda89fa65f9b4d682357ebeedd4fd83b61bc81433a",
+    "metadata": "89fede5ad4c3c992e9de6605b272a0900167d175eccfacfdc8cb6efd35191879"
   }
 }
