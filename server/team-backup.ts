@@ -75,7 +75,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       activeLeafId: store.activeLeaf(task.threadId),
       messages: store.messagesFor(task.threadId).map((message) => ({
         id: message.id, role: message.role, ...messageText(message), at: message.at,
-        parentId: message.parentId ?? null, replyToId: message.replyToId,
+        parentId: message.parentId ?? null, replyToId: message.replyToId, roomTopicId: message.roomTopicId,
+        ...(message.kind === "digest" && message.role === "bot" ? { digestSummary: true as const } : {}),
         from: message.from, peerPost: message.peerPost, ...(message.serverCard ? { serverCard: true as const } : {}),
       })),
     }));
@@ -165,10 +166,11 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
   const restore = (task: BackupTask, threadId: string) => {
     const ids = new Map(task.messages.map((message) => [message.id, newId()]));
     const messages: Message[] = task.messages.map((message) => ({
-      id: ids.get(message.id)!, kind: "text", role: message.role, text: message.text, at: message.at,
+      id: ids.get(message.id)!, kind: message.digestSummary ? "digest" : "text", role: message.role, text: message.text, at: message.at,
       ...(message.from && !botIds.has(message.from.botId) ? {} : restoredGoalWords(message)),
       parentId: message.parentId ? ids.get(message.parentId)! : null,
       replyToId: message.replyToId ? ids.get(message.replyToId) : undefined,
+      roomTopicId: message.roomTopicId ? ids.get(message.roomTopicId) : undefined,
       // A removed sender keeps its name in the text, never a link to an unrelated local bot with a colliding key.
       ...(message.from && botIds.has(message.from.botId)
         ? { from: { ...message.from, botId: botIds.get(message.from.botId)! } }

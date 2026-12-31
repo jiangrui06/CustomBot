@@ -458,7 +458,11 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   className?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState<PreviewImage | null>(null);
+  const gallery = useRef<HTMLElement>(null);
+  const [selection, setSelection] = useState<{ image: PreviewImage; dialog: HTMLDialogElement | null } | null>(null);
+  const selected = selection?.image;
+  // A native modal makes the rest of the document inert, including body portals.
+  const showImage = (image: PreviewImage) => setSelection({ image, dialog: gallery.current?.closest("dialog") ?? null });
   const items = useMemo(() => {
     const seen = new Set<string>();
     const result: GalleryItem[] = [];
@@ -494,7 +498,8 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   const previews = items.flatMap((item) => item.kind === "image" ? [item.image] : []);
   const label = items.length === 1 ? t("attach.gallerySingle") : t("attach.galleryCount", { count: items.length });
   const dialog = selected && previews.some((image) => image.src === selected.src) && (
-    <AttachmentPreviewDialog image={selected} images={previews} initialIndex={previews.findIndex((image) => image.src === selected.src)} onClose={() => setSelected(null)} />
+    <AttachmentPreviewDialog image={selected} images={previews} initialIndex={previews.findIndex((image) => image.src === selected.src)}
+      portalTarget={selection?.dialog} onClose={() => setSelection(null)} />
   );
 
   if (beneath) {
@@ -502,12 +507,12 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
     const videos = shown.filter((item) => item.kind === "video");
     const rest = shown.filter((item) => item.kind === "file" || item.kind === "audio");
     return (
-      <section aria-label={label} className={cn("mt-2.5 flex max-w-full flex-col items-start gap-2 text-start whitespace-normal", className)}>
+      <section ref={gallery} aria-label={label} className={cn("mt-2.5 flex max-w-full flex-col items-start gap-2 text-start whitespace-normal", className)}>
         {thumbs.length > 0 && (
           <div className="flex max-w-full flex-wrap gap-2">
             {thumbs.map((item) => item.kind === "image" && (
               <div key={item.key} className="min-w-0" title={item.image.name} {...reveal.targetProps(item.source)}>
-                <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={() => setSelected(item.image)} className="h-24 w-auto max-w-48 rounded-2xl border-0" />
+                <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={() => showImage(item.image)} className="h-24 w-auto max-w-48 rounded-2xl border-0" />
               </div>
             ))}
           </div>
@@ -537,12 +542,12 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   }
 
   return (
-    <section aria-label={label} className={cn("mb-1.5 w-[min(34rem,70vw)] max-w-full space-y-1.5 text-left whitespace-normal", className)}>
+    <section ref={gallery} aria-label={label} className={cn("mb-1.5 w-[min(34rem,70vw)] max-w-full space-y-1.5 text-left whitespace-normal", className)}>
       {media.length > 0 && (
         <div className={cn("grid gap-2", media.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
           {media.map((item) => item.kind === "image" ? (
             <div key={item.key} className="min-w-0" title={item.image.name} {...reveal.targetProps(item.source)}>
-              <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={() => setSelected(item.image)} className="max-h-72 rounded-2xl border-0 bg-transparent" />
+              <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={() => showImage(item.image)} className="max-h-72 rounded-2xl border-0 bg-transparent" />
             </div>
           ) : item.kind === "video" && message ? (
             <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment file={item.file} message={message} /></span>

@@ -151,6 +151,7 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
   parentId?: string | null;
   editVersionIds?: string[];
   replyToId?: string;
+  roomTopicId?: string;
   sendId?: string;
   from?: { botId: string; name: string; color: MausColor };
   peerAsk?: { botId: string; name: string; unattended?: boolean };

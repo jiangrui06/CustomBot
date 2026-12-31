@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { activeLocale, t } from "@/lib/i18n";
-import { api } from "@/state/store";
+import { useBotEditor } from "./BotEditorContext";
 import type { ToolBudget } from "../../../shared/tool-budget";
 
 export function ToolBudgetView({ budget }: { budget: ToolBudget & { limit: number } }) {
@@ -20,14 +20,16 @@ export function ToolBudgetView({ budget }: { budget: ToolBudget & { limit: numbe
 
 /** The bot's last turn on an AI with a tool limit; nothing before one ran. Read again when a turn ends. */
 export function ToolBudgetLine({ botId, busy }: { botId: string; busy: boolean }) {
-  const [budget, setBudget] = useState<ToolBudget | null>(null);
+  const { draft, request } = useBotEditor();
+  const [last, setLast] = useState<{ botId: string; budget: ToolBudget | null }>();
+  const budget = !draft && last?.botId === botId ? last.budget : null;
   useEffect(() => {
-    if (busy) return;
+    if (draft || busy) return;
     let current = true;
-    api(`/api/bots/${encodeURIComponent(botId)}/tool-budget`)
-      .then((result: { budget?: ToolBudget | null }) => { if (current) setBudget(result.budget ?? null); })
-      .catch(() => { if (current) setBudget(null); });
+    request(`/api/bots/${encodeURIComponent(botId)}/tool-budget`)
+      .then((result: { budget?: ToolBudget | null }) => { if (current) setLast({ botId, budget: result.budget ?? null }); })
+      .catch(() => { if (current) setLast(undefined); });
     return () => { current = false; };
-  }, [botId, busy]);
+  }, [botId, busy, draft, request]);
   return budget?.limit != null ? <ToolBudgetView budget={{ ...budget, limit: budget.limit }} /> : null;
 }

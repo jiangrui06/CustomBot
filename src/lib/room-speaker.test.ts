@@ -20,6 +20,14 @@ function tool(id: string, from: { botId: string; name: string; color: "blue" | "
 }
 
 describe("room speaker labels", () => {
+  it("names the lead again after another member's handoff result", () => {
+    const items = groupActivityRuns([
+      text("a", "bot", "I will check", ada),
+      { ...tool("b", kai), roomRequest: { phase: "result", id: "request" } },
+      text("c", "bot", "Here is the summary", ada),
+    ]);
+    expect(botTextShowsSpeaker(items, items.length - 1)).toBe(true);
+  });
   it("names the first bot bubble after the person, and not the next one from the same bot", () => {
     const items = groupActivityRuns([
       text("u", "user", "hello"),

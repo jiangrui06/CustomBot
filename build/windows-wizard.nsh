@@ -43,7 +43,74 @@ Function VerifyCustomBotDirectory
     FindClose $0
   done:
 FunctionEnd
+
+; Explorer may cache CustomBot.exe,0 across an upgrade. Move only our default
+; links to the installed DisplayIcon file. Editing the existing ShellLink
+; retains its AppUserModelID, arguments, hotkey and window preferences.
+!include "Win\COM.nsh"
+Function CustomBotMigrateIcon
+  Exch $5
+  System::Store "S"
+  ; Missing files return -1. Also skip read-only, directory and reparse entries.
+  System::Call 'kernel32::GetFileAttributesW(w r5) i.r2'
+  IntOp $2 $2 & 0x411
+  StrCmp $2 0 0 done
+
+  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLinkW} r0 ""
+  StrCmp $0 0 done
+  ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+  StrCmp $1 0 releaseLink
+  ${IPersistFile::Load} $1 '(r5,0).r2'
+  StrCmp $2 0 0 releaseFile
+  ; SLGP_RAWPATH: compare the saved target without resolving or launching it.
+  ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,4).r2'
+  StrCmp $2 0 0 releaseFile
+  StrCmp $3 $appExe 0 releaseFile
+  ${IShellLink::GetIconLocation} $0 '(.r3,${NSIS_MAX_STRLEN},.r4).r2'
+  StrCmp $2 0 0 releaseFile
+  StrCmp $3 $appExe 0 releaseFile
+  StrCmp $4 0 0 releaseFile
+
+  ${IShellLink::SetIconLocation} $0 '("$INSTDIR\uninstallerIcon.ico",0).r2'
+  StrCmp $2 0 0 releaseFile
+  ${IPersistFile::Save} $1 '(r5,1).r2'
+  releaseFile:
+    ${IUnknown::Release} $1 ""
+  releaseLink:
+    ${IUnknown::Release} $0 ""
+  done:
+    System::Store "L"
+    Pop $5
+FunctionEnd
 !endif
+!macroend
+
+!macro CustomBotRefreshIcon item
+  ${If} ${FileExists} "${item}"
+    ; SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT
+    System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x00002005, w "${item}", p 0)'
+  ${EndIf}
+!macroend
+
+!macro CustomBotUpdateLink link
+  ${If} ${FileExists} "$INSTDIR\uninstallerIcon.ico"
+    Push "${link}"
+    Call CustomBotMigrateIcon
+  ${EndIf}
+  !insertmacro CustomBotRefreshIcon "${link}"
+!macroend
+
+!macro customInstall
+  !insertmacro CustomBotRefreshIcon "$appExe"
+  !insertmacro CustomBotRefreshIcon "$INSTDIR\uninstallerIcon.ico"
+  !ifndef DO_NOT_CREATE_START_MENU_SHORTCUT
+    !insertmacro CustomBotUpdateLink "$newStartMenuLink"
+  !endif
+  !ifndef DO_NOT_CREATE_DESKTOP_SHORTCUT
+    ${IfNot} ${isNoDesktopShortcut}
+      !insertmacro CustomBotUpdateLink "$newDesktopLink"
+    ${EndIf}
+  !endif
 !macroend
 
 !macro customUnWelcomePage

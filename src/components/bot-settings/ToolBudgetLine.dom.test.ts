@@ -13,6 +13,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, api: (path: string) => { fixture.asked.push(path); return Promise.resolve({ budget: fixture.budget }); } };
 });
 
+const { BotEditorContext } = await import("./BotEditorContext");
 const { ToolBudgetLine } = await import("./ToolBudgetLine");
 
 let host: HTMLDivElement;
@@ -46,6 +47,22 @@ describe("a bot's tool budget", () => {
     expect(fixture.asked).toEqual(["/api/bots/scout/tool-budget"]);
     expect(host.querySelector("[data-tool-budget]")?.firstElementChild?.textContent).toBe("Its last turn listed 127 of the 128 tools its AI takes at once.");
     expect(host.querySelector("[data-tool-budget-searched]")?.textContent).toBe("Found through tool search instead: sogni and context7");
+  });
+
+  it("never asks for a last turn in the creation editor or shows another bot's count", async () => {
+    fixture.budget = { limit: 128, listed: 15, servers: [] };
+    render();
+    await settle();
+    expect(host.querySelector("[data-tool-budget]")).not.toBeNull();
+    const request = vi.fn();
+    flushSync(() => root.render(createElement(BotEditorContext.Provider, { value: { draft: true, request } },
+      createElement(ToolBudgetLine, { botId: "draft-new", busy: false }))));
+    await settle();
+    expect(request).not.toHaveBeenCalled();
+    expect(fixture.asked).toEqual(["/api/bots/scout/tool-budget"]);
+    expect(host.querySelector("[data-tool-budget]")).toBeNull();
+    flushSync(() => root.render(createElement(ToolBudgetLine, { botId: "other", busy: true })));
+    expect(host.querySelector("[data-tool-budget]")).toBeNull();
   });
 
   it("shows nothing when the bot's AI takes any number of tools", async () => {

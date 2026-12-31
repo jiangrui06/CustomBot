@@ -64,6 +64,32 @@ describe("default skin", () => {
     expect(values.get("omb-skin")).toBe("meadow");
   });
 
+  it("restores Lakeside only after selection, then releases it when switching back to System", async () => {
+    await boot();
+    const skins = await import("./skins");
+    skins.applySkin("lakeside");
+    setOsDark(true);
+    expect(document.documentElement.dataset.skin).toBe("lakeside");
+    expect(await boot()).toMatchObject({ skin: "lakeside", stored: "lakeside" });
+
+    const [{ SkinPicker }, { SettingsLook }, { loadLocale }] = await Promise.all([
+      import("@/components/SkinPicker"), import("@/components/SettingsPrimitives"), import("./i18n"),
+    ]);
+    for (const [locale, label] of [["zh", "湖畔夜话"], ["zh-tw", "湖畔夜話"], ["en", "Lakeside"]] as const) {
+      await loadLocale(locale);
+      const picker = renderToStaticMarkup(createElement(SettingsLook.Provider, { value: true }, createElement(SkinPicker)));
+      const selected = picker.match(/<button[^>]*aria-checked="true"[^>]*>.*?<\/button>/)?.[0];
+      expect(selected).toContain('data-skin="lakeside"');
+      expect(selected).toContain(label);
+    }
+
+    (await import("./skins")).applySkinChoice("system");
+    expect(document.documentElement.dataset.skin).toBe("midnight");
+    setOsDark(false);
+    expect(document.documentElement.dataset.skin).toBe("daylight");
+    expect(values.get("omb-skin")).toBe("system");
+  });
+
   it("keeps an install that ran before in Midnight when nobody picked a skin", async () => {
     values.set("omb-skin", "midnight");
     expect(await boot()).toMatchObject({ skin: "midnight", stored: "midnight" });

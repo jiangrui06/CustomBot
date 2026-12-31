@@ -427,6 +427,55 @@ describe("additive portable team backups", () => {
     expect(answer).toMatchObject({ role: "user", kind: "text", text: "Looks right", replyToId: card.id });
   });
 
+  it("keeps inert turn summaries out of restored replies without guessing from a message prefix", () => {
+    const { store, routines, group } = fixture();
+    const task = store.createGroupTask(group.id, "Turn summaries", false)!;
+    const ask = store.appendMessage(task.threadId, { role: "user", kind: "text", text: "[digest] this is my actual message" });
+    store.appendMessage(task.threadId, { role: "bot", kind: "text", text: "Done", roomTopicId: ask.id });
+    store.appendMessage(task.threadId, { role: "bot", kind: "digest", text: "[digest] · tools: Write ×1" });
+    const backup = parseTeamBackup(JSON.parse(JSON.stringify(createTeamBackup(store, routines.listRoutines(), "History"))));
+    const restored = importTeamBackup(store, routines, backup, selection());
+    const imported = restored.groups[0].tasks!.find(row => row.title === task.title)!;
+    const messages = store.messagesFor(imported.threadId);
+    expect(messages.map(m => m.kind)).toEqual(["text", "text", "digest"]);
+    expect(messages[1].roomTopicId).toBe(messages[0].id);
+    expect(messages[2].text).toBe("[digest] · tools: Write ×1");
+    const history = backup.groups[0].tasks.find(row => row.key === task.threadId)!.messages;
+    history[0].digestSummary = true;
+    expect(() => parseTeamBackup(backup)).toThrow("invalid digest summary");
+    delete history[0].digestSummary;
+    history[1].digestSummary = true;
+    expect(() => parseTeamBackup(backup)).toThrow("invalid digest summary");
+  });
+
+  it("remaps member replies and nested quotes inside their original task, and still accepts older histories", () => {
+    const { store, routines, group, chief, scout } = fixture();
+    const task = store.createGroupTask(group.id, "Room discussion", false)!;
+    const ask = store.appendMessage(task.threadId, { role: "user", kind: "text", text: "Run the review" });
+    const from = (bot: typeof chief) => ({ botId: bot.id, name: bot.name, color: bot.color });
+    const note = store.appendMessage(task.threadId, { role: "bot", kind: "text", from: from(chief), text: "Checking", roomTopicId: ask.id });
+    store.appendMessage(task.threadId, { role: "bot", kind: "text", from: from(scout), text: "Checked", roomTopicId: ask.id });
+    const followUp = store.appendMessage(task.threadId, { role: "user", kind: "text", text: "Summary?", replyToId: note.id });
+    store.appendMessage(task.threadId, { role: "bot", kind: "text", text: "Done", roomTopicId: followUp.id });
+    const backup = parseTeamBackup(JSON.parse(JSON.stringify(createTeamBackup(store, routines.listRoutines(), "Room history"))));
+    const restored = importTeamBackup(store, routines, backup, selection());
+    const imported = restored.groups[0].tasks!.find(row => row.title === task.title)!;
+    const [root, first, second, next, last] = store.messagesFor(imported.threadId);
+    expect(root.id).not.toBe(ask.id);
+    expect(first.roomTopicId).toBe(root.id);
+    expect(second.roomTopicId).toBe(root.id);
+    expect(next.replyToId).toBe(first.id);
+    expect(last.roomTopicId).toBe(next.id);
+    expect(last.requestMessageId).toBeUndefined();
+    const history = backup.groups[0].tasks.find(row => row.key === task.threadId)!.messages;
+    history[1].roomTopicId = backup.groups[0].tasks.find(row => row.key !== task.threadId && row.messages.length)!.messages[0].id;
+    expect(() => parseTeamBackup(backup)).toThrow("invalid room topic");
+    history[1].roomTopicId = followUp.id;
+    expect(() => parseTeamBackup(backup)).toThrow("invalid room topic");
+    for (const message of history) delete message.roomTopicId;
+    expect(() => parseTeamBackup(backup)).not.toThrow();
+  });
+
   it("backs up room history even when old deletions left dangling memberships and routines", () => {
     const { store, routines, chief, scout, group } = fixture();
     const dm = store.createGroup("Old direct message", [chief.id, scout.id], true);

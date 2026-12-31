@@ -1,6 +1,7 @@
 import { SKIN_IDS } from "../../shared/app-settings";
 import { paintAuroraField } from "./aurora-field";
 import { syncBrowserChrome } from "./browser-chrome";
+import { tFromServer } from "./i18n";
 import { hasPriorRun } from "./prior-run";
 import { windowPrefChanged } from "./window-pref-changes";
 
@@ -27,6 +28,11 @@ export const SKINS: readonly Skin[] = [
   { id: "halloween", name: "Halloween", tagline: "Plum after dark, lit in pumpkin orange. Bats optional." },
   { id: "diwali", name: "Diwali", tagline: "Indigo night, lit in marigold and diya gold. Fireworks optional." },
   { id: "aurora", name: "Aurora", tagline: "Near-black, crossed by a band of green light. Glass on top." },
+  {
+    id: "lakeside",
+    get name() { return tFromServer("skins.name.lakeside", "Lakeside"); },
+    tagline: "Twilight over the lake, with warm gold on deep blue.",
+  },
 ];
 
 /** "system" follows the OS between the light and dark skins below; anything else pins one skin. */

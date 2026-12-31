@@ -1,10 +1,12 @@
 import { memo, useEffect, useMemo, useState } from "react";
+import { MessagesSquare } from "lucide-react";
 import { formattedReplyWidth, isFormattedReply, splitReplyBlocks } from "@/lib/formatted-reply";
 import { intlLocale, t } from "@/lib/i18n";
 import { useReactor } from "@/lib/cloud-guest";
 import { otherSpeaker } from "@/lib/own-profile";
 import { sameDrawnBots } from "@/lib/drawn-bots";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { canQuoteRoomText } from "@/lib/room-topics";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
@@ -48,6 +50,8 @@ interface RoomTextMessageProps {
   message: Message;
   members: Bot[];
   replyTarget?: Message;
+  onOpenTopic?: (messageId: string) => void;
+  linkedTopic?: boolean;
   emerging: boolean;
   eager: boolean;
   onReply: (message: Message) => void;
@@ -59,7 +63,8 @@ interface RoomTextMessageProps {
 }
 
 /** Members are drawn by name and look, and spoken in their voice. */
-const sameMembers = (a: readonly Bot[], b: readonly Bot[]) => a === b || (sameDrawnBots(a, b) && a.every((bot, index) => bot.voice === b[index]!.voice));
+const sameMembers = (a: readonly Bot[], b: readonly Bot[]) => a === b ||
+  (sameDrawnBots(a, b) && a.every((bot, index) => bot.voice === b[index]!.voice && bot.yourAccess === b[index]!.yourAccess));
 
 function sameRow(previous: RoomTextMessageProps, next: RoomTextMessageProps): boolean {
   const keys = Object.keys(next) as (keyof RoomTextMessageProps)[];
@@ -77,6 +82,8 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   message: row,
   members,
   replyTarget,
+  onOpenTopic,
+  linkedTopic,
   emerging,
   eager,
   onReply,
@@ -128,9 +135,20 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   const replyGroup = useMemo(() => !user && !isLiveReply(m) && botText.trim() ? replyAttachmentGroup(botText, m.attachments) : null, [user, m, botText]);
   const blocks = useMemo(() => simple && !user && !viewRaw && botText.trim() ? splitReplyBlocks(botText) : null, [simple, user, viewRaw, botText]);
   const tabled = Boolean(blocks?.some((block) => block.kind === "table"));
+  const canQuote = canReact && canQuoteRoomText(m) && !members.some(member => member.yourAccess === "view");
+  const quoteActions = replyAndCopy(() => onReply(m), user ? display : botText)
+    .filter(item => item.key !== "reply" || canQuote);
+  const topicLabel = t(linkedTopic ? "room.topic.heading" : "room.topic.open");
+  const topicAction = onOpenTopic && (linkedTopic || canQuote) && (
+    <button type="button" data-topic-open={m.id} className={messageActionClass}
+      aria-label={topicLabel} title={topicLabel} onClick={() => onOpenTopic(m.id)}>
+      <MessagesSquare size={16} aria-hidden="true" />
+    </button>
+  );
   const botActions = !user && (
-    <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...botMenu, ...forkAction]} contextItems={replyAndCopy(() => onReply(m), botText)}>
-      <ReplyAction onReply={() => onReply(m)} />
+    <MessageActions side="bot" forceOpen={viewRaw || speaking} menu={[...botMenu, ...forkAction]} contextItems={quoteActions}>
+      {canQuote && <ReplyAction onReply={() => onReply(m)} />}
+      {topicAction}
       {canReact && m.from && <ReactAction threadId={threadId} message={m} />}
       {botText && <CopyButton text={botText} className={messageActionClass} />}
       {botText && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
@@ -142,8 +160,9 @@ export const RoomTextMessage = memo(function RoomTextMessage({
       {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
       <div className={cn("flex w-full items-end gap-1.5", user ? "justify-end" : "justify-start")}>
         {user && (
-          <MessageActions side="user" menu={[...userMessageMenu({ messageId: m.id, pin }), ...forkAction]} contextItems={replyAndCopy(() => onReply(m), display)}>
-            <ReplyAction onReply={() => onReply(m)} />
+          <MessageActions side="user" menu={[...userMessageMenu({ messageId: m.id, pin }), ...forkAction]} contextItems={quoteActions}>
+            {canQuote && <ReplyAction onReply={() => onReply(m)} />}
+            {topicAction}
             {Boolean(display.trim()) && <CopyButton text={display} className={messageActionClass} />}
           </MessageActions>
         )}

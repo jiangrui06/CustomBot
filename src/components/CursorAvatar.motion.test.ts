@@ -3,7 +3,7 @@ import { act, createElement, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MausAvatar, type MausAvatarHandle, type MausAvatarProps } from "./Avatar";
+import { BotAvatar, MausAvatar, type MausAvatarHandle, type MausAvatarProps } from "./Avatar";
 import { mascotClock } from "./mascot-clock";
 import { BLINK_MS, MOTION, PoseBlend, REST_POSE, blinkOpenness, bodyPose, criticalSpring, loopSeed } from "./mascot-motion";
 
@@ -144,6 +144,65 @@ describe("loops", () => {
 });
 
 describe("CursorAvatar at rest and under the pointer", () => {
+  it.each([
+    { size: 17, colors: ["blue", "orange", "teal", "purple"] },
+    { size: 32, colors: ["cyan"] },
+    { size: 76, colors: ["pink"] },
+  ] as const)("tracks and blinks over the same illustrated artwork at $size px", ({ size, colors }) => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    act(() => root.render(createElement("button", null,
+      ...colors.map(color => createElement(BotAvatar, { key: color, bot: { color }, size, animated: false })))));
+    run(500);
+    const row = host.querySelector("button")!;
+    const images = [...row.querySelectorAll("image")];
+    const layers = [...row.querySelectorAll<SVGGElement>("[data-illustrated-eyes]")];
+    const pupils = [...row.querySelectorAll("[data-illustrated-pupil]")];
+    const apertures = [...row.querySelectorAll("[data-illustrated-aperture]")];
+    expect(layers).toHaveLength(colors.length);
+    expect(images).toHaveLength(colors.length);
+    expect(pupils).toHaveLength(colors.length * 2);
+    expect(apertures).toHaveLength(pupils.length);
+    for (const svg of svgs()) placeAt(svg, size);
+    const changes = watch();
+    run(1000);
+    expect(changes.attributes()).toEqual([]);
+    act(() => { row.dispatchEvent(pointer("pointerenter", 95, 110)); });
+    run(280);
+    for (const layer of layers) expect(Number(layer.style.opacity)).toBeGreaterThan(0.95);
+    for (const pupil of pupils) expect(pupil.getAttribute("transform")).toMatch(/^translate\(-/);
+    act(() => { document.dispatchEvent(pointer("pointermove", 100 + size + 20, 112)); });
+    run(160);
+    for (const pupil of pupils) expect(pupil.getAttribute("transform")).toMatch(/^translate\(\d/);
+    let shut = false;
+    for (let n = 0; n < 30; n++) {
+      run(16);
+      if (apertures.every(eye => eye.getAttribute("transform")?.includes("scale(1 0.0"))) shut = true;
+    }
+    expect(shut).toBe(true);
+    for (const eye of apertures) expect(eye.getAttribute("transform")).toContain("scale(1 1.000)");
+    act(() => { row.dispatchEvent(pointer("pointerleave", 600, 100)); });
+    run(1500);
+    for (const layer of layers) expect(Number(layer.style.opacity)).toBe(0);
+    expect(mascotClock().pending()).toBe(0);
+    expect(changes.nodes()).toEqual([]);
+    changes.stop();
+  });
+
+  it.each(["touch", "reduced", "disabled"])("keeps the illustration still for %s", mode => {
+    reducedMotion = mode === "reduced";
+    render([{ color: "blue", size: 36, animated: false, trackPointer: mode !== "disabled" }]);
+    run(500);
+    const svg = svgs()[0]!;
+    placeAt(svg, 36);
+    const enter = mode === "touch" ? new PointerEvent("pointerenter", { pointerType: "touch" }) : pointer("pointerenter", 100, 120);
+    const changes = watch();
+    act(() => { svg.dispatchEvent(enter); });
+    run(1500);
+    expect(changes.attributes()).toEqual([]);
+    expect(mascotClock().pending()).toBe(0);
+    changes.stop();
+  });
+
   it.each([24, 36, 60, 86])("writes nothing at rest at %i px", (size) => {
     render([{ state: "idle", size }, { state: "happy", size, animated: false }]);
     run(500);

@@ -1149,6 +1149,68 @@
   --identity-chrome: #B3BAC4;
 }
 
+[data-skin="lakeside"] {
+  --code-color-scheme: dark;
+  --color-app: #101527;
+  --color-panel: #171c34;
+  --color-frame: var(--color-panel);
+  --color-raised: #2c324e;
+  --color-raised-hover: #383e59;
+  --color-composer: #191e37;
+  --color-composer-ring: #5a5f7c;
+  --color-card: #212640;
+  --color-menu: #202641;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #14182e;
+  --color-control: #303650;
+  --color-hairline: #464b67;
+
+  --color-ink: #fafbff;
+  --color-ink-secondary: #ced0e3;
+  --color-ink-tertiary: #b8bcd4;
+
+  --color-accent: #f4d6ac;
+  --color-accent-border: #dfb985;
+  --color-accent-text: #ffdaa8;
+  --color-focus: #ffdaa8;
+  --color-accent-ink: #241b18;
+  --color-bubble-user: #eeeafb;
+  --color-bubble-user-ink: #191a30;
+  --color-success: #80e3c4;
+  --color-danger: #ff8a9e;
+  --color-danger-ink: #310918;
+  --color-success-ink: #052e22;
+  --color-warning: #ffc674;
+  --color-scrollbar: #555c7d;
+  --color-maus-line: #fafbff;
+  --color-edge: #d7daff26;
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --tracking-ui: 0.012em;
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 15px;
+  --radius-3xl: 18px;
+  --radius-4xl: 22px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #da4f55;
+  --identity-orange: #E78531;
+  --identity-purple: #8f6ccf;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
 /* Every popover and menu in the menu tone, flat in Midnight and on a soft lift in Daylight. A popover's rim is its
    border, never a ring, so clearing box-shadow leaves the rim. */
 .popover-surface {
@@ -3607,7 +3669,7 @@ button:disabled.bg-danger {
   outline-offset: -1.5px;
 }
 :root,
-:is([data-skin="midnight"], [data-skin="foundry"], [data-skin="graphite"], [data-skin="dusk"], [data-skin="halloween"], [data-skin="diwali"], [data-skin="aurora"]) {
+:is([data-skin="midnight"], [data-skin="foundry"], [data-skin="graphite"], [data-skin="dusk"], [data-skin="halloween"], [data-skin="diwali"], [data-skin="aurora"], [data-skin="lakeside"]) {
   --radius-menu: 12px;
   --menu-shadow: 0 14px 32px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
 }

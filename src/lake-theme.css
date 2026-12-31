@@ -1,0 +1,71 @@
+/* The scene is local and belongs to the chat's existing, non-interactive backdrop.
+   Never put a filter on the scrolling transcript or the sidebar's overlay container. */
+@media (forced-colors: none) {
+  [data-skin="lakeside"][data-skin-preview] {
+    background: #101527 url("./assets/lakeside.png") right center / cover no-repeat;
+  }
+}
+
+@scope (:root[data-skin="lakeside"]:not([data-theme])) to ([data-skin]) {
+  /* Quotes, editable text and attachments inside the pale outgoing message need
+     the same ink reversal as its text. Keep optional per-bot colours intact. */
+  .bg-bubble-user:not(.user-bubble-colored) {
+    --color-ink: #191a30;
+    --color-ink-secondary: #41445e;
+    --color-ink-tertiary: #50536d;
+    --color-inset: #dedbed;
+    --color-panel: #f6f4ff;
+    --color-card: #f6f4ff;
+    --color-raised: #dad8ec;
+    --color-raised-hover: #cdcae1;
+    --color-control: #cdcae1;
+    --color-hairline: #83829b;
+    --color-accent: #40368c;
+    --color-accent-text: #40368c;
+    --color-accent-ink: #ffffff;
+    --color-focus: #40368c;
+    --color-danger: #8a173d;
+    --color-danger-ink: #ffffff;
+    --color-success: #145c47;
+    --color-success-ink: #ffffff;
+  }
+
+  @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+    [data-look="chat"] > [data-look="chat-backdrop"] {
+      background:
+        linear-gradient(110deg, #06102870, #0b0d257d 47%, #14102730),
+        url("./assets/lakeside.png") 78% center / cover no-repeat;
+    }
+    [data-look="chat"] .glass-bar[data-glass-bar="top"]::before {
+      background: #10152bbc;
+      backdrop-filter: blur(20px) saturate(125%);
+    }
+    [data-look="chat"] [data-look="chat-header"] {
+      background-color: transparent;
+    }
+    [data-look="chat"] [data-composer-backdrop] {
+      background: linear-gradient(transparent, #0e142a75);
+    }
+    [data-look="chat"] [data-look="composer"] {
+      background: #12152dd9;
+      border-color: #ffffff47;
+      backdrop-filter: blur(18px);
+    }
+    [data-look="chat"] [data-look="composer"]:focus-within {
+      border-color: var(--color-focus);
+    }
+    [data-look="chat"] [data-look="bot-bubble"] {
+      background: #131632d6;
+      border: 1px solid #ffffff27;
+      border-radius: 4px 15px 15px;
+      box-shadow: 0 4px 12px #02052918;
+    }
+    [data-look="chat"] .chat-column .bot-identity {
+      color: var(--color-ink);
+      text-shadow: 0 1px 5px #07091c;
+    }
+    [data-workspace-nav]:not([data-workspace-nav="phone"]) {
+      background: linear-gradient(165deg, #11162d, #1f2444 65%, #131932);
+    }
+  }
+}

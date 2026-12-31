@@ -15,7 +15,7 @@ import {
 } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useStoreRef } from "@/state/store-ref"; import { localSystemVoiceActive } from "@/lib/local-voice";
-import { RoomTextMessage } from "./RoomTextMessage";
+import { RoomTopicRow, useRoomTopics, type RoomTopicActions } from "./RoomTopicPanel";
 import { BotAvatar } from "./Avatar";
 import { ScreenFrame } from "./ScreenFrame";
 import { RoomHoldsBanner } from "./RoomHoldsBanner";
@@ -132,6 +132,8 @@ export const Transcript = memo(function Transcript({
   unreadDividerId = null,
   unreadDividerFading = false,
   onReply,
+  topics,
+  onOpenTopic,
 }: {
   group: Group;
   members: Bot[];
@@ -143,7 +145,7 @@ export const Transcript = memo(function Transcript({
   unreadDividerId?: string | null;
   unreadDividerFading?: boolean;
   onReply: (message: Message) => void;
-}) {
+} & RoomTopicActions) {
   const dispatch = useStoreDispatch(), store = useStoreRef(), config = useStoreSelector((s) => s.config), focus = useStoreSelector((s) => s.focusMessage);
   const phone = useMediaQuery(PHONE_LAYOUT);
   const showThreads = useShowThreads();
@@ -187,9 +189,10 @@ export const Transcript = memo(function Transcript({
   const focusedId = focus && !focus.consumed && focus.threadId === group.threadId ? focus.messageId : null;
   const byId = useMemo(() => new Map(transcript.map((message) => [message.id, message])), [transcript]);
   const textRow = (message: Message, emerging: boolean, eager: boolean) => (
-    <RoomTextMessage groupId={group.id} threadId={group.threadId} dm={Boolean(group.dm)} pinned={group.pinnedMessageId === message.id} working={roomBusy}
+    <RoomTopicRow groupId={group.id} threadId={group.threadId} dm={Boolean(group.dm)} pinned={group.pinnedMessageId === message.id} working={roomBusy}
       message={message} members={members} replyTarget={message.replyToId ? byId.get(message.replyToId) : undefined}
-      emerging={emerging} eager={eager} onReply={onReply} canReact={canReact} phone={phone} locale={locale} localVoice={localVoice} />
+      topics={topics} onOpenTopic={onOpenTopic} emerging={emerging} eager={eager}
+      onReply={onReply} canReact={canReact} phone={phone} locale={locale} localVoice={localVoice} />
   );
   const unreadIds = useMemo(() => unreadMessageIds(messages, unreadDividerId), [messages, unreadDividerId]);
   let dividerPlaced = false;
@@ -709,6 +712,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   const threadSpeakerId = roomThreadSpeakerId(group, group.threadId);
   const threadSpeaker = threadSpeakerId ? members.find((b) => b.id === threadSpeakerId) : undefined;
   const setupPending = !remoteClient && roomNeedsSetup(group);
+  const { topics, onOpenTopic, panel: topicPanel } = useRoomTopics(group, members, inForkPanel || setupPending, selectReply);
   const advancedMode = useAdvancedMode();
   const simpleHeader = simpleRoomHeader({ advanced: advancedMode, remoteClient, group, setupPending });
 
@@ -795,7 +799,8 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   useEffect(() => setMembersOpen(false), [group.id]);
 
   return (
-    <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
+    <>
+    <main data-look="chat" data-room-chat="" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
       <ChatBackdrop /><GroupCallOverlay group={group} members={members} />
       {membersOpen && !remoteClient && !group.dm && (
         <ManageMembersPanel group={group} onClose={closeMembers} triggerRef={membersTriggerRef} />
@@ -909,6 +914,8 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
             unreadDividerId={unreadDivider.messageId}
             unreadDividerFading={unreadDivider.fading}
             onReply={selectReply}
+            topics={topics}
+            onOpenTopic={onOpenTopic}
           />
           {laterCount > 0 && (
             <div className="flex justify-center">
@@ -985,5 +992,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
       </div>
       </GlassScrollFrame>
     </main>
+    {topicPanel}
+    </>
   );
 }

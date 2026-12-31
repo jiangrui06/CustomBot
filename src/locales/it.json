@@ -5297,7 +5297,7 @@
   "room.responder.autoOptionOff": "Auto",
   "room.responder.jevOffHint": "Il modello decisionale è disattivato, quindi {name} risponde ai messaggi semplici in questa stanza Auto.",
   "room.responder.jevOffOpen": "Attiva il modello decisionale",
-  "room.chiefAbsent.hint": "{name}, il tuo Capo di Stato Maggiore, non è in questa stanza, quindi il lavoro assegnato qui viene eseguito al livello di approvazione di ciascun bot.",
+  "room.chiefAbsent.hint": "{name} non è in questo gruppo. Ogni assistente usa le proprie impostazioni di approvazione per le attività assegnate.",
   "room.chiefAbsent.add": "Aggiungi {name}",
   "room.holds.banner": "Fermati da te: {names}. Menziona un bot con @ oppure scrivi resume per riattivarlo.",
   "room.holds.resume": "Riprendi {name}",

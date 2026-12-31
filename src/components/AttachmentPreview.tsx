@@ -449,17 +449,14 @@ export function OutsideWorkspaceFile({ filePath, standalone = false }: { filePat
   );
 }
 
-export function AttachmentPreviewDialog({
-  image,
-  images,
-  initialIndex = 0,
-  onClose,
-}: {
+export function AttachmentPreviewDialog(props: {
   image: PreviewImage;
   images?: PreviewImage[];
   initialIndex?: number;
+  portalTarget?: HTMLDialogElement | null;
   onClose: () => void;
 }) {
+  const { image, images, initialIndex = 0, portalTarget, onClose } = props;
   const items = images?.length ? images : [image];
   const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), items.length - 1));
   const current = items[index] ?? image;
@@ -642,7 +639,7 @@ export function AttachmentPreviewDialog({
         </div>
       </div>
     </div>,
-    document.body,
+    portalTarget ?? document.body,
   );
 }
 

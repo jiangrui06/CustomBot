@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { parse } from "yaml";
+import { checkEmbeddedIcons, checkWebIcons, checkWindowsIcons } from "./windows-icons.mjs";
 
 const require = createRequire(import.meta.url);
 const json = path => JSON.parse(readFileSync(path, "utf8"));
@@ -151,7 +152,9 @@ async function build() {
   if (!start.source.dirty && existsSync(destination)) throw new Error("Refusing to overwrite " + destination);
   const startedAt = new Date().toISOString();
   const run = (...args) => execFileSync(process.execPath, args, { stdio: "inherit", windowsHide: true });
+  checkWindowsIcons();
   run(process.env.npm_execpath, "run", "package:prepare");
+  checkWebIcons("dist");
   run("scripts/prepare-node-runtime.mjs");
   run(process.env.npm_execpath, "run", "build:cua:win");
   // An empty output directory prevents reusing a previous build's installer, blockmap or feed.
@@ -159,6 +162,9 @@ async function build() {
   const stage = mkdtempSync(join("release", ".building-" + version + "-"));
   run(require.resolve("electron-builder/cli.js"), "--win", "--publish", "never", "--config.directories.output=" + resolve(stage));
   const artifacts = await checkArtifacts(stage, version);
+  const unpacked = join(stage, "win-unpacked");
+  checkWebIcons(join(unpacked, "resources", "ui"));
+  checkEmbeddedIcons(join(unpacked, "CustomBot.exe"), join(stage, artifacts.installer.file));
   const record = createReceipt(start, stamp(), artifacts, startedAt);
   writeReceipt(stage, record);
   if (record.status === "candidate") await verifyRelease(stage, version);

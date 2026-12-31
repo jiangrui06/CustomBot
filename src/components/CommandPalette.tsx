@@ -27,6 +27,11 @@ export function openCommandPalette() {
   window.dispatchEvent(new Event(OPEN_EVENT));
 }
 
+/** Only showModal() makes the app behind a dialog inert. A modeless show() does not. */
+export function nativeModalOpen(): boolean {
+  return [...document.querySelectorAll("dialog[open]")].some(dialog => dialog.matches(":modal"));
+}
+
 export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
   const store = useStoreRef(), dispatch = store.dispatch, allBots = useBotsApartFromTurns(), groups = useGroupsApartFromTurns();
   useActiveLocale();
@@ -44,6 +49,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || imeComposing(e)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {
+        if (nativeModalOpen()) return;
         e.preventDefault();
         setOpen((o) => !o);
       }

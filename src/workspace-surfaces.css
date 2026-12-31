@@ -1,9 +1,9 @@
 /* Surfaces shared by the default Windows light/dark pair. User themes and
    alternate skins keep their palettes, including the user's brand accent. */
 :root[data-skin="daylight"]:not([data-theme]) {
-  --color-app: #fffcf7;
+  --color-app: #ffffff;
   --color-panel: #ffffff;
-  --color-card: #f8f7f4;
+  --color-card: #f8f9fd;
   --color-inset: #f3f3f7;
   --color-control: #ececf3;
   --color-raised: #eff0f6;
@@ -13,12 +13,12 @@
   --color-ink: #20253d;
   --color-ink-secondary: #515a74;
   --color-ink-tertiary: #646c84;
-  --color-accent: #5356b5;
-  --color-accent-text: #4546a2;
+  --color-accent: #4b55ec;
+  --color-accent-text: #3944ce;
   --color-accent-border: #6365c5;
-  --color-focus: #565bc0;
-  --color-bubble-user: #34395d;
-  --color-bubble-user-ink: #fff;
+  --color-focus: #4955eb;
+  --color-bubble-user: #eef0ff;
+  --color-bubble-user-ink: #242a44;
   --color-menu-hover: #f1f2f8;
 }
 :root[data-skin="midnight"]:not([data-theme]) {
@@ -45,67 +45,11 @@
   --color-menu: #292d42;
   --color-menu-hover: #393e5b;
 }
-/* Only the navigation frame is inverted. Dialogs launched from the sidebar
-   keep the page palette. Selection remains apparent without hover. */
-:root:is([data-skin="daylight"],[data-skin="midnight"]):not([data-theme]) [data-workspace-nav]:not([data-workspace-nav="phone"]) {
-  background-color: #20243b;
-  border-color: #ffffff16;
-  & > [data-glass-frame] {
-    --color-panel: #20243b;
-    --color-app: #20243b;
-    --color-inset: #181c31;
-    --color-card: #2d324b;
-    --color-control: #3a415f;
-    --color-hairline: #d0d8ff36;
-    --color-edge: #d0d8ff25;
-    --color-raised: #353b57;
-    --color-raised-hover: #414765;
-    --color-menu: #292f49;
-    --color-menu-hover: #3c425e;
-    --color-menu-active: #454c69;
-    --color-ink: #fafaff;
-    --color-ink-secondary: #d5d9ed;
-    --color-ink-tertiary: #b4bdd9;
-    --color-accent: #b8c7ff;
-    --color-accent-text: #becaff;
-    --color-accent-ink: #141833;
-    --color-focus: #ffd76b;
-    --color-danger: #ff9e98;
-    --color-warning: #ffe19a;
-    --color-success: #78ddb3;
-    --scroll-fade-surface: var(--color-panel);
-    color: var(--color-ink);
-    background-color: var(--color-panel);
-    & :is([data-sidebar-nav],[data-sidebar-bot-row],[data-sidebar-group-row],[data-custombot-knowledge],[data-sidebar-inbox]):is([aria-current="page"],[aria-pressed="true"]) {
-      --color-ink: #161d39;
-      --color-ink-secondary: #364063;
-      --color-ink-tertiary: #464d68;
-      --color-accent: #35396f;
-      --color-accent-text: #35396f;
-      --color-raised: #f7d172;
-      --color-panel: #ffe49a;
-      --color-focus: #5559c7;
-      background: var(--color-panel);
-      color: var(--color-ink);
-      box-shadow: none;
-    }
-    & [data-sidebar-create] { color:#20243b; background:#ffe49a; }
-    & [data-sidebar-nav="apps"]:not([aria-pressed="true"]) { background:var(--color-raised); color:var(--color-ink); box-shadow:none; }
-    & [data-sidebar-nav="apps"]:not([aria-pressed="true"]):hover { background:var(--color-raised-hover); }
-    & [data-sidebar-bot-row][aria-current="page"] ~ button { color:#3c4263; }
-    & [data-sidebar-bot-row][aria-current="page"] ~ button:focus-visible { outline:2px solid #474b97; }
-    & [data-sidebar-create]:is(:hover,[aria-expanded="true"]) { background:#ffd46b; }
-  }
-}
 [data-workspace-brand] {
   display: flex; align-items:center; gap:9px; font-size:17px; font-weight:700;
   letter-spacing:-.45px; color:var(--color-ink); overflow:hidden; white-space:nowrap;
 }
-[data-workspace-brand] > span {
-  flex:none; width:26px; height:23px; border-radius:9px 9px 9px 3px;
-  background: radial-gradient(ellipse 1.8px 3.2px at 35% 50%, var(--color-panel) 88%,transparent),
-              radial-gradient(ellipse 1.8px 3.2px at 65% 50%, var(--color-panel) 88%,transparent), var(--color-ink);
-}
+[data-workspace-brand] > img { flex:none; width:32px; height:32px; }
 [data-workspace-nav="full"] [data-sidebar-top-row="true"] { min-height:58px; padding-inline:16px; gap:6px; }
 [data-workspace-nav] [data-sidebar-create="full"] {
   width:auto; min-height:32px; gap:4px; padding:0 11px; font-size:13px; font-weight:600; border-radius:9px;
@@ -116,7 +60,17 @@
   [data-workspace-brand] { font-size:0; gap:0; }
 }
 @container sidebar-top (width < 38px) { [data-workspace-brand] { display:none; } }
-[data-sidebar-top-slot]:has([data-workspace-switcher]) [data-workspace-brand] { display:none; }
+[data-sidebar-top-slot]:has([data-workspace-switcher]) [data-sidebar-top-spacer] { min-width:6px; }
+[data-sidebar-top-slot]:has([data-workspace-switcher]) [data-workspace-brand] { flex-shrink:0; }
+@container sidebar-top (width < 265px) {
+  [data-workspace-brand] ~ [data-sidebar-top-switcher] [data-workspace-switcher="inline"] button:not([data-cloud-home-indicator]) > span.truncate { display:none; }
+}
+@container sidebar-top (width < 202px) {
+  [data-workspace-nav="full"] [data-workspace-brand] { font-size:0; gap:0; }
+}
+@container sidebar-top (width < 100px) {
+  [data-workspace-nav="full"] [data-workspace-brand] { display:none; }
+}
 [data-workspace-nav] [data-workspace-filter] {
   background: color-mix(in srgb,var(--color-ink) 6%, var(--color-panel)); color: var(--color-ink);
   border:1px solid var(--color-hairline); box-shadow:none; height:37px; border-radius:10px;
