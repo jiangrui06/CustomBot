@@ -26,7 +26,9 @@
 
 We installed the public 0.1.5 release in Windows Sandbox and upgraded it in place for the current user. Before the first launch, all 47 files in the test data directory matched their original paths, sizes and SHA-256 hashes. The desktop and Start menu shortcuts showed the new icon. We reopened the original group, continued a private chat and searched the original knowledge base. New messages survived a restart. We also restored encrypted backups from both versions.
 
-The chat used an isolated test model. The checks did not cover all-users installs, personal taskbar pins or the complete online download flow in the app.
+After publication, we checked for updates in 0.1.5 in a fresh Windows Sandbox. The installer downloaded by the app from GitHub matched the SHA-256 below. Version 0.1.6 launched automatically with the original assistant and settings. The default shortcuts showed the new icon.
+
+The chat used an isolated test model. The checks did not cover all-users installs or personal taskbar pins.
 
 ## Verify the download
 
