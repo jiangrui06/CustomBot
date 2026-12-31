@@ -2,13 +2,26 @@
 
 [專案首頁](README.zh-TW.md) · [使用手冊](custombot-guide.zh-TW.md) · [简体中文](showcase.zh-CN.md) · [English](showcase.en.md)
 
-跟著「城市漫遊設計組」走一遍工作流程。以下四張截圖取自 0.1.6 原始碼執行的桌面版面，使用隔離資料和測試引擎。圖中的旅行產品僅是對話範例。
+點開群組裡的「今日路線」，看看四則回覆如何圍繞同一項決定展開，接著回到群組追問，最後核對交付的檔案。下方是完整的 47 秒循環示範。想暫停或拖曳進度，可以開啟影片。
 
-[觀看新版群聊示範 · Windows 0.1.6](media/group-workspace.mp4)
+[播放 47 秒影片](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [下載 MP4（1.3 MB）](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [直接看截圖](#邀請合適的助手加入群組)
+
+<p align="center">
+  <a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="media/group-topic.png" />
+      <img src="media/group-workspace-full.webp" width="100%" alt="完整示範。主助手和三位成員討論旅行應用程式的首頁，接著開啟行程表和景點清單" />
+    </picture>
+  </a>
+</p>
+
+**00:00** 認識成員　·　**00:08** 核對交接　·　**00:13** 展開話題　·　**00:23** 在群組追問　·　**00:37** 查看附件
+
+*這段錄影和下方截圖使用 0.1.6 簡體中文桌面介面、隔離工作區和範例資料，助手回覆由測試引擎提供。*
 
 ## 邀請合適的助手加入群組
 
-在桌面進階模式開啟「助手庫」，依名稱或角色搜尋。可以先私聊確認各自擅長的工作，再建立專案群組、指定負責人。範例中的 Codex 負責實作，WorkBuddy 分析資料，ZCode 測試與審查。
+在桌面版開啟「助手庫」，依名稱或角色搜尋。可以先私聊確認各自擅長的工作，再建立專案群組、指定負責人。範例中的 Codex 負責實作，WorkBuddy 分析資料，ZCode 測試與審查。
 
 ![助手庫中的四張卡片顯示頭像、名字和角色](media/group-crew.png)
 

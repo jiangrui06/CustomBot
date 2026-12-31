@@ -2,7 +2,9 @@
 
 [简体中文](release-0.1.6.zh-CN.md) · [繁體中文](release-0.1.6.zh-TW.md) · [English](release-0.1.6.en.md)
 
-[下载 Windows x64 安装包](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe) · [47 秒演示](media/group-workspace.mp4) · [使用手册](custombot-guide.zh-CN.md)
+[下载 Windows x64 安装包](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe) · [使用手册](custombot-guide.zh-CN.md)
+
+[47 秒演示与图解](showcase.zh-CN.md) · [播放 47 秒视频](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [下载 MP4](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4)
 
 ## 群聊里的变化
 

@@ -2,7 +2,9 @@
 
 [專案首頁](README.zh-TW.md) · [群聊圖解](showcase.zh-TW.md) · [简体中文](custombot-guide.zh-CN.md) · [English](custombot-guide.en.md)
 
-第一次使用時，先讓一位助手成功回覆，再邀請第二位複核。本手冊適用於 Windows x64 版 0.1.6。 [觀看新版群聊示範](media/group-workspace.mp4)
+第一次使用時，先讓一位助手成功回覆，再邀請第二位複核。本手冊適用於 Windows x64 版 0.1.6。
+
+[播放 47 秒影片](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [下載 MP4](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4)
 
 ## 安裝或更新
 
@@ -39,7 +41,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.6-setup.exe
 
 ## 在群組找回討論和檔案
 
-在本機桌面開啟 **設定 → 進階模式**，進入已完成設定的一般專案群組。[查看操作截圖](showcase.zh-TW.md)
+在本機桌面版開啟已完成設定的一般專案群組。[查看操作截圖](showcase.zh-TW.md#邀請合適的助手加入群組)
 
 - **話題回覆**　從原訊息選「發起話題」，或點回覆數。選「在群組追問」會把引用放入群組輸入框，確認傳送後成員可見。私密內容請改用私聊。
 - **群組詳情**　「檔案」集中顯示附件，「交接」可比對指派與回覆，「成員」可查看負責人和進入私聊。窄視窗會改用對話框。

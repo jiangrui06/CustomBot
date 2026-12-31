@@ -2,7 +2,9 @@
 
 [Project home](README.en.md) · [Workspace tour](showcase.en.md) · [简体中文](custombot-guide.zh-CN.md) · [繁體中文](custombot-guide.zh-TW.md)
 
-Start with one assistant. Once it replies, invite a second assistant to check the work. This guide covers CustomBot 0.1.6 for Windows x64. [Watch the new group chat demo](media/group-workspace.mp4)
+Start with one assistant. Once it replies, invite a second assistant to check the work. This guide covers CustomBot 0.1.6 for Windows x64.
+
+[Watch the 47s video](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [Download MP4](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4)
 
 ## Install or update
 
@@ -39,7 +41,7 @@ Check the files, tool results and outstanding items. Each recipient gets a copy 
 
 ## Find discussions and files
 
-On the local desktop, turn on **Settings → Advanced mode** and open a regular project group that has finished setup. [See screenshots](showcase.en.md)
+On the local desktop, open a regular project group that has finished setup. [See screenshots](showcase.en.md#find-the-right-teammates)
 
 - **Thread** — Select **Start a thread** on a message or open its reply count. **Follow up in the group** adds a quote to the composer. Everyone in the group can see the message once you send it. Use a private chat for sensitive questions.
 - **Group details** — Open **Files** for attachments, **Handoffs** for requests and replies, or **Members** for the lead and private chats. A dialog replaces the side panel in narrow windows.
