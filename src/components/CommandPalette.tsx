@@ -34,12 +34,15 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [preview, setPreview] = useState<SearchHit | null>(null);
-  const [messageHits, setMessageHits] = useState<SearchHit[]>([]);
+  const [search, setSearch] = useState<{ query: string; hits: SearchHit[] | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [cursor, setCursor] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
   const selectedRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || imeComposing(e)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         setOpen((o) => !o);
@@ -58,7 +61,6 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
     setPreview(null);
     if (!open) return;
     setQuery("");
-    setMessageHits([]);
     setCursor(0);
   }, [open]);
 
@@ -69,31 +71,41 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
   const q = query.trim().toLowerCase();
 
   useEffect(() => {
-    if (!open || !q) {
-      setMessageHits([]);
-      return;
-    }
-    setMessageHits([]);
+    setSearch(null);
+    if (!open || !q) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       api(`/api/search?q=${encodeURIComponent(q)}&limit=12`, { signal: controller.signal })
-        .then((result: { hits?: SearchHit[] }) => !controller.signal.aborted && setMessageHits(result.hits ?? []))
-        .catch(() => !controller.signal.aborted && setMessageHits([]));
+        .then((result: { hits?: SearchHit[] }) => {
+          if (!controller.signal.aborted) setSearch({ query: q, hits: result.hits ?? [] });
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSearch({ query: q, hits: null });
+        });
     }, 150);
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [open, q]);
+  }, [open, q, attempt]);
 
   useEffect(() => setCursor(0), [q]);
 
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: "nearest" });
-  }, [cursor, messageHits]);
+  }, [cursor, search]);
 
   if (!open) return null;
 
+  // Local matches stay usable while we search messages. A late answer must
+  // never become selectable under another query, even before effects run.
+  const pending = !!q && search?.query !== q;
+  const failed = !!q && search?.query === q && search.hits === null;
+  const messageHits = search?.query === q ? search.hits ?? [] : [];
+  const retry = () => {
+    inputRef.current?.focus();
+    setAttempt(value => value + 1);
+  };
   const bots = rankByName(allBots.filter((b) => !b.hidden), q);
   const rooms = rankByName(groups, q);
   const themeCommand = t("palette.toggleTheme").toLowerCase().includes(q);
@@ -131,14 +143,17 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
       return;
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
+      inputRef.current?.focus();
       setCursor(entries.length ? (selected + 1) % entries.length : 0);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      inputRef.current?.focus();
       setCursor(entries.length ? (selected - 1 + entries.length) % entries.length : 0);
-    } else if (e.key === "Enter") {
+    } else if (e.key === "Enter" && e.target === inputRef.current) {
       e.preventDefault();
       const entry = entries[selected];
       if (entry) void activate(entry);
+      else if (failed) retry();
     }
   };
 
@@ -151,6 +166,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
       key={key}
       ref={index === selected ? selectedRef : undefined}
       onClick={onPick}
+      onFocus={() => setCursor(index)}
       // mousemove, not mouseenter: rows shifting under a resting pointer must not steal the keyboard selection.
       onMouseMove={() => setCursor(index)}
       className={cn(
@@ -178,6 +194,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
         <div className="flex items-center gap-3 border-b border-hairline/40 px-4 py-3">
           <Search size={16} className="shrink-0 text-ink-secondary" />
           <input
+            ref={inputRef}
             autoFocus
             value={query}
             onChange={(e) => { setPreview(null); setQuery(e.target.value); }}
@@ -191,8 +208,8 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
         </div>
         {preview ? <MessageSearchPreview hit={preview} global onReturn={() => setPreview(null)} onOpen={() => setOpen(false)} /> :
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
-          {entries.length === 0 && (
-            <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">
+          {entries.length === 0 && !pending && !failed && (
+            <div role="status" className="px-3 py-6 text-center text-[13px] text-ink-secondary">
               {q ? t("sidebar.noMatch", { query }) : t("palette.empty")}
             </div>
           )}
@@ -246,11 +263,18 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
                 <span className="truncate text-[14px] text-ink">{t("palette.toggleTheme")}</span>
               </>,
             )}
-          {q && messageHits.length > 0 && (
+          {q && (pending || failed || messageHits.length > 0) && (
             <div className="px-3 pb-1 pt-2 text-[12px] font-medium text-ink-tertiary">
               {t("palette.messages")}
             </div>
           )}
+          {pending && <div role="status" data-palette-search="loading" className="px-3 py-2 text-[13px] text-ink-secondary">
+            {t("chat.find.searching")}
+          </div>}
+          {failed && <div role="alert" data-palette-search="error" className="flex items-center justify-between gap-2 px-3 py-1 text-[13px] text-ink-secondary">
+            <span>{t("chat.find.failed")}</span>
+            <button type="button" className="min-h-8 shrink-0 rounded-lg px-3 font-medium text-accent hover:bg-menu-hover" onClick={retry}>{t("chat.retry")}</button>
+          </div>}
           {q &&
             messageHits.map((hit, i) => {
               const before = hit.snippet.slice(0, hit.matchStart);

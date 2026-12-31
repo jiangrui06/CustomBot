@@ -56,11 +56,11 @@ function chooseStartingRole(dialog: Node[], value: string) {
   const select = output(role).find(node => node.type === Select)!;
   (select.props as unknown as { onChange: (event: { target: { value: string } }) => void }).onChange({ target: { value } });
 }
-function render(defaultsMode = false, onCreated?: () => void | Promise<void>, readyBotId?: string) {
+function render(defaultsMode = false, onCreated?: () => void | Promise<void>, readyBotId?: string, startWithRoles = false) {
   let tree: ReactNode = null;
   function Capture() {
     fixture.hook = 0;
-    const editor = (NewBotDialog({ defaultsMode, onCreated, onClose: fixture.close, readyBotId }) as Node).props.children as Node;
+    const editor = (NewBotDialog({ defaultsMode, onCreated, onClose: fixture.close, readyBotId, startWithRoles }) as Node).props.children as Node;
     tree = (editor.type as (props: unknown) => ReactNode)(editor.props);
     return tree;
   }
@@ -81,6 +81,13 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); setTeamChats(null); setTeamPeople(null); });
 
 describe("bot draft dialog", () => {
+  it("offers the role picker from the workbench even with the advanced desktop enabled", () => {
+    fixture.advanced = true;
+    const html = render(false, undefined, undefined, true).html;
+    expect(html).toContain("data-simple-editor");
+    expect(html).toContain(">Model<");
+    expect(html).toContain("Advanced · MCP / Skills / permissions");
+  });
   it("preserves upstream audience selection for browser admins before creation", () => {
     fixture.admin = true;
     vi.stubGlobal("window", {});

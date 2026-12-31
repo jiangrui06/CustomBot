@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { imeComposing } from "@/lib/send-key";
 import { ChevronLeft, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -108,7 +109,7 @@ export function SettingsWindow() {
     if (search?.checkVisibility()) search.focus({ preventScroll: true });
     else dialog?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (!isTop() || !dialog) return;
+      if (!isTop() || !dialog || imeComposing(event)) return;
       if (event.defaultPrevented || [...dialog.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')].some((child) => child.getClientRects().length)) return;
       const field = dialog.querySelector<HTMLInputElement>("[data-settings-search]");
       const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement

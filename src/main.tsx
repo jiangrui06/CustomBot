@@ -24,6 +24,7 @@ import { serverFetch } from "./lib/relay-server";
 import "./styles.css";
 import "./custombot-ui.css";
 import "./workbench-ui.css";
+import "./workspace-surfaces.css";
 
 // Apply the desktop layout before reading appearance preferences.
 enableAdvancedLayout();

@@ -95,6 +95,17 @@ afterEach(() => {
 });
 
 describe("searching Settings for a key", () => {
+  it("includes provider keys in the search keyboard order", () => {
+    fx.advanced = true;
+    flushSync(() => root.render(createElement(SettingsModal)));
+    type("fish");
+    const first = document.querySelector<HTMLButtonElement>("[data-settings-results] button")!;
+    expect(first).toBe(result("fishAudio"));
+    flushSync(() => search().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect(document.activeElement).toBe(first);
+    flushSync(() => first.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+    expect(document.activeElement).toBe(first);
+  });
   it.each([false, true])("lists it by name and section and lands on its row, focused (Advanced: %s)", async (advanced) => {
     fx.advanced = advanced;
     flushSync(() => root.render(createElement(SettingsModal)));

@@ -92,6 +92,74 @@ it("shows a load failure without enabling unknown bindings",async()=>{
   expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(true);
 });
 
+it("offers a read-only retry of failed bindings and keeps access locked until the result", async () => {
+  const bindings = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ids:["one"] });
+  fixture.api.mockImplementation(async (path: string) => path.includes("/bindings") ? bindings()
+    : { libraries:[{ id:"one", name:"资料" }], documents:[] });
+  await act(async () => root.render(createElement(KnowledgeDialog, { onClose:vi.fn() })));
+  const access = host.querySelector<HTMLButtonElement>(".knowledge-file-tools button:last-child")!;
+  await act(async () => access.click());
+  const select = host.querySelector<HTMLSelectElement>(".knowledge-manage select")!;
+  expect(document.activeElement).toBe(select);
+  await act(async () => { select.value = "bot:chief"; select.dispatchEvent(new Event("change", { bubbles:true })); });
+  const box = () => host.querySelector<HTMLInputElement>('.knowledge-manage input[type="checkbox"]')!;
+  expect(box().disabled).toBe(true);
+  await act(async () => host.querySelector<HTMLButtonElement>(".knowledge-manage .knowledge-retry button")!.click());
+  expect(box().checked).toBe(true);
+  expect(box().disabled).toBe(false);
+  expect(bindings).toHaveBeenCalledTimes(2);
+  expect(fixture.api.mock.calls.every(([, init]) => !init?.method)).toBe(true);
+  await act(async () => select.dispatchEvent(new KeyboardEvent("keydown", { key:"Escape", bubbles:true })));
+  expect(host.querySelector(".knowledge-manage")).toBeNull();
+  expect(document.activeElement).toBe(access);
+});
+
+it("displays only matches in the active view and returns focus on clearing the file filter", async () => {
+  localStorage.setItem("custombot.knowledge.graph-visible", "false");
+  fixture.api.mockResolvedValue({ libraries:[{ id:"one", name:"资料" }],
+    documents:[{ id:"a", name:"Plan.md" }, { id:"b", name:"old.md", deleted:1 }] });
+  await act(async () => root.render(createElement(KnowledgeDialog, { onClose:vi.fn() })));
+  const input = host.querySelector<HTMLInputElement>(".knowledge-search input")!;
+  const query = (value:string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles:true }));
+  });
+  await query(" plan ");
+  expect(host.querySelector(".knowledge-file-open")?.textContent).toBe("Plan.md");
+  await query("old");
+  expect(host.querySelector(".knowledge-file-open")).toBeNull();
+  expect(host.querySelector(".knowledge-file-empty")?.textContent).toContain("没有匹配");
+  expect(host.querySelector(".knowledge-library-footer")?.textContent).toContain("0 / 1");
+  await act(async () => host.querySelector<HTMLButtonElement>(".knowledge-search button")!.click());
+  expect(input.value).toBe("");
+  expect(document.activeElement).toBe(input);
+  expect(host.querySelector(".knowledge-file-open")?.textContent).toBe("Plan.md");
+});
+
+it("recovers from a failed library read and exposes the first file action on an empty library", async () => {
+  fixture.api.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({
+    libraries:[{ id:"one", name:"资料" }], documents:[],
+  });
+  await act(async () => root.render(createElement(KnowledgeDialog, { onClose:vi.fn() })));
+  expect(host.querySelector(".knowledge-file-empty")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".knowledge-retry button")!.click());
+  expect(host.querySelector("[role=alert]")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".knowledge-page-empty button")!.click());
+  expect(document.activeElement).toBe(host.querySelector(".knowledge-inline-form input"));
+  expect(fixture.api.mock.calls.every(([, init]) => !init?.method)).toBe(true);
+});
+
+it("moves between tabs with arrow keys without discarding the file view until activation", async () => {
+  fixture.api.mockResolvedValue({ libraries:[], documents:[] });
+  await act(async () => root.render(createElement(KnowledgeDialog, { onClose:vi.fn() })));
+  const tabs = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+  await act(async () => tabs[0]!.dispatchEvent(new KeyboardEvent("keydown", { key:"ArrowRight", bubbles:true })));
+  expect(document.activeElement).toBe(tabs[1]);
+  expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+  await act(async () => tabs[1]!.dispatchEvent(new KeyboardEvent("keydown", { key:"Home", bubbles:true })));
+  expect(document.activeElement).toBe(tabs[0]);
+});
+
 it("renders a full page without a modal and returns to the previous chat", async()=>{
  fixture.api.mockResolvedValue({libraries:[],documents:[]});
  const onClose=vi.fn();

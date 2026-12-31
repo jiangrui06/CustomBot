@@ -86,6 +86,57 @@ async function openProject(name = "应用开发") {
 async function submit(start = false) {
   await act(async () => host.querySelector<HTMLButtonElement>(start ? 'footer button[type="button"]' : 'footer button[type="submit"]')!.click());
 }
+
+it("filters members without losing a selection or accidentally submitting the project", async () => {
+  await openProject("搜索");
+  const filter = ".project-member-filter input";
+  const input = host.querySelector<HTMLInputElement>(filter)!;
+  const count = () => host.querySelector(".project-member-count")?.textContent;
+  expect(count()).toBe("1 / 2");
+  expect(host.querySelector(".project-members small")?.textContent).toBe("负责人");
+  await fill(filter, " 开发 ");
+  expect(host.querySelectorAll(".project-members label")).toHaveLength(1);
+  await act(async () => host.querySelector<HTMLInputElement>(".project-members input")!.click());
+  expect(count()).toBe("2 / 2");
+  await fill(filter, "没人");
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("没有匹配");
+  const enter = new KeyboardEvent("keydown", { key:"Enter", bubbles:true, cancelable:true });
+  await act(async () => input.dispatchEvent(enter));
+  expect(enter.defaultPrevented).toBe(true);
+  expect(fixture.api).not.toHaveBeenCalled();
+  await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key:"Escape", bubbles:true, cancelable:true })));
+  expect(input.value).toBe("");
+  expect(document.activeElement).toBe(input);
+  expect(host.querySelectorAll(".project-members input:checked")).toHaveLength(2);
+  await submit();
+  expect(JSON.parse(fixture.api.mock.calls[0]![1].body).memberIds).toEqual(["chief", "coder"]);
+});
+
+it("opens the local folder picker with the existing path and preserves it on cancel", async () => {
+  const pickFolder = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("D:\\第二个项目");
+  vi.stubGlobal("ogb", { pickFolder });
+  await openProject("本机路径");
+  const selector = 'input[placeholder*="Projects"]';
+  await fill(selector, "D:\\Projects\\site");
+  const browse = () => act(async () => host.querySelector<HTMLButtonElement>("[data-project-pick-folder]")!.click());
+  await browse();
+  expect(pickFolder).toHaveBeenCalledWith("D:\\Projects\\site");
+  expect(host.querySelector<HTMLInputElement>(selector)?.value).toBe("D:\\Projects\\site");
+  await browse();
+  expect(fixture.api).not.toHaveBeenCalled();
+  await submit();
+  expect(JSON.parse(fixture.api.mock.calls[0]![1].body).setup.cwd).toBe("D:\\第二个项目");
+});
+
+it("never offers the local directory picker for a remote project", async () => {
+  vi.stubGlobal("ogb", { pickFolder: vi.fn(), remoteClient: { active: true } });
+  await openProject("远程路径");
+  expect(host.querySelector("[data-project-pick-folder]")).toBeNull();
+  await fill('input[placeholder*="Projects"]', "/srv/project");
+  await submit();
+  expect(JSON.parse(fixture.api.mock.calls[0]![1].body).setup.cwd).toBe("/srv/project");
+});
+
 function createdBulletin() {
   expect(fixture.api).toHaveBeenCalledOnce();
   return JSON.parse(fixture.api.mock.calls[0]![1].body).setup.bulletin;
