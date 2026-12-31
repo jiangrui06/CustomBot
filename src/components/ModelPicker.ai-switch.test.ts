@@ -329,11 +329,14 @@ describe("the header model chip and Switch AI", () => {
     expect(notice()).toBeUndefined();
   });
 
-  it("says why opening the list could not read the local engines", async () => {
+  it("says why opening the list could not read the local engines, and clears it once a refresh works", async () => {
     fixture.refreshInstances = () => Promise.reject(new Error("sidecar offline"));
     act(() => root.render(createElement(ModelPicker, { bot: { ...busyBot, busy: false }, threadId: "thread-1" })));
     await act(async () => trigger().click());
     expect(document.querySelector("[data-model-refresh-error]")?.textContent).toContain("sidecar offline");
+    fixture.refreshInstances = () => Promise.resolve();
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-model-refresh]")!.click());
+    expect(document.querySelector("[data-model-refresh-error]")).toBeNull();
   });
 
   it.each([true, false])("retries a failed local read without invoking a provider (advanced=%s)", async advanced => {
