@@ -8333,6 +8333,7 @@
   "keys.row.checkHint": "Checking sends a request to {name} and may use your quota.",
   "keys.row.autoCheckHint": "Saving automatically checks the key with {name} and may use your quota.",
   "keys.row.savedUnverified": "Saved · not verified yet",
+  "keys.row.rejected": "Credentials refused · not verified",
   "keys.row.endsIn": "{label} is saved and ends in {last4}",
   "keys.row.savedKey": "{label} is saved",
   "keys.row.open": "Open",

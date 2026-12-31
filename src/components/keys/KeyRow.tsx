@@ -52,11 +52,16 @@ export function SavedKeyLine({ id }: { id: KeyId }) {
   const saved = savedState(entry, state.config);
   if (!saved.configured) return null;
   const label = t(entry.labelKey);
+  // A rejection from the provider outranks any earlier save; the summary line must not tick a refused key.
+  const rejected = (state.instances ?? []).some((instance) => instance.access === "api" && keyForInstance(instance.instanceId) === id
+    && instance.snapshot.state === "available" && instance.snapshot.authenticated === false);
   return (
-    <div data-key-summary={id} className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">
-      <Check size={13} aria-hidden="true" className="shrink-0 text-success" />
+    <div data-key-summary={id} data-key-summary-rejected={rejected || undefined} className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">
+      {rejected
+        ? <CircleAlert size={13} aria-hidden="true" className="shrink-0 text-danger" />
+        : <Check size={13} aria-hidden="true" className="shrink-0 text-success" />}
       {/* A key that merely can be tested is still only saved: Connected waits for a passed check. */}
-      <span className="shrink-0">{entry.target?.verifiedOnSave ? t("keys.connected") : t("keys.row.savedUnverified")}</span>
+      <span className={cn("shrink-0", rejected && "text-danger")}>{rejected ? t("keys.row.rejected") : entry.target?.verifiedOnSave ? t("keys.connected") : t("keys.row.savedUnverified")}</span>
       <span aria-hidden="true" className="truncate font-mono">{MASK}{saved.last4 ?? ""}</span>
       <span className="sr-only">{saved.last4 ? t("keys.row.endsIn", { label, last4: saved.last4 }) : t("keys.row.savedKey", { label })}</span>
     </div>
