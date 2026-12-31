@@ -662,6 +662,7 @@ describe("the Details tab", () => {
       tasks: [{ threadId: "thread-scout", title: "Main", createdAt: 1, ...(modelSelection ? { modelSelection, followsBotModel: false } : {}) }],
     });
     const pickHigh = (bot: Bot) => {
+      fixture.storeState = { ...fixture.storeState, bots: [bot] };
       const row = ofType(botTab(bot), EffortRow)!;
       const select = capture(() => EffortRow(row.props as Parameters<typeof EffortRow>[0])).nodes
         .find((node) => node.props["aria-label"] === "Reasoning effort")!;
@@ -682,25 +683,25 @@ describe("the Details tab", () => {
       expect(capture(() => EffortRow(row.props as Parameters<typeof EffortRow>[0])).html).toMatch(/<option value="max" selected="">/);
     });
 
-    it("sets an owner's reasoning level on the open conversation and as the bot's default, as the Model row does", () => {
+    it("updates the owner's default reasoning only on the same model and connection", () => {
       fixture.ownerOrAdmin = true;
       expect(pickHigh(thread())).toEqual({
         type: "setModel", botId: "scout", threadId: "thread-scout", updateBotDefault: true, selection: { ...opus, effort: "high" },
       });
       const haiku = { instanceId: "claude", model: "claude-haiku-4-5" };
       expect(pickHigh(thread({ ...haiku, effort: "low" }))).toEqual({
-        type: "setModel", botId: "scout", threadId: "thread-scout", updateBotDefault: true, selection: { ...haiku, effort: "high" },
+        type: "setModel", botId: "scout", threadId: "thread-scout", selection: { ...haiku, effort: "high" },
       });
     });
 
-    it("keeps an owner's pick in a conversation on another engine to that conversation when the bot's approval level would first drop to Ask", () => {
+    it("keeps reasoning on a different engine local to the conversation even under Full access", () => {
       fixture.ownerOrAdmin = true;
       fixture.storeState = { ...fixture.storeState, instances: [engine(), engine({ instanceId: "codex", driverKind: "codex" })] };
       const codex = { instanceId: "codex", model: "gpt-5.6" };
       const onCodex = (approvalMode: Bot["approvalMode"]) => ({ ...thread({ ...codex, effort: "low" }), approvalMode });
       expect(pickHigh(onCodex("edits"))).toEqual({ type: "setModel", botId: "scout", threadId: "thread-scout", selection: { ...codex, effort: "high" } });
       expect(pickHigh(onCodex("full"))).toEqual({
-        type: "setModel", botId: "scout", threadId: "thread-scout", updateBotDefault: true, selection: { ...codex, effort: "high" },
+        type: "setModel", botId: "scout", threadId: "thread-scout", selection: { ...codex, effort: "high" },
       });
     });
 
