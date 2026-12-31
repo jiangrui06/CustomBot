@@ -27,7 +27,7 @@ export interface LiveGoalRun {
 
 export interface GoalCardDeps {
   store: Pick<Store, "appendMessage" | "bot" | "messagesFor" | "patchMessage">;
-  routines(): Pick<RoutineManager, "finishGoalRun"> | null;
+  routines(): Pick<RoutineManager, "finishGoalRun" | "reviewGoalRun"> | null;
   notify(notification: Notification | null): void;
   routineSourceOwner(run: RoutineRun): { bot: BotRecord } | null;
   routineSourceThread(run: RoutineRun): string | null;
@@ -41,6 +41,7 @@ function detailFields(detail: string, text?: ServerText) {
 /** A goal card's text for clients that show no cards, by how the goal stands. */
 const GOAL_STATE: Record<GroupGoalRunStatus, ServerLineKey> = {
   working: "server.teammates.goal.working",
+  "pending-review": "server.teammates.goal.pendingReview",
   completed: "server.teammates.goal.completed",
   "needs-input": "server.teammates.goal.needsInput",
   blocked: "server.teammates.goal.blocked",
@@ -49,6 +50,36 @@ const GOAL_STATE: Record<GroupGoalRunStatus, ServerLineKey> = {
   stopped: "server.teammates.goal.stopped",
   failed: "server.teammates.goal.failed",
 };
+
+/** Reconcile receipts from the two durable stores. Never dispatch work during recovery. */
+export function recoverGoalCards(
+  store: Pick<Store, "reconcileInterruptedGroupGoals" | "messagesFor">,
+  routines: Pick<RoutineManager, "listRuns" | "reviewGoalRun">,
+) {
+  const runs = new Map(routines.listRuns().filter(run => run.target === "room-goal").map(run => [run.id, run]));
+  // An owner decision can have reached the message database just before a crash.
+  for (const run of runs.values()) {
+    if (run.status !== "pending-review" || !run.threadId) continue;
+    const receipt = store.messagesFor(run.threadId).find(m => m.kind === "goal.run" && m.goalRun?.runId === run.id)?.goalRun;
+    if (receipt?.review?.by === "owner") {
+      routines.reviewGoalRun(run.id, run.threadId, receipt.review.verdict, receipt.review.note ?? "");
+    }
+  }
+  const now = Date.now();
+  return store.reconcileInterruptedGroupGoals((runId, threadId) => {
+    const run = runs.get(runId);
+    const language = conversationLanguage(threadId);
+    const interrupted = serverLine(language, "server.teammates.goal.interrupted");
+    if (!run || run.threadId !== threadId) return { status: "failed", detail: interrupted, finishedAt: now };
+    const status = run.goalStatus ?? (run.status === "completed" ? "completed" :
+      run.status === "pending-review" ? "pending-review" : run.status === "cancelled" ? "stopped" : "failed");
+    const detail = run.output ?? run.error ?? (status === "completed"
+      ? "The scheduled team goal completed before OpenMausBot restarted."
+      : status === "stopped" ? "The scheduled team goal was stopped." : status === "pending-review"
+        ? serverLine(language, "server.teammates.goal.pendingReview", { detail: "" }).trim() : interrupted);
+    return { status, detail, finishedAt: run.finishedAt ?? now };
+  });
+}
 
 export function createGoalCards(deps: GoalCardDeps) {
   const { store } = deps;
@@ -104,17 +135,20 @@ export function createGoalCards(deps: GoalCardDeps) {
   function finish(
     threadId: string,
     run: LiveGoalRun | undefined,
-    status: Exclude<GroupGoalRunStatus, "working">,
+    outcome: Exclude<GroupGoalRunStatus, "working">,
     detail: string,
     stillHere: () => boolean,
     text?: ServerText,
   ): void {
     if (!run || run.finished) return;
+    // The envelope ends execution. Only a separate owner action can accept a delivery.
+    const status = outcome === "completed" ? "pending-review" : outcome;
     run.finished = true;
     clearTimeout(pendingEvidence.get(run.runId)); pendingEvidence.delete(run.runId);
     const finishedAt = Date.now();
     const safeDetail = redactSecretsInText(detail.trim()).slice(0, 500);
     const card: GroupGoalRunCardData = {
+      ...(status === "pending-review" ? { reportedStatus: "completed" as const } : {}),
       responsibleName:run.responsibleName, waitingFor:undefined,
       evidence:goalRunEvidence(store.messagesFor(threadId),run.evidenceTurns ?? []),
       runId: run.runId,
@@ -139,19 +173,6 @@ export function createGoalCards(deps: GoalCardDeps) {
           notificationBot,
           deps.routineSourceThread(routineRun) ?? routineRun.threadId ?? threadId,
           safeDetail || `${routineRun.routineName} needs your input`,
-          { avatarUrl: notificationBot.avatarUrl },
-        ));
-      }
-    }
-    if (routineRun?.status === "completed") {
-      const coordinator = store.bot(routineRun.botId);
-      if (coordinator) {
-        const notificationBot = deps.routineSourceOwner(routineRun)?.bot ?? coordinator;
-        deps.notify(buildNotification(
-          "done",
-          notificationBot,
-          deps.routineSourceThread(routineRun) ?? routineRun.threadId ?? threadId,
-          safeDetail || routineRun.routineName,
           { avatarUrl: notificationBot.avatarUrl },
         ));
       }
@@ -189,7 +210,33 @@ export function createGoalCards(deps: GoalCardDeps) {
     });
   }
 
-  return { start, finish, progress, observeEvidence };
+  /** Synchronous compare-and-set on the exact receipt. Repeated requests cannot reverse a decision. */
+  function review(threadId: string, messageId: string, runId: string, verdict: "passed" | "failed", reason?: string) {
+    const row = store.messagesFor(threadId).find(message => message.id === messageId && message.kind === "goal.run");
+    const card = row?.goalRun;
+    if (!card || card.runId !== runId) return null;
+    const note = redactSecretsInText(reason?.trim() || "").slice(0, 500);
+    if (card.review) {
+      if (card.review.verdict !== verdict || (card.review.note ?? "") !== note) return null;
+      deps.routines()?.reviewGoalRun(runId, threadId, verdict, note);
+      return card;
+    }
+    if (card.status !== "pending-review" || card.reportedStatus !== "completed" || !card.finishedAt) return null;
+    const reviewed: GroupGoalRunCardData = {
+      ...card, status: verdict === "passed" ? "completed" : "failed",
+      review: { by: "owner", verdict, at: Date.now(), ...(note ? { note } : {}) },
+    };
+    const language = conversationLanguage(threadId);
+    store.patchMessage(threadId, messageId, {
+      goalRun: reviewed,
+      text: serverLine(language, verdict === "passed" ? "server.teammates.goal.accepted" : "server.teammates.goal.rejected",
+        { detail: note || card.detail || card.goal }),
+    });
+    deps.routines()?.reviewGoalRun(runId, threadId, verdict, note);
+    return reviewed;
+  }
+
+  return { start, finish, progress, observeEvidence, review };
 }
 
 export type GoalCards = ReturnType<typeof createGoalCards>;

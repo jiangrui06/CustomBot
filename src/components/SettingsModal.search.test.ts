@@ -64,6 +64,19 @@ const type = (value: string) => {
 };
 
 describe("Settings search in Simple mode", () => {
+  it("keeps IME selection in the search box and returns focus on clear", () => {
+    type("vault");
+    for (const key of ["ArrowDown", "Escape"]) {
+      flushSync(() => search().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, isComposing: true })));
+      expect(search().value).toBe("vault");
+      expect(document.activeElement).toBe(search());
+    }
+    const clear = search().parentElement!.querySelector("button")!;
+    clear.focus();
+    flushSync(() => clear.click());
+    expect(search().value).toBe("");
+    expect(document.activeElement).toBe(search());
+  });
   it("opens with the search field focused, and / or ⌘F come back to it from anywhere in Settings", () => {
     expect(document.activeElement).toBe(search());
     flushSync(() => dialog().focus());

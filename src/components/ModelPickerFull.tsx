@@ -1,6 +1,6 @@
 import { Check, KeyRound, Plus, Search } from "lucide-react";
 import type { InstanceInfo } from "@/state/store";
-import { engineDisplayName, isClaudeAccount, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail, type SignInFamily } from "@/lib/engine-rail";
+import { engineDisplayName, isClaudeAccount, needsApiKey, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail, type SignInFamily } from "@/lib/engine-rail";
 import { modelOptionLabel } from "@/lib/model-label";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -12,7 +12,7 @@ import { Select } from "./Select";
 type ModelOption = InstanceInfo["models"]["options"][number];
 
 export function engineStatus(instance: InstanceInfo): string {
-  if (needsCli(instance)) return t("model.setupRequired");
+  if (needsCli(instance) || needsApiKey(instance)) return t("model.setupRequired");
   if (needsSignIn(instance)) return t("model.signInRequired");
   return instance.snapshot.version ?? t("model.ready");
 }

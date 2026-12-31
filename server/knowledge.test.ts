@@ -2,16 +2,73 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { KnowledgeStore } from "./knowledge.ts";
 
 const opened: Array<{ store: KnowledgeStore; dir: string }> = [];
 function fixture() { const dir = mkdtempSync(join(tmpdir(), "custombot-knowledge-")); const store = new KnowledgeStore(join(dir, "knowledge.db")); opened.push({ store, dir }); return store; }
 afterEach(() => { for (const { store, dir } of opened.splice(0)) { store.close(); rmSync(dir, { recursive: true, force: true }); } });
+it("only completes recorded deletions after a restart and rolls back a partial cleanup", () => {
+  const store = fixture();
+  const file = join(opened[0]!.dir, "knowledge.db");
+  const lib = store.create("共用资料");
+  store.import(lib, "原文.txt", "共同知识");
+  for (const id of ["gone", "live", "unknown"]) {
+    store.bind(`bot:${id}`, [lib]);
+    store.archive(id, "memory/notes.md", id, "deleted");
+  }
+  store.bind("group:gone", [lib]);
+  store.beginBotDeletion("gone");
+  store.beginBotDeletion("live");
+  const writer = new DatabaseSync(file);
+  try {
+    writer.exec("CREATE TRIGGER fail BEFORE DELETE ON bindings BEGIN SELECT RAISE(ABORT, 'injected error'); END");
+    expect(() => store.finishBotDeletion("gone", true)).toThrow("injected error");
+    expect(store.archives("gone")).toHaveLength(1);
+    expect(store.bound("bot:gone")).toEqual([lib]);
+    expect(() => store.prepareBotCreation("gone")).toThrow();
+    writer.exec("DROP TRIGGER fail");
+  } finally { writer.close(); }
+  const restarted = new KnowledgeStore(file);
+  try {
+    restarted.recoverBotDeletions(new Set(["live"]));
+    expect(restarted.archives("gone")).toEqual([]);
+    expect(restarted.bound("bot:gone")).toEqual([]);
+    expect(restarted.bound("group:gone")).toEqual([lib]);
+    expect(restarted.search("group:gone", "共同知识")).toHaveLength(1);
+    for (const id of ["live", "unknown"]) {
+      expect(restarted.archives(id)).toHaveLength(1);
+      expect(restarted.bound(`bot:${id}`)).toEqual([lib]);
+    }
+    restarted.prepareBotCreation("gone");
+    restarted.archive("gone", "memory/notes.md", "new data", "disabled");
+    restarted.recoverBotDeletions(new Set());
+    expect(restarted.archives("gone")[0]?.text).toBe("new data");
+    expect(restarted.archives("live")).toHaveLength(1);
+  } finally { restarted.close(); }
+});
+it("quarantines unmarked legacy rows on id reuse without losing the original records", () => {
+  const store = fixture();
+  const lib = store.create("原始资料");
+  const id = store.archive("legacy", "memory/item.md", "旧记录", "disabled");
+  store.bind("bot:legacy", [lib]);
+  store.prepareBotCreation("legacy");
+  expect(store.archives("legacy")).toEqual([]);
+  expect(store.bound("bot:legacy")).toEqual([]);
+  const db = new DatabaseSync(join(opened[0]!.dir, "knowledge.db"), { readOnly: true });
+  try {
+    const row = db.prepare("SELECT bot,text FROM memory_archive WHERE id=?").get(id)!;
+    expect(row.bot).toMatch(/^orphan:.*:legacy$/);
+    expect(row.text).toBe("旧记录");
+    expect(store.bound(`bot:${row.bot}`)).toEqual([lib]);
+  } finally { db.close(); }
+});
 describe("project knowledge", () => {
   it("tracks edits and imports, supports undo, and protects newer content and other documents", () => {
     const store = fixture(), library = store.create("History");
     const doc = store.import(library, "note.md", "before"), other = store.import(library, "other.md", "other");
-    store.import(library, "note.md", "after");
+    expect(() => store.import(library, "note.md", "after")).toThrow(/同名/);
+    store.import(library, "note.md", "after", true);
     const entry = store.documentHistory(doc)[0]!;
     expect(entry).toMatchObject({ beforeText: "before", canRevert: 1 });
     expect(() => store.revertDocument(other, String(entry.id), "after")).toThrow();
@@ -20,7 +77,7 @@ describe("project knowledge", () => {
     expect(() => store.revertDocument(doc, String(entry.id), "later")).toThrow();
     const latest = store.documentHistory(doc)[0]!;
     expect(store.revertDocument(doc, String(latest.id), "later")).toMatchObject({ text: "after" });
-    for (let i = 0; i < 25; i++) store.import(library, "note.md", `revision ${i}`);
+    for (let i = 0; i < 25; i++) store.import(library, "note.md", `revision ${i}`, true);
     expect(store.documentHistory(doc)).toHaveLength(20);
     store.deleteDocument(doc); expect(store.documentHistory(doc)).toEqual([]);
     store.lifecycle("documents", doc, "restore"); expect(store.documentHistory(doc)).toHaveLength(20);
@@ -38,7 +95,7 @@ describe("project knowledge", () => {
     const store = fixture(); const id = store.create("资料");
     const doc = store.import(id, "spec.txt", "uniquebefore launch code"); store.bind("bot:writer", [id]);
     expect(store.search("bot:writer", "uniquebefore")).toHaveLength(1);
-    expect(store.import(id, "spec.txt", "uniqueafter changed code")).toBe(doc);
+    expect(store.import(id, "spec.txt", "uniqueafter changed code", true)).toBe(doc);
     expect(store.search("bot:writer", "uniquebefore")).toEqual([]);
     expect(store.search("bot:writer", "uniqueafter")).toHaveLength(1);
     expect(() => store.bind("bot:writer", ["missing"])).toThrow();
@@ -96,4 +153,86 @@ it('refuses restoration over a newer file and preserves disabled state',()=>{
  const fresh=s.import(lib,'偏好.md','新内容');expect(()=>s.import(lib,'偏好.md','覆盖',false)).toThrow(/同名/);expect(()=>s.lifecycle('documents',old,'restore')).toThrow(/同名/);
  s.rename('documents',fresh,'最新.md');s.lifecycle('documents',old,'restore');expect(s.documents(lib)).toEqual(expect.arrayContaining([expect.objectContaining({id:old,disabled:1})]));
  expect(()=>s.rename('documents',fresh,'../bad.md')).toThrow();expect(()=>s.rename('documents',fresh,'偏好.md')).toThrow();
+});
+
+describe("knowledge relationship index", () => {
+  it("resolves late targets and ambiguity against the current library and tracks edit, revert and restore", async () => {
+    const db = fixture(), library = db.create("target");
+    const a = db.import(library, "a.md", "#start [[b]] [[later]] [[b]] private-only");
+    db.import(db.create("separate"), "b.md", "foreign");
+    expect((await db.graph(library))?.links).toEqual([]);
+    const b = db.import(library, "b.md", "参考🦉");
+    expect(db.documents(library)[1]).toMatchObject({id:b,characters:3});
+    const edge = [{source: a, target: b}];
+    const graph = await db.graph(library);
+    expect(graph?.links).toEqual(edge);
+    expect(graph?.nodes[0]).toMatchObject({id:a,name:"a.md",tag:"#start"});
+    expect(JSON.stringify(graph)).not.toMatch(/private-only|later|foreign|references/);
+    const other = db.import(library, "b.txt", "ambiguous");
+    expect((await db.graph(library))?.links).toEqual([]);
+    db.rename("documents", other, "different.txt");
+    expect((await db.graph(library))?.links).toEqual(edge);
+    db.deleteDocument(b);
+    expect((await db.graph(library))?.links).toEqual([]);
+    db.lifecycle("documents", b, "restore");
+    expect((await db.graph(library))?.links).toEqual(edge);
+    db.updateDocument(a, "new [[different]]", "#start [[b]] [[later]] [[b]] private-only");
+    expect((await db.graph(library))?.links).toEqual([{source:a,target:other}]);
+    db.revertDocument(a,String(db.documentHistory(a)[0]!.id),"new [[different]]");
+    expect((await db.graph(library))?.links).toEqual(edge);
+    db.remove(library);
+    expect(await db.graph(library)).toBeNull();
+  });
+
+  it("backfills older libraries once, keeps the limit and invalidates changed sources only", async () => {
+    const db = fixture(), library = db.create("old");
+    const ids = Array.from({length:151}, (_, n) =>
+      db.import(library, String(n).padStart(3, "0") + ".md", "body [[001]] [[150]]"));
+    const writer = new DatabaseSync(join(opened[0]!.dir, "knowledge.db"));
+    try {
+      const count = () => writer.prepare("SELECT count(*) AS n FROM knowledge_graph_sources").get()?.n;
+      expect(count()).toBe(151);
+      writer.exec("DELETE FROM knowledge_graph_sources");
+      const graph = await db.graph(library);
+      expect(graph?.nodes).toHaveLength(150);
+      expect(graph?.links).toHaveLength(149);
+      expect(count()).toBe(150);
+      writer.exec("CREATE TRIGGER unchanged BEFORE INSERT ON knowledge_graph_sources BEGIN SELECT RAISE(ABORT, 'unexpected rewrite'); END");
+      expect(await db.graph(library)).toEqual(graph);
+      expect(()=>db.updateDocument(ids[0]!, "new", "body [[001]] [[150]]")).toThrow("unexpected rewrite");
+      expect(db.document(ids[0]!)).toMatchObject({text:"body [[001]] [[150]]"});
+      writer.exec("DROP TRIGGER unchanged");
+      writer.prepare("UPDATE documents SET text='no links' WHERE id=?").run(ids[0]!);
+      expect(count()).toBe(149);
+      expect(db.documents(library)[0]).toMatchObject({characters:8});
+      expect((await db.graph(library))?.links).toHaveLength(148);
+      expect(count()).toBe(150);
+    } finally { writer.close(); }
+  });
+});
+
+it("resolves visible graph references against all live names even across the view boundary", async () => {
+  const db = fixture(), library = db.create("Boundary");
+  const source = db.import(library, "000.md", "[[ZTarget]] [[ZTarget.md]] [[ZTarget.txt]]");
+  const visible = db.import(library, "ZTarget.md", "one");
+  const hidden = db.import(library, "ZTarget.txt", "two");
+  const other = db.create("unrelated");
+  db.import(other, "ZTarget.markdown", "not in this library");
+  const fillers = Array.from({ length: 148 }, (_, i) => db.import(library, String(i + 1).padStart(3, "0") + ".txt", "other"));
+  const edge = [{ source, target: visible }];
+  const overview = await db.graph(library);
+  expect(overview?.nodes).toHaveLength(150);
+  expect(overview?.nodes.some(node => node.id === hidden)).toBe(false);
+  expect(overview?.links).toEqual(edge);
+  db.updateDocument(source, "[[ZTarget]]", "[[ZTarget]] [[ZTarget.md]] [[ZTarget.txt]]");
+  expect((await db.graph(library))?.links).toEqual([]);
+  db.deleteDocument(fillers[0]!);
+  expect((await db.graph(library))?.links).toEqual([]);
+  db.lifecycle("documents", fillers[0]!, "restore");
+  db.deleteDocument(hidden);
+  expect((await db.graph(library))?.links).toEqual(edge);
+  db.lifecycle("documents", hidden, "restore");
+  expect((await db.graph(library))?.links).toEqual([]);
+  db.rename("documents", hidden, "ZZother.txt");
+  expect((await db.graph(library))?.links).toEqual(edge);
 });

@@ -1,5 +1,6 @@
 // OpenRouter's catalog is public, so /key proves the key there; elsewhere /models proves only catalog access. Keys go only over TLS (or loopback).
 import { isIP } from "node:net";
+import { rejectsKey } from "./key-rejections.ts";
 
 export type ProviderKeyKind = "anthropic" | "openai" | "openrouter" | "openaiCompat" | "xai" | "mistral" | "cerebras" | "groq" | "greenference" | "modelgo" | "meta";
 
@@ -113,7 +114,9 @@ export async function checkProviderKey(
   try {
     // Never follow a redirect: the key must not be replayed to whichever host the front door points at.
     const response = await fetchImpl(url, { headers, signal: controller.signal, redirect: "manual" });
-    if (response.status === 401 || response.status === 403) return { ok: false, reason: "rejected", status: response.status };
+    if ([400, 401, 403].includes(response.status) && rejectsKey(response.status, await response.text().catch(() => ""))) {
+      return { ok: false, reason: "rejected", status: response.status };
+    }
     if (!response.ok) return { ok: false, reason: "unexpected", status: response.status };
     const body: unknown = await response.json().catch(() => null);
     if (!body || typeof body !== "object") return { ok: false, reason: "unexpected", status: response.status };

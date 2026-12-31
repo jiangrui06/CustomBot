@@ -5,6 +5,7 @@
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 desktop installer" /></a></p>
 <p align="center"><a href="media/three-bot-relay.mp4">Watch the three-bot relay</a> &nbsp;·&nbsp; <a href="showcase.en.md">Feature gallery</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">Release notes</a></p>
+<p align="center"><a href="verification/custombot-phase-5-2026-12-27.en.md">Download 0.1.5 · Current source 0.1.6 · Compare versions and upgrade checks</a></p>
 <p align="center"><a href="../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · English</p>
 
 ## Watch three AI assistants deliver working code

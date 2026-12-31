@@ -1,5 +1,7 @@
 # CustomBot 0.1.6 · Windows x64
 
+> Historical build record. For the source changes, public download and upgrade checks, see [Windows version history](verification/custombot-phase-5-2026-12-27.en.md).
+
 This release includes recent connection diagnostics, discovery, group-task recovery and file-ownership fixes. The installer is built from the current local source. This run does not commit or synchronize source; GitHub-generated source archives are not proof of reproducible source for this binary.
 
 ## Changes

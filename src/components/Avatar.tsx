@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "@/lib/cn";
+import { accentInk } from "@/lib/brand";
 import { avatarMarks, type AvatarKind } from "@/lib/avatar-marks";
 import { CHROME_EYES, CHROME_GRADIENT, MAUS_COLORS, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
 import { CursorAvatar, type CursorAvatarHandle } from "./CursorAvatar";
@@ -22,7 +23,7 @@ import { t } from "@/lib/i18n";
 import { CarvedAvatar, vivid } from "./CarvedAvatar";
 import { ObjectAvatar } from "./ObjectAvatar";
 import { steelBodyImage } from "@/lib/steel-body";
-import { robotSilhouette } from "./robot-silhouette";
+import { companionRest, companionSilhouette, COMPANION_INK } from "./companion-silhouette";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
@@ -67,6 +68,19 @@ const gradientFor = (color: MausColor, custom?: string): [string, string, string
   const fill = custom ?? MAUS_COLORS[color] ?? MAUS_COLORS.green;
   return [mix(fill, "#ffffff", 0.55), fill, mix(fill, "#000000", 0.42)];
 };
+
+// Small companion portraits use a softer, almost flat fill. Preserve custom
+// colour choices and the high-contrast identity colours used in rooms.
+const companionColors: Record<MausColor, string> = {
+  purple: "#B08AF5", blue: "#618CF7", green: "#94CE5B", teal: "#29C6A7",
+  coral: "#FF7851", pink: "#F78DAD", silver: "#9CB3D2", chrome: "#A5ABD7",
+  cyan: "#59BFEE", yellow: "#FFD05A", orange: "#FFB638", red: "#F66858",
+};
+
+function companionPaint(color: MausColor, custom?: string): [string, string, string] {
+  const fill = custom ?? companionColors[color] ?? companionColors.green;
+  return [mix(fill, "#ffffff", 0.08), fill, mix(fill, "#202338", 0.04)];
+}
 
 /** A bot's own body colour when it picked one, else undefined. */
 const customFill = (value: unknown): string | undefined => mascotBodyColorSchema.safeParse(value).data;
@@ -181,12 +195,13 @@ function GradientAvatarComponent(
   ref: React.Ref<MausAvatarHandle>,
 ) {
   const baseSilhouette = MASCOT_BODIES[botMascotBody(bodyId)];
-  const robot = baseSilhouette.id === "cursor";
+  const companion = baseSilhouette.id === "cursor";
   const custom = customFill(bodyColor);
   const chrome = color === "chrome" && !custom;
-  const paint = custom ? gradientFor(color, custom) : gradient ?? gradientFor(color);
-  const faceInk = mascotFaceInk(faceColor);
-  const silhouette = robot ? robotSilhouette(faceInk === "#000000" || (chrome && !faceInk)) : baseSilhouette;
+  const paint = companion ? (!custom && gradient) || companionPaint(color, custom)
+    : custom ? gradientFor(color, custom) : gradient ?? gradientFor(color);
+  const faceInk = mascotFaceInk(faceColor) ?? (companion && custom ? accentInk(custom) : undefined);
+  const silhouette = companion ? companionSilhouette(color, faceInk === "#ffffff", size <= 36) : baseSilhouette;
   const inner = useRef<CursorAvatarHandle>(null);
   useImperativeHandle(ref, () => ({
     blink: () => inner.current?.blink(),
@@ -213,25 +228,26 @@ function GradientAvatarComponent(
     <span
       {...avatarMarks(kind, "mascot")}
       className="inline-flex shrink-0"
-      data-custombot-robot={robot ? "" : undefined}
+      data-custombot-robot={companion ? "" : undefined}
+      data-companion-portrait={companion ? color : undefined}
     >
       <CursorAvatar
         ref={inner}
         state={motionState ?? state}
-        expression={expression}
+        expression={expression ?? (companion && !live && state === "idle" ? companionRest[color] : undefined)}
         size={size}
         silhouette={silhouette}
         gradient={paint}
-        picture={!robot && chrome && !faceInk ? steelBodyImage(baseSilhouette.id, size, globalThis.devicePixelRatio ?? 1) : null}
-        eyeColor={faceInk ?? (chrome ? CHROME_EYES : robot ? "#ffffff" : undefined)}
+        picture={!companion && chrome && !faceInk ? steelBodyImage(baseSilhouette.id, size, globalThis.devicePixelRatio ?? 1) : null}
+        eyeColor={faceInk ?? (chrome ? CHROME_EYES : companion ? COMPANION_INK : undefined)}
         title={label ?? null}
         lookAround={lookAround ?? (forward ? 0 : 1)}
         gaze={gaze}
         turn={turn}
         spring={spring}
-        eyeScale={eyeScale}
+        eyeScale={eyeScale ?? (companion ? 0.79 : undefined)}
         showMouth={showMouth}
-        mouthStroke={mouthStroke}
+        mouthStroke={mouthStroke ?? (companion ? 9 : undefined)}
         resting={!live}
         pointerGaze={trackPointer ? (forward ? POINTER_GAZE.forward : POINTER_GAZE.authored) : 0}
       />

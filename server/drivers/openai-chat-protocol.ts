@@ -19,6 +19,40 @@ export const MAX_REASONING_DETAIL_CHARS = 4_000_000;
 
 export class ChatProtocolError extends Error {}
 
+/** Turn-local dispatch ledger. Deferred arguments must never be executed or replayed.
+ * Keep only names, so an unrelated status check cannot clear an outstanding write. */
+export class ChatCallSequence {
+  private readonly sent = new Set<string>();
+  private readonly pending = new Set<string>();
+  get size() { return this.sent.size; }
+  get incomplete() { return this.pending.size > 0; }
+
+  select(calls: ChatToolCall[], single: boolean | undefined, limit: number) {
+    // Validate the whole batch first. A later request may reuse an ID we never dispatched.
+    const batch = new Set<string>();
+    for (const call of calls) {
+      if (this.sent.has(call.id) || batch.has(call.id)) throw new ChatProtocolError("provider reused a tool-call ID; refusing to repeat an operation");
+      batch.add(call.id);
+    }
+    const accepted = single ? calls.slice(0, 1) : calls;
+    if (this.size + accepted.length > limit) throw new ChatProtocolError(`Stopped after ${limit} tool calls without a final answer. The steps so far already ran, so ask only for what's left.`);
+    for (const call of accepted) this.sent.add(call.id);
+    return { accepted, deferred: calls.slice(accepted.length) };
+  }
+
+  succeeded(name: string) { this.pending.delete(name); }
+  defer(calls: ChatToolCall[]) {
+    for (const call of calls) this.pending.add(call.function.name);
+  }
+}
+
+/** A provider-reported output limit, distinct from a dropped connection that may be retried. */
+export class ChatOutputLimitError extends ChatProtocolError {
+  constructor(message = "provider did not finish the response (length)") {
+    super(message);
+  }
+}
+
 export function object(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown> : undefined;
@@ -159,6 +193,9 @@ export class ChatToolCalls {
 
   finish(reason: string | null, malformedFrame: boolean): ChatToolCall[] {
     const calls = [...this.calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+    if (reason === "length" && (calls.length || this.legacy.name || this.legacy.arguments || this.legacyError)) {
+      throw new ChatOutputLimitError("provider tool calls were truncated or malformed (length)");
+    }
     if (malformedFrame) throw new ChatProtocolError("provider stream contained a malformed completion frame");
     // A legacy call counts only alone: relays that mirror tool_calls or send an empty placeholder add nothing.
     if (!calls.length) {

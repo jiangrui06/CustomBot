@@ -5,7 +5,7 @@ import { noticeText } from "@/lib/activity-text";
 import type { ServerTextParams } from "../../shared/server-text";
 
 export interface TranscriptLookups {
-  editVersions(message: Message): readonly Message[] | undefined;
+  editVersions(message: Message): readonly Pick<Message, "id">[] | undefined;
   replyTarget(message: Message): Message | undefined;
   retryableId: string | undefined;
   newChatHintId: string | undefined;
@@ -23,12 +23,22 @@ export function transcriptLookups(all: readonly Message[], branch: readonly Mess
     else forks.set(parent, [message]);
   }
   for (const siblings of forks.values()) siblings.sort((a, b) => a.at - b.at);
+  const selectors = new Map<string | null, readonly Pick<Message, "id">[]>();
+  for (const [parent, siblings] of forks) {
+    const ids = siblings.find(v => v.editVersionIds?.length)?.editVersionIds;
+    if (!ids) continue;
+    // New edits may have arrived since this window was read.
+    const ordered = new Set(ids);
+    for (const item of siblings) ordered.add(item.id);
+    selectors.set(parent, Array.from(ordered, id => byId.get(id) ?? { id }));
+  }
   const retryableId = lastNonReceipt(branch)?.id;
   const lastCompaction = branch.findLast((message) => message.kind === "compaction");
   return {
     editVersions(message) {
       if (message.role !== "user" || message.kind !== "text") return undefined;
-      const versions = forks.get(message.parentId ?? null);
+      const parent = message.parentId ?? null;
+      const versions = selectors.get(parent) ?? forks.get(parent);
       return versions && versions.length > 1 ? versions : undefined;
     },
     replyTarget: (message) => (message.replyToId ? byId.get(message.replyToId) : undefined),

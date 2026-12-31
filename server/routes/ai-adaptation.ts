@@ -15,7 +15,7 @@ import { redactSecretsInText } from "../redact.ts";
 import type { Store, BotRecord } from "../store.ts";
 import type { WireBot } from "../../shared/wire.ts";
 import type { BusyFlag } from "./config.ts";
-import type { AiScanDiagnostic } from "../../shared/ai-adaptation.ts";
+import type { AiScanDiagnostic, AiVerificationRecord } from "../../shared/ai-adaptation.ts";
 import { AiVerificationRecords, verificationFingerprint, verificationRuntime } from "../ai-verification-records.ts";
 import type { ProjectLeaseStore } from "../project-lease-store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -39,6 +39,8 @@ export interface AiAdaptationDeps {
   installKimi?: () => Promise<void>;
 }
 const inputSchema = z.object({
+  requestId: z.string().uuid().optional(),
+  retryCreationOnly: z.literal(true).optional(),
   candidateId: z.string().max(200).optional(), manual: manualAiSchema.optional(),
   name: z.string().trim().min(1).max(80), model: z.string().trim().max(200).optional(),
 }).strict().refine(v => Boolean(v.candidateId) !== Boolean(v.manual), "Choose a scanned tool or enter a manual configuration");
@@ -60,6 +62,13 @@ export function createAiAdaptationRoutes(deps: AiAdaptationDeps): RouteHandler {
   const candidates = new Map<string, { at: number; item: DiscoveredAi }>();
   const scans = {tools:0,services:0};
   const running = new Set<string>();
+  // A continuation is issued only after a successful check and durable save.
+  // Scan history alone cannot authorize skipping verification or a fresh login.
+  const pending = new Map<string, {
+    botId: string; fingerprint: string; requestedModel: string | undefined; model: string; checkedAt: number;
+    committed?: { requestId: string; threadId: string; createdAt: number };
+  }>();
+  const retryWindowMs = 120_000;
   return async ctx => {
     const { req, res, path, method, auth, json, readBody } = ctx;
     if (path !== "/api/ai-adaptation" && path !== "/api/project-leases") return PASS;
@@ -133,7 +142,19 @@ export function createAiAdaptationRoutes(deps: AiAdaptationDeps): RouteHandler {
     if (saved?.item.instanceId && !existing) return json(res, 409, { error: "Provider settings changed. Scan again / 提供方设置已变化，请重新扫描" });
     const instanceId = existing?.[0] ?? `auto-ai-${identity}`;
     const model = input.model || input.manual?.model || undefined;
-    const botId = `auto-bot-${adaptationHash([instanceId, model ?? "default"])}`;
+    // The old ID encoded both automatic and literal "default" as the same string.
+    // An old bot stores only its resolved model. Keep a literal match for that model
+    // and leave it intact when an automatic selection requests the provider default.
+    const ambiguous = model === undefined || model === "default";
+    let botId = `auto-bot-${adaptationHash([instanceId, ambiguous ? { model: model ?? null } : model])}`;
+    if (ambiguous) {
+      const legacyId = `auto-bot-${adaptationHash([instanceId, "default"])}`;
+      const legacy = deps.store.bot(legacyId);
+      if (!deps.store.bot(botId) && legacy?.modelSelection.instanceId === instanceId &&
+          (legacy.modelSelection.model === "default") === (model === "default")) {
+        botId = legacyId;
+      }
+    }
     const prior = deps.store.bot(botId);
     const priorModel = prior?.modelSelection.model;
     if (prior) {
@@ -144,9 +165,13 @@ export function createAiAdaptationRoutes(deps: AiAdaptationDeps): RouteHandler {
     const stop = new AbortController();
     const disconnected = () => { if (!res.writableEnded) stop.abort(); };
     res.on("close", disconnected);
-    const registry = deps.registry?.() ?? new ProviderRegistry(BUILT_IN_DRIVERS);
+    let registry: ReturnType<NonNullable<AiAdaptationDeps["registry"]>> | undefined;
+    let phase: "verify" | "save" | "create" = "verify";
+    let latestCheck: AiVerificationRecord | undefined;
     try {
+      const requireCheck = () => json(res, 409, { phase: "reverify", error: "Verify this connection again / 请重新验证此连接" });
       if (saved?.item.installKimi) {
+        if (input.retryCreationOnly) return requireCheck();
         await (deps.installKimi ?? (() => installNpmEngine("@moonshot-ai/kimi-code", { cli: "kimi", version: "2.8.1" })))();
         saved.item.installKimi = false;
         saved.item.candidate.installsRuntime = false;
@@ -157,44 +182,97 @@ export function createAiAdaptationRoutes(deps: AiAdaptationDeps): RouteHandler {
       const runtimeConfig = existing ? instanceConfigs(deps.cfg)[instanceId] : config;
       const runtimeIdentity = aiConfigIdentity(runtimeConfig);
       const { fingerprint, complete } = verificationRuntime(runtimeConfig);
-      await loadVerificationRegistry(registry,{ [instanceId]: runtimeConfig },stop.signal);
-      const instance = registry.get(instanceId);
-      if (!instance) return json(res, 422, { error: "The AI driver could not start / AI 驱动无法启动" });
-      const selectedModel = model || priorModel || instance.models.default;
-      const checked = await (deps.check ?? checkEngine)(instance, { timeoutMs: 60_000, model: selectedModel || undefined, signal: stop.signal });
-      if (stop.signal.aborted) return;
-      verification.record(instanceId, fingerprint, selectedModel || "", checked.ok === true,checked.ok===false?checked.reason:undefined);
-      // Use the same public projection as a scan. Never return the stored fingerprint.
-      const latestCheck = verification.view(instanceId, fingerprint, complete)?.[0];
-      if (checked.ok !== true) return json(res, 422, { error: "error" in checked ? checked.error : "This engine cannot verify a reply / 此引擎不支持回复验证", check: checked, latestCheck });
-      if (deps.busy.get()) return json(res, 409, { error: "Provider settings are being updated. Retry / 设置正在更新，请重试" });
+      const now = Date.now();
+      for (const [id, item] of pending) {
+        if (now < item.checkedAt || now - item.checkedAt >= retryWindowMs) pending.delete(id);
+      }
+      const retry = pending.get(instanceId);
+      latestCheck = verification.view(instanceId, fingerprint, complete)?.[0];
+      // A failed creation can be retried after renaming. A successful creation can only
+      // be acknowledged again by its own request, while the same bot still exists.
+      const resume = existing && retry && retry.botId === botId && retry.fingerprint === fingerprint
+        && retry.requestedModel === model && (model === undefined || model === retry.model)
+        && latestCheck?.ok && latestCheck.checkedAt === retry.checkedAt && latestCheck.model === retry.model
+        && (retry.committed
+          ? prior && priorModel === retry.model && retry.committed.requestId === input.requestId
+            && prior.threadId === retry.committed.threadId && prior.createdAt === retry.committed.createdAt
+          : !prior) ? retry : undefined;
+      let selectedModel = resume?.model;
+      if (!resume) {
+        // A mismatched retry may not consume another request's receipt or start a billable check.
+        if (input.retryCreationOnly) return requireCheck();
+        pending.delete(instanceId);
+        registry = deps.registry?.() ?? new ProviderRegistry(BUILT_IN_DRIVERS);
+        await loadVerificationRegistry(registry, { [instanceId]: runtimeConfig }, stop.signal);
+        const instance = registry.get(instanceId);
+        if (!instance) return json(res, 422, { phase, error: "The AI driver could not start / AI 驱动无法启动" });
+        selectedModel = model || priorModel || instance.models.default || "";
+        const checked = await (deps.check ?? checkEngine)(instance, { timeoutMs: 60_000, model: selectedModel || undefined, signal: stop.signal });
+        if (stop.signal.aborted) return;
+        verification.record(instanceId, fingerprint, selectedModel, checked.ok === true, checked.ok === false ? checked.reason : undefined);
+        latestCheck = verification.view(instanceId, fingerprint, complete)?.[0];
+        if (checked.ok !== true) return json(res, 422, { phase, error: "error" in checked ? checked.error : "This engine cannot verify a reply / 此引擎不支持回复验证", check: checked, latestCheck });
+      }
+      phase = "save";
+      const saveFailure = (error: string) => json(res, 409, { phase, error, verified: true, saved: false, latestCheck });
+      if (deps.busy.get()) return saveFailure("Provider settings are being updated. Retry / 设置正在更新，请重试");
       deps.busy.set(true);
       try {
         const instances = persistableInstanceConfigs(deps.cfg);
-        if (saved && !candidates.has(input.candidateId!)) return json(res,409,{error:"Installation no longer appears in the latest scan / 最新扫描已无此安装，请重新扫描"});
-        if (verificationFingerprint(runtimeConfig) !== fingerprint) return json(res,409,{error:"Program changed during verification. Scan again / 验证期间程序发生变化，请重新扫描"});
+        if (saved && !candidates.has(input.candidateId!)) return saveFailure("Installation no longer appears in the latest scan / 最新扫描已无此安装，请重新扫描");
+        if (verificationFingerprint(runtimeConfig) !== fingerprint) return saveFailure("Program changed during verification. Scan again / 验证期间程序发生变化，请重新扫描");
         // Another settings operation may have changed this account during verification.
-        if (existing && (!instances[instanceId] || aiConfigIdentity(instances[instanceId]) !== identity)) return json(res, 409, { error: "Configuration changed during verification. Scan again / 配置已变化，请重新扫描" });
-        if (existing && aiConfigIdentity(instanceConfigs(deps.cfg)[instanceId]) !== runtimeIdentity) return json(res, 409, { error: "Provider credentials changed during verification. Scan again / 验证期间提供方凭据发生变化，请重新扫描" });
+        if (existing && (!instances[instanceId] || aiConfigIdentity(instances[instanceId]) !== identity)) return saveFailure("Configuration changed during verification. Scan again / 配置已变化，请重新扫描");
+        if (existing && aiConfigIdentity(instanceConfigs(deps.cfg)[instanceId]) !== runtimeIdentity) return saveFailure("Provider credentials changed during verification. Scan again / 验证期间提供方凭据发生变化，请重新扫描");
+        const remember = (committed?: BotRecord) => {
+          if (!latestCheck?.ok || (committed && !input.requestId)) {
+            pending.delete(instanceId);
+            return;
+          }
+          pending.set(instanceId, {
+            botId, fingerprint, requestedModel: model, model: selectedModel ?? "", checkedAt: latestCheck.checkedAt,
+            ...(committed && input.requestId
+              ? { committed: { requestId: input.requestId, threadId: committed.threadId, createdAt: committed.createdAt } }
+              : {}),
+          });
+        };
         if (prior) {
           const current = deps.store.bot(botId);
-          if (!current || current.modelSelection.instanceId !== instanceId || current.modelSelection.model !== priorModel) return json(res, 409, { error: "Bot changed during verification. Scan again / 验证期间 Bot 已变化，请重新扫描" });
-          return json(res, 200, { bot: deps.wireBot(current), instanceId, existing: true, verified: true, latestCheck });
+          if (!current || current.threadId !== prior.threadId || current.createdAt !== prior.createdAt ||
+              current.modelSelection.instanceId !== instanceId || current.modelSelection.model !== priorModel) {
+            return saveFailure("Bot changed during verification. Scan again / 验证期间 Bot 已变化，请重新扫描");
+          }
+          remember(current);
+          return json(res, 200, { bot: deps.wireBot(current), instanceId, existing: true, verified: true, saved: true, latestCheck });
         }
         if (!existing) {
-          if (instances[instanceId] && aiConfigIdentity(instances[instanceId]) !== identity) return json(res, 409, { error: "Instance conflict" });
+          if (instances[instanceId] && aiConfigIdentity(instances[instanceId]) !== identity) return saveFailure("Instance conflict");
           instances[instanceId] = config;
           await deps.persist(instanceId, instances);
         }
+        phase = "create";
+        if (!resume) remember();
         if (stop.signal.aborted) return;
         // Reuse all normal limits/defaults/validation and side effects, with a durable deterministic bot id.
-        return await deps.createBot({ ...ctx, path: "/api/bots", readBody: async () => ({ id: botId, name: input.name, modelSelection: { instanceId, model: selectedModel || null } }), json: (response, status, body) => json(response, status, { ...(body as object), instanceId, verified: true, latestCheck }) });
+        return await deps.createBot({
+          ...ctx, path: "/api/bots",
+          readBody: async () => ({ id: botId, name: input.name, modelSelection: { instanceId, model: selectedModel || null } }),
+          json: (response, status, body) => {
+            if (status >= 200 && status < 300) {
+              const current = deps.store.bot(botId);
+              if (current) remember(current);
+              else pending.delete(instanceId);
+            }
+            return json(response, status, { ...(body as object), instanceId, phase, verified: true, saved: true, latestCheck });
+          },
+        });
       } finally { deps.busy.set(false); }
     } catch (error) {
-      if (!stop.signal.aborted) return json(res, 400, { error: redactSecretsInText(error instanceof Error ? error.message : String(error)).slice(0, 1000), instanceId });
+      if (!stop.signal.aborted) return json(res, 400, { error: redactSecretsInText(error instanceof Error ? error.message : String(error)).slice(0, 1000),
+        instanceId, phase, verified: phase !== "verify", saved: phase === "create", latestCheck: phase === "verify" ? undefined : latestCheck });
     } finally {
       res.off("close", disconnected);
-      try { await registry.disposeAll(); } finally { running.delete(instanceId); }
+      try { await registry?.disposeAll(); } finally { running.delete(instanceId); }
     }
   };
 }

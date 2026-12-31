@@ -391,6 +391,20 @@ describe("tool rounds over Responses", () => {
     ]);
   });
 
+  it.each([false, true])("does not resend a larger omission notice for short history (after tool: %s)", async (afterTool) => {
+    const f = await fixture((call, response, nth) => {
+      if (call.path.endsWith("/chat/completions")) return reject(response, 400, refusalOf(MODEL));
+      if (afterTool && nth === 2) return reasonedCall(response);
+      reject(response, 413, JSON.stringify({ error: { message: "Request too large for gpt-6.1-sol" } }));
+    });
+    const { end, events: seen } = await f.turn({
+      transcript: [{ role: "user", text: "Earlier question" }, { role: "assistant", text: "Earlier answer" }],
+    });
+    expect(end).toMatchObject({ ok: false, stopReason: "request_too_large" });
+    expect(f.calls).toHaveLength(afterTool ? 3 : 2);
+    expect(seen.some(event => event.type === "turn.retrying" && event.reason === "request_too_large")).toBe(false);
+  });
+
   it("keeps the round's reasoning through a smaller resend", async () => {
     const f = await fixture((call, response, nth) => {
       if (call.path.endsWith("/chat/completions")) return reject(response, 400, refusalOf(MODEL));
@@ -398,8 +412,10 @@ describe("tool rounds over Responses", () => {
       if (nth === 3) return reject(response, 413, JSON.stringify({ error: { message: "Request too large for gpt-6.1-sol" } }));
       answer(response);
     });
-    const { end } = await f.turn({ transcript: [{ role: "user", text: "Earlier question" }, { role: "assistant", text: "Earlier answer" }] });
+    const { end } = await f.turn({ transcript: [{ role: "user", text: "Earlier question" }, { role: "assistant", text: "Earlier answer".repeat(300) }] });
     expect(end).toMatchObject({ ok: true });
+    expect(Buffer.byteLength(JSON.stringify(f.calls[3]!.body)))
+      .toBeLessThan(Buffer.byteLength(JSON.stringify(f.calls[2]!.body)));
     expect(JSON.stringify(f.calls[3]!.body.input)).not.toContain("Earlier question");
     expect(f.calls[3]!.body.input).toEqual(expect.arrayContaining([reasoningItem(), callItem()]));
   });
@@ -454,8 +470,9 @@ describe("what Responses can answer", () => {
       events(response, [textDelta("Half"), { type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [], usage } }]);
     }));
     const { end, events: seen } = await f.turn();
-    expect(end).toMatchObject({ ok: false });
+    expect(end).toMatchObject({ ok: false, stopReason: "max_tokens" });
     expect(failureOf(seen)).toContain("provider did not finish the response (length)");
+    expect(seen.some((event) => event.type === "item.completed" && event.itemType === "assistant_text")).toBe(false);
   });
 
   it("refuses a tool call cut off by an incomplete response without running it", async () => {
@@ -463,7 +480,7 @@ describe("what Responses can answer", () => {
       events(response, [done(callItem()), { type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [callItem()] } }]);
     }));
     const { end, events: seen } = await f.turn();
-    expect(end).toMatchObject({ ok: false });
+    expect(end).toMatchObject({ ok: false, stopReason: "max_tokens" });
     expect(failureOf(seen)).toContain("truncated");
     expect(seen.some((event) => event.type === "item.started")).toBe(false);
   });
@@ -495,9 +512,11 @@ describe("what Responses can answer", () => {
       if (nth === 2) return reject(response, 413, JSON.stringify({ error: { message: "Request too large for gpt-6.1-sol" } }));
       answer(response, "Fits now.");
     }));
-    const { end, events: seen } = await f.turn({ transcript: [{ role: "user", text: "Earlier question" }, { role: "assistant", text: "Earlier answer" }] });
+    const { end, events: seen } = await f.turn({ transcript: [{ role: "user", text: "Earlier question" }, { role: "assistant", text: "Earlier answer".repeat(300) }] });
     expect(end).toMatchObject({ ok: true });
     expect(seen.some((event) => event.type === "turn.retrying" && event.reason === "request_too_large")).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(f.calls[2]!.body)))
+      .toBeLessThan(Buffer.byteLength(JSON.stringify(f.calls[1]!.body)));
     expect(JSON.stringify(f.calls[2]!.body.input)).not.toContain("Earlier question");
     expect(f.calls[2]!.path).toBe("/v1/responses");
   });

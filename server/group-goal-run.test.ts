@@ -1,3 +1,4 @@
+import { TurnNotStartedError, TurnAuthenticationRefusedError } from "./contracts.ts";
 import { describe, expect, it } from "vitest";
 import {
   GROUP_GOAL_CONTROL_CLOSE,
@@ -5,6 +6,7 @@ import {
   GROUP_GOAL_MAX_TURNS,
   groupGoalAssignmentKey,
   groupGoalCompletionTurnId,
+  goalStartRefusal,
   groupGoalCoordinatorInstructions,
   parseGroupGoalDecision,
   resolveGroupGoalMember,
@@ -195,12 +197,68 @@ describe("one goal-run loop for a room and a one-on-one chat", () => {
     expect(goal.finished).toEqual([{ status: "blocked", detail: "this workspace has reached its monthly spend limit of $0.01" }]);
   });
 
-  it("retries a turn that did not settle once, then fails the run", async () => {
-    const goal = goalRun({ solo: true, steps: [{ ran: true, replyText: "", outcome: "provider_failed", stopReason: "exit 1" }] });
+  it("retries once when the engine proved that the turn did not start", async () => {
+    const goal = goalRun({ solo: true, steps: [{ ran: true, replyText: "", outcome: "provider_failed", startRefusal: "retryable", stopReason: "exit 1" }] });
     await goal.done;
     expect(goal.calls).toHaveLength(2);
     expect(goal.progress).toContain("Solo's turn did not settle (provider failed) — retrying once.");
     expect(goal.finished).toEqual([{ status: "failed", detail: "Solo could not complete the coordination step — exit 1." }]);
+  });
+
+  it.each(["provider_failed", "dispatch_failed", "timed_out", "stalled"] as const)("blocks an uncertain %s without replaying a worker write", async (outcome) => {
+    let writes = 0;
+    const goal = goalRun({
+      members: [{ id: "lead", name: "Lead" }, { id: "worker", name: "Scout" }],
+      steps: [
+        settled(envelope({ status: "continue", next: "worker", instruction: "Append one row", detail: "Draft" })),
+        () => { writes += 1; return { ran: true, replyText: "", outcome }; },
+      ],
+    });
+    await goal.done;
+    expect(writes).toBe(1);
+    expect(goal.calls).toHaveLength(2);
+    expect(goal.finished).toEqual([{ status: "blocked", detail: expect.stringMatching(/Scout.*check/i) }]);
+  });
+
+  it("does not retry an unknown dispatch even when no turn was counted", async () => {
+    const goal = goalRun({ solo: true, steps: [{ ran: false, replyText: "", outcome: "dispatch_failed" }] });
+    await goal.done;
+    expect(goal.calls).toHaveLength(1);
+    expect(goal.finished[0]?.status).toBe("blocked");
+  });
+
+  it("rechecks the result after a safe retry and honors cancellation", async () => {
+    const steps: GoalStepResult[] = [
+      { ran: true, replyText: "", outcome: "dispatch_failed", startRefusal: "retryable" },
+      { ran: true, replyText: "", outcome: "provider_failed" },
+    ];
+    const goal = goalRun({ solo: true, steps });
+    await goal.done;
+    expect(goal.calls).toHaveLength(2);
+    expect(goal.finished[0]?.status).toBe("blocked");
+    const cancelled = goalRun({ solo: true, steps, cancelAfter: 1 });
+    await cancelled.done;
+    expect(cancelled.calls).toHaveLength(1);
+    expect(cancelled.finished).toEqual([]);
+  });
+
+  it("requires an actual driver signal, excluding sign-in and resource failures", () => {
+    expect(goalStartRefusal(new Error("turn did not start"))).toBeUndefined();
+    expect(goalStartRefusal(new TurnNotStartedError("before-dispatch", "provider offline"))).toBe("retryable");
+    expect(goalStartRefusal(new TurnAuthenticationRefusedError("login", "sign in"))).toBe("refused");
+    expect(goalStartRefusal(new TurnNotStartedError("oom", "spawn node ENOMEM"))).toBe("refused");
+  });
+
+  it("does not replay a deterministic refusal or a contradictory non-start", async () => {
+    for (const step of [
+      { startRefusal: "refused", replyText: "" },
+      { startRefusal: "retryable", replyText: "I wrote the file." },
+    ] as const) {
+      const goal = goalRun({ solo: true, steps: [{ ran: true, outcome: "provider_failed", ...step }] });
+      await goal.done;
+      expect(goal.calls).toHaveLength(1);
+      expect(goal.finished[0]?.status).toBe(step.replyText ? "blocked" : "failed");
+    }
   });
 
   it("never takes a reply without a valid marker as done", async () => {

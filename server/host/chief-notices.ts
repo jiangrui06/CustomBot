@@ -1,5 +1,6 @@
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { admit } from "../admission.ts";
+import type { ProviderInstance } from "../contracts.ts";
 import { engineMemory, memoryStopped } from "../engine-memory.ts";
 import { outOfProcesses } from "../process-shortage.ts";
 import {
@@ -10,12 +11,29 @@ import { buildNotification, type Notification } from "../notify.ts";
 import { quoteInNote } from "../peer-provenance.ts";
 import { peerName } from "../peer-roster.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { serverLine } from "../server-lines.ts";
+import { isServerLine, serverLine } from "../server-lines.ts";
 import { retriesTeammateThread, type RoutineFailureFacts } from "../routine-recovery.ts";
 import { queueSteeredMessage } from "../steer-queue.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 
 type PeerAsk = NonNullable<Message["peerAsk"]>;
+
+export function chiefNoticeConnections(
+  selection: (botId: string, threadId: string) => Pick<BotRecord["modelSelection"], "instanceId" | "model"> | undefined,
+  instance: (id: string) => Pick<ProviderInstance, "credentialRejected" | "singleSlotModel"> | null,
+) {
+  return {
+    credentialRejected(botId: string, threadId: string) {
+      const id = selection(botId, threadId)?.instanceId;
+      return !!id && instance(id)?.credentialRejected?.() === true;
+    },
+    sharesSingleSlot(botId: string, threadId: string, chiefId: string, noticesId: string) {
+      const from = selection(botId, threadId), to = selection(chiefId, noticesId);
+      return !!from && !!to && from.instanceId === to.instanceId && from.model === to.model &&
+        instance(from.instanceId)?.singleSlotModel?.(from.model) === true;
+    },
+  };
+}
 
 export interface ChiefNoticeDeps {
   store: Pick<Store, "bots" | "bot" | "tasks" | "taskByThread" | "groupByThread" | "createTask" | "appendMessage" | "messagesFor" | "activePath"> & Partial<Pick<Store, "patchMessage">>;
@@ -25,6 +43,9 @@ export interface ChiefNoticeDeps {
   botAtThreadCapacity(botId: string): boolean;
   groupTurnActive(botId: string): boolean;
   startTurn(botId: string, text: string, opts: { threadId: string; unattended?: boolean; peerAsk: PeerAsk }): Promise<unknown>;
+  /** Reads the effective connection at dispatch time, including any model pinned to this thread. */
+  credentialRejected?(botId: string, threadId: string): boolean;
+  sharesSingleSlot?(botId: string, threadId: string, chiefId: string, noticesThreadId: string): boolean;
   /** The thread's last run has ended but is still shutting down. */
   threadSettling?(threadId: string): boolean;
   /** The thread waits for a free slot and starts on its own. */
@@ -86,6 +107,18 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
   /** Each thread's last request a run stopped for memory was started again for: once a request. */
   const roomRetries = new Map<string, string>();
 
+  function credentialRefusal(botId: string, threadId: string): string | null {
+    return deps.credentialRejected?.(botId, threadId)
+      ? serverLine(deps.threadLanguage?.(threadId), "server.incidents.rejectedCredential")
+      : null;
+  }
+
+  /** A queued report can outlive both the original credential and the selected connection. */
+  function assertIncidentCredential(botId: string, threadId: string): void {
+    const refused = credentialRefusal(botId, threadId);
+    if (refused) throw new Error(refused);
+  }
+
   /** A run stopped for memory that no Chief retries starts once more by itself; the person hears only if that one fails too,
    * or can't start. Never a run whose thread someone wrote in since, or that is running or queued again. */
   function retryForRoom(bot: BotRecord, threadId: string, report: (retry?: IncidentRetry) => void, text = MEMORY_RETRY_TEXT): boolean {
@@ -100,6 +133,8 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
       if (!store.bot(bot.id) || !store.taskByThread(bot.id, threadId)) return;
       if (store.activePath(threadId).some((line) => line.role === "user" && line.at > failedAt)) return;
       if (deps.threadBusy(bot.id, threadId) || deps.threadQueued?.(bot.id, threadId)) return;
+      const refused = credentialRefusal(bot.id, threadId);
+      if (refused) return report({ notRetried: refused });
       continueRequest(bot.id, threadId, text)
         .catch((error) => report({ notRetried: `its retry could not start (${error instanceof Error ? error.message : String(error)})` }));
     }, MEMORY_RETRY_MS);
@@ -116,7 +151,7 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     if (reportedAt !== undefined && store.activePath(threadId).some((line) => line.turnSucceeded === true && line.at > reportedAt)) {
       return "that thread has finished a run since it was reported — there is nothing to retry; read what it did before deciding anything else";
     }
-    return null;
+    return credentialRefusal(botId, threadId);
   }
 
   /** The one way a teammate's stopped thread runs again: a Chief's retry_thread and OpenMausBot's automatic retry both
@@ -140,8 +175,9 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
   }
 
   function incidentRefused(chief: BotRecord, incidentsThreadId: string, asks: ReadonlyArray<Message["peerAsk"]>, why: string): void {
-    const refused = `the problem report could not reach ${chief.name} — ${why}`;
-    store.appendMessage(incidentsThreadId, { role: "bot", kind: "activity", tool: failedTurnTool(refused) });
+    const setup = isServerLine("server.incidents.rejectedCredential", why);
+    const refused = setup ? `${chief.name} · ${why}` : `the problem report could not reach ${chief.name} — ${why}`;
+    store.appendMessage(incidentsThreadId, { role: "bot", kind: "activity", tool: failedTurnTool(refused, { setup }) });
     const lines = store.messagesFor(incidentsThreadId);
     for (const ask of asks) {
       if (!ask?.incident || ask.incident.notified) continue;
@@ -150,7 +186,7 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
       const { threadId } = ask.incident;
       const chip = lines.findLast(line => line.kind === "activity" && line.tool?.ok === false && line.threadRef?.threadId === threadId)?.tool?.name;
       const group = store.groupByThread(threadId);
-      deps.notify(buildNotification("incident", bot, threadId, chip ?? refused, {
+      deps.notify(buildNotification("incident", bot, threadId, setup ? refused : chip ?? refused, {
         avatarUrl: bot.avatarUrl,
         ...(group ? { group: { id: group.id, name: group.name } } : {}),
       }));
@@ -174,13 +210,14 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
 
   function deliver(input: {
     chief: BotRecord | null; title: string; bot: BotRecord; threadId: string; chip: string; text: string; alreadyNotified: boolean;
+    sizeLimit?: boolean;
   }): "chief" | "person" {
     const { chief, bot, threadId } = input;
     const task = store.taskByThread(bot.id, threadId);
     const group = store.groupByThread(threadId);
-    const tellThePerson = () => {
+    const tellThePerson = (detail = input.chip) => {
       if (!input.alreadyNotified) {
-        deps.notify(buildNotification("incident", bot, threadId, input.chip, {
+        deps.notify(buildNotification("incident", bot, threadId, detail, {
           avatarUrl: bot.avatarUrl,
           ...(group ? { group: { id: group.id, name: group.name } } : {}),
         }));
@@ -196,10 +233,19 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
         routing && person ? (created) => routing.open(created.threadId, person) : undefined);
     if (!notices || notices.threadId === threadId) return tellThePerson();
     if (routing && person && routing.startedBy(notices.threadId) === undefined) routing.open(notices.threadId, person);
-    const spent = chiefBudget.take(chief.id);
+    const threadRef = { botId: bot.id, threadId, title: task?.title ?? (group ? group.name : `${bot.name}'s conversation`) };
+    const refused = credentialRefusal(chief.id, notices.threadId);
+    if (refused) {
+      const reason = `${chief.name} · ${refused}`;
+      store.appendMessage(notices.threadId, { role: "bot", kind: "activity", tool: failedTurnTool(reason, { setup: true }), threadRef });
+      return tellThePerson(reason);
+    }
+    // A longer incident prompt on the same constrained model can occupy the only slot again.
+    // Keep the linked notice and notify the person, without queuing a second inference.
+    const passive = input.sizeLimit && deps.sharesSingleSlot?.(bot.id, threadId, chief.id, notices.threadId);
+    const spent = !passive && chiefBudget.take(chief.id);
     if (spent) {
-      const title = task?.title ?? (group ? group.name : `${bot.name}'s conversation`);
-      fold(chief, notices.threadId, spent.until, { botId: bot.id, threadId, title, name: `${bot.name} · ${title}` });
+      fold(chief, notices.threadId, spent.until, { ...threadRef, name: `${bot.name} · ${threadRef.title}` });
       tellThePerson();
       return "chief";
     }
@@ -207,8 +253,9 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
       role: "bot",
       kind: "activity",
       tool: { name: input.chip, ok: false },
-      threadRef: { botId: bot.id, threadId, title: task?.title ?? (group ? group.name : `${bot.name}'s conversation`) },
+      threadRef,
     });
+    if (passive) return tellThePerson();
     const peerAsk = { botId: bot.id, name: bot.name, unattended: true,
       incident: { threadId, ...(input.alreadyNotified ? { notified: true } : {}) } };
     const decision = admit("incident", {}, {
@@ -252,6 +299,7 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     const chief = chiefForBot(store.bots, bot);
     const report = (retry?: IncidentRetry): void => void deliver({
       chief, title: INCIDENTS_THREAD_TITLE, bot, threadId,
+      sizeLimit: input.facts?.stopReason === "max_tokens" || input.facts?.stopReason === "request_too_large",
       chip: incidentChip(incident, deps.threadLanguage?.(threadId)), text: incidentText(incident, count, retry),
       alreadyNotified: input.notified === true || input.kind === "could-not-start" || input.kind === "routine-failed",
     });
@@ -278,5 +326,5 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     });
   }
 
-  return { reportIncident, incidentRefused, retryRefusal, retryThread };
+  return { reportIncident, incidentRefused, assertIncidentCredential, retryRefusal, retryThread };
 }

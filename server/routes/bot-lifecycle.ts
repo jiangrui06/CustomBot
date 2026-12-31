@@ -3,9 +3,13 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { creationRollbackTag } from "../bot-creation-guard.ts";
+import type { KnowledgeStore } from "../knowledge.ts";
+import { userError } from "../user-errors.ts";
 
 export interface BotLifecycleRouteDeps {
-  store: Pick<Store, "bots">;
+  store: Store;
+  knowledge: Pick<KnowledgeStore, "bound" | "archives">;
   routines(): RoutineManager | null;
   interruptAllDirectThreads(botId: string): Promise<void>;
   cancelDirectTurnDispatch(botId: string, expectedThreadId?: string): unknown;
@@ -14,7 +18,7 @@ export interface BotLifecycleRouteDeps {
   cancelGroupTurnOperations(groupId: string, threadId: string): void;
   runningTurnInstance(bot: BotRecord | null | undefined, threadId: string): ReturnType<ProviderRegistry["get"]>;
   closeOpenApprovals(threadId: string): void;
-  deleteBotWithLifecycle(botId: string): Promise<{ status: number; body: unknown }>;
+  deleteBotWithLifecycle(botId: string, revalidate?: () => void): Promise<{ status: number; body: unknown }>;
   /** Security: the route is client-scoped, so this is the gate. Why this session may not delete the bot; null when it
    * may. */
   deleteRefusal(auth: RequestAuth, botId: string): string | null;
@@ -25,7 +29,7 @@ export function createBotLifecycleRoutes(deps: BotLifecycleRouteDeps): RouteHand
     store, interruptAllDirectThreads, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread, activeGroupTurnForBot,
     cancelGroupTurnOperations, runningTurnInstance, closeOpenApprovals, deleteBotWithLifecycle,
   } = deps;
-  return async ({ req, res, path, method, auth, json }) => {
+  return async ({ req, res, url, path, method, auth, json }) => {
     let m: RegExpMatchArray | null = null;
     const routines = deps.routines();
     if (method === "POST" && path === "/api/local-computer/interrupt") {
@@ -60,7 +64,18 @@ export function createBotLifecycleRoutes(deps: BotLifecycleRouteDeps): RouteHand
     if (m && method === "DELETE") {
       const refused = deps.deleteRefusal(auth, m[1]!);
       if (refused) return json(res, 403, { error: refused });
-      const result = await deleteBotWithLifecycle(m[1]);
+      const id = m[1]!;
+      const expected = req.headers["if-match"];
+      const conditional = url.searchParams.has("rollback") || expected !== undefined;
+      const changed = new Error("Creation changed");
+      const revalidate = () => {
+        if (!expected || creationRollbackTag(id, store, routines, deps.knowledge) !== expected) throw changed;
+      };
+      // The lifecycle checks again after asynchronous teardown and immediately before deletion.
+      const result = await deleteBotWithLifecycle(id, conditional ? revalidate : undefined).catch(error => {
+        if (error !== changed) throw error;
+        return { status: 412, body: userError("serverError.bot.createChanged") };
+      });
       return json(res, result.status, result.body);
     }
     return PASS;

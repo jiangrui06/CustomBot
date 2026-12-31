@@ -118,7 +118,7 @@ describe("capture calls", () => {
   let closed: Set<string>;
   let transcript: Map<string, CaptureTurn>;
 
-  const loop = () => createMemoryUpkeep({
+  const loop = (busy: (id: string) => boolean = () => false) => createMemoryUpkeep({
     bots: () => bots,
     bot: (id) => bots.find((bot) => bot.id === id),
     engine: (botId) => ({
@@ -137,7 +137,7 @@ describe("capture calls", () => {
         }
       },
     }),
-    busy: () => false,
+    busy,
     addToAboutMe: (_from, texts) => {
       aboutMe.push(...texts);
       return texts.length;
@@ -182,6 +182,153 @@ describe("capture calls", () => {
     transcript = new Map();
   });
   afterEach(() => vi.useRealTimers());
+
+  it("defers a busy bot's automatic captures without blocking other bots or a manual capture", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    let busy = true;
+    const upkeep = loop((id) => busy && id === LEAD.id);
+    answer = () => "[]";
+    upkeep.noteTurn(LEAD.id, "first", { person: note(1), bot: ACK });
+    upkeep.noteTurn(HELPER.id, "other", { person: note(2), bot: ACK });
+    upkeep.noteTurn(LEAD.id, "second", { person: note(3), bot: ACK });
+    await vi.advanceTimersByTimeAsync(70_000);
+    await upkeep.idle();
+    expect(captures.map((call) => call.botId)).toEqual([HELPER.id]);
+
+    await upkeep.capture({ botId: LEAD.id, threadId: "manual", turns: [{ person: note(4), bot: ACK }] });
+    expect(captures[1]!.prompt).toContain(note(4));
+    expect(captures[1]!.prompt).not.toContain(note(1));
+    expect(captures[1]!.prompt).not.toContain(note(3));
+    busy = false;
+    await vi.advanceTimersByTimeAsync(20_000);
+    await upkeep.idle();
+    expect(captures.map((call) => call.botId)).toEqual([HELPER.id, LEAD.id, LEAD.id]);
+    expect(captures[2]!.prompt).toContain(note(1));
+    expect(captures[2]!.prompt.indexOf(note(3))).toBeGreaterThan(captures[2]!.prompt.indexOf(note(1)));
+    expect(most).toBe(1);
+    upkeep.stop();
+  });
+
+  it("waits for quiet again when a slow follow-up finishes with the same chat queued", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    let busy = true;
+    const upkeep = loop(() => busy);
+    answer = () => "[]";
+    try {
+      upkeep.noteTurn(LEAD.id, "chat", { person: note(1), bot: ACK });
+      await vi.advanceTimersByTimeAsync(62_000);
+      expect(captures).toHaveLength(0);
+      busy = false;
+      upkeep.noteTurn(LEAD.id, "chat", { person: note(2), bot: ACK });
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(captures).toHaveLength(0);
+      await upkeep.capture({ botId: LEAD.id, threadId: "chat", turns: [{ person: note(3), bot: ACK }] });
+      expect(captures[0]!.prompt).toContain(note(3));
+      expect(captures[0]!.prompt).not.toContain(note(1));
+      await vi.advanceTimersByTimeAsync(54_000);
+      await upkeep.idle();
+      expect(captures).toHaveLength(2);
+      const prompt = captures[1]!.prompt;
+      expect(prompt).toContain(note(1));
+      expect(prompt.indexOf(note(2))).toBeGreaterThan(prompt.indexOf(note(1)));
+      expect(prompt).not.toContain(note(3));
+    } finally { upkeep.stop(); }
+  });
+
+  it("flushes at the turn limit even if every answer takes longer than the quiet window", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    let busy = true;
+    const upkeep = loop(() => busy);
+    answer = () => "[]";
+    try {
+      for (let i = 1; i <= CAPTURE_MAX_TURNS; i++) {
+        busy = i !== CAPTURE_MAX_TURNS;
+        upkeep.noteTurn(LEAD.id, "slow", { person: note(i), bot: ACK });
+        if (busy) await vi.advanceTimersByTimeAsync(61_000);
+      }
+      await upkeep.idle();
+      expect(captures).toHaveLength(1);
+      for (let i = 1; i <= CAPTURE_MAX_TURNS; i++) expect(captures[0]!.prompt.split(note(i))).toHaveLength(2);
+    } finally { upkeep.stop(); }
+  });
+
+  it("keeps oversized and unrelated queued chats separate from a new answer", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    let busy = true;
+    const upkeep = loop(() => busy);
+    answer = () => "[]";
+    try {
+      // Two 9 KB exchanges fit with the other chat, but not a third long exchange.
+      const long = "甲".repeat(1_500);
+      upkeep.noteTurn(LEAD.id, "large", { person: note(1) + long, bot: long });
+      upkeep.noteTurn(LEAD.id, "large", { person: long, bot: long });
+      upkeep.noteTurn(LEAD.id, "other", { person: note(2), bot: ACK });
+      await vi.advanceTimersByTimeAsync(62_000);
+      busy = false;
+      upkeep.noteTurn(LEAD.id, "large", { person: note(3) + long, bot: long });
+      await vi.advanceTimersByTimeAsync(6_000);
+      await upkeep.idle();
+      expect(captures).toHaveLength(1);
+      expect(captures[0]!.prompt).toContain(note(1));
+      expect(captures[0]!.prompt).toContain(note(2));
+      expect(captures[0]!.prompt).not.toContain(note(3));
+      await vi.advanceTimersByTimeAsync(54_000);
+      await upkeep.idle();
+      expect(captures[1]!.prompt).toContain(note(3));
+    } finally { upkeep.stop(); }
+  });
+
+  it("persists a deferred exchange and its follow-up in order across a restart", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const first = loop(() => true);
+    answer = () => "[]";
+    try {
+      for (const id of [1, 2]) {
+        const turn = { person: note(id), bot: ACK, turnId: "turn-" + id };
+        transcript.set(turn.turnId, turn);
+        first.noteTurn(LEAD.id, "slow", turn);
+        if (id === 1) await vi.advanceTimersByTimeAsync(61_000);
+      }
+    } finally { first.stop(); }
+    const next = loop();
+    try {
+      next.start();
+      next.flushThread("slow");
+      await next.idle();
+      expect(captures).toHaveLength(1);
+      const prompt = captures[0]!.prompt;
+      expect(prompt.split(note(1))).toHaveLength(2);
+      expect(prompt.split(note(2))).toHaveLength(2);
+      expect(prompt.indexOf(note(1))).toBeLessThan(prompt.indexOf(note(2)));
+    } finally { next.stop(); }
+  });
+
+  it("rechecks busy between batches, persists deferred turn IDs and cancels the retry on shutdown", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    let busy = false;
+    const first = loop((id) => busy && id === LEAD.id);
+    answer = () => { busy = true; return "[]"; };
+    const later = { person: note(2), bot: ACK, turnId: "turn-2" };
+    transcript.set("turn-2", later);
+    first.noteTurn(HELPER.id, "other", { person: note(1), bot: ACK });
+    first.noteTurn(LEAD.id, "later", later);
+    first.flushThread("other");
+    first.flushThread("later");
+    await first.idle();
+    expect(captures.map((call) => call.botId)).toEqual([HELPER.id]);
+    first.stop();
+    const pending = join(DATA_DIR, "memory-capture-pending.json");
+    expect(JSON.parse(readFileSync(pending, "utf8"))).toEqual({ batches: [{ botId: LEAD.id, threadId: "later", turnIds: ["turn-2"] }] });
+    expect(vi.getTimerCount()).toBe(0);
+    const next = loop();
+    next.start();
+    next.flushThread("later");
+    await next.idle();
+    next.stop();
+    expect(captures.map((call) => call.botId)).toEqual([HELPER.id, LEAD.id]);
+    expect(captures[1]!.prompt).toContain(note(2));
+    expect(existsSync(pending)).toBe(false);
+  });
 
   it("reads six chats of one bot that go quiet together in one call, where each used to cost its own", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });

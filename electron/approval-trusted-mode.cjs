@@ -15,7 +15,7 @@ function plainObject(value) {
   return value && typeof value === "object" && !Array.isArray(value);
 }
 
-function trustedApprovalModeRequest(requestId, botId, mode, acknowledgeLocalAuto = false, threadId, modelSelection, updateBotDefault, threadOnly = false, allThreads = false, refreshPermissions = false) {
+function trustedApprovalModeRequest(requestId, botId, mode, acknowledgeLocalAuto = false, threadId, modelSelection, updateBotDefault, threadOnly = false, allThreads = false, refreshPermissions = false, switchGuard) {
   if (typeof requestId !== "string" || !REQUEST_ID.test(requestId)) {
     throw new Error("invalid trusted approval-mode request id");
   }
@@ -32,6 +32,9 @@ function trustedApprovalModeRequest(requestId, botId, mode, acknowledgeLocalAuto
   }
   if (typeof acknowledgeLocalAuto !== "boolean") {
     throw new Error("invalid local Auto acknowledgement");
+  }
+  if (switchGuard !== undefined && (modelSelection === undefined || typeof switchGuard !== "string" || !switchGuard)) {
+    throw new Error("invalid confirmed model switch guard");
   }
   if (modelSelection !== undefined && (mode !== "ask" || !plainObject(modelSelection) ||
     typeof modelSelection.instanceId !== "string" || typeof modelSelection.model !== "string" ||
@@ -57,6 +60,7 @@ function trustedApprovalModeRequest(requestId, botId, mode, acknowledgeLocalAuto
     ...(allThreads ? { allThreads: true } : {}),
     ...(refreshPermissions ? { refreshPermissions: true } : {}),
     ...(modelSelection !== undefined ? { modelSelection, updateBotDefault } : {}),
+    ...(switchGuard !== undefined ? { switchGuard } : {}),
   };
 }
 
@@ -133,8 +137,8 @@ function createTrustedApprovalModeCoordinator({ randomId, timeoutMs = 10_000, t 
   const usedRequestIds = new Set();
   const latestRequestByBot = new Map();
 
-  function nextMessage(botId, mode, acknowledgeLocalAuto = false, threadId, modelSelection, updateBotDefault, threadOnly = false, allThreads = false, refreshPermissions = false) {
-    const message = trustedApprovalModeRequest(randomId(), botId, mode, acknowledgeLocalAuto, threadId, modelSelection, updateBotDefault, threadOnly, allThreads, refreshPermissions);
+  function nextMessage(botId, mode, acknowledgeLocalAuto = false, threadId, modelSelection, updateBotDefault, threadOnly = false, allThreads = false, refreshPermissions = false, switchGuard) {
+    const message = trustedApprovalModeRequest(randomId(), botId, mode, acknowledgeLocalAuto, threadId, modelSelection, updateBotDefault, threadOnly, allThreads, refreshPermissions, switchGuard);
     if (usedRequestIds.has(message.requestId)) {
       throw new Error("Trusted approval-mode request id was reused");
     }
@@ -157,7 +161,7 @@ function createTrustedApprovalModeCoordinator({ randomId, timeoutMs = 10_000, t 
     }
     let message;
     try {
-      message = nextMessage(botId, mode, options.acknowledgeLocalAuto ?? false, options.threadId, options.modelSelection, options.updateBotDefault, options.threadOnly ?? false, options.allThreads ?? false, options.refreshPermissions ?? false);
+      message = nextMessage(botId, mode, options.acknowledgeLocalAuto ?? false, options.threadId, options.modelSelection, options.updateBotDefault, options.threadOnly ?? false, options.allThreads ?? false, options.refreshPermissions ?? false, options.switchGuard);
     } catch (error) {
       return Promise.reject(error);
     }

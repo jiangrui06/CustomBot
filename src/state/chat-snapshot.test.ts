@@ -30,7 +30,7 @@ describe("reading the first snapshot", () => {
     const read = vi.fn(async (path: string) => path.startsWith("/api/bots?") ? { bots: [tailOf("a"), tailOf("b")], groups: [] }
       : { messages: full.a.slice(-200), hasMore: true, activeLeafId: "a-t-399" });
     const snapshot = await readChatSnapshot(() => ({ selectedId: "" }), "gone", read as never);
-    expect(read.mock.calls.map(([path]) => path)).toEqual([`/api/bots?messages=200&tail=${SNAPSHOT_TAIL}&open=gone`, "/api/threads/a-t/messages?limit=200"]);
+    expect(read.mock.calls.map(([path]) => path)).toEqual([`/api/bots?messages=200&tail=${SNAPSHOT_TAIL}&open=gone`, "/api/threads/a-t/messages?limit=200&branch=active"]);
     expect(snapshot.bots[0]!.messages).toEqual(full.a.slice(-200));
     expect(snapshot.bots[1]!.messages).toHaveLength(SNAPSHOT_TAIL);
   });
@@ -42,7 +42,7 @@ describe("reading the first snapshot", () => {
       return { messages: full.c.slice(-200), hasMore: true, activeLeafId: "c-t-399" };
     });
     const snapshot = await readChatSnapshot(() => ({ selectedId }), undefined, read as never);
-    expect(read.mock.calls.at(-1)![0]).toBe("/api/threads/c-t/messages?limit=200");
+    expect(read.mock.calls.at(-1)![0]).toBe("/api/threads/c-t/messages?limit=200&branch=active");
     expect(snapshot.bots[2]!.messages).toHaveLength(200);
   });
 

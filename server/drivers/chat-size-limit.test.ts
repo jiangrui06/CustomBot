@@ -185,6 +185,23 @@ describe("smallerResend", () => {
     const { request, messages, refused } = turn([]);
     expect(smallerResend(messages, request, refused)).toBeNull();
   });
+
+  it("does not replace text with an equally large history notice", () => {
+    const request: OpenAIChatMessage = { role: "user", content: "x".repeat(500) };
+    const notice = "[1 earlier message omitted to fit the provider's size limit; full history remains in the app.]";
+    const messages: OpenAIChatMessage[] = [{ role: "assistant", content: "x".repeat(notice.length) }, request];
+    expect(smallerResend(messages, request, bytesOf(messages) + 200)).toBeNull();
+  });
+
+  it("can still free image tokens when the placeholder takes exactly as many bytes", () => {
+    const request: OpenAIChatMessage = { role: "user", content: "Inspect the page." };
+    const width = bytesOf({ type: "text", text: IMAGE_OMITTED }) - bytesOf(image(0));
+    const messages: OpenAIChatMessage[] = [request, { role: "user", content: [image(width)] }];
+    const refused = bytesOf(messages) + 200;
+    const resend = smallerResend(messages, request, refused);
+    expect(resend?.after).toMatchObject({ bytes: refused, images: 0 });
+    expect(resend?.messages[0]).toBe(request);
+  });
 });
 
 describe("an OpenAI-compatible provider that refuses large requests", () => {
@@ -298,6 +315,19 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
   const denseSystem = (bytes: number, messages: Array<{ role: string; content: unknown }>) =>
     tokens(bytes) + 2 * tokens(Buffer.byteLength(JSON.stringify(messages.filter((message) => message.role === "system"))));
 
+  it("does not expand a short greeting into a longer notice after llama.cpp refuses 9710 tokens in an 8192 slot", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const greeting = "好".repeat(16) + "x".repeat(10);
+    const f = await provider(llamaCpp(() => 8192, (_, messages) => messages[1]?.content === greeting ? 9710 : 9717));
+    const done = await f.run({ system: "s".repeat(2992), text: "文".repeat(10800) + "x".repeat(820), images: [],
+      transcript: [{ role: "assistant", text: greeting }] });
+    expect(f.requests).toHaveLength(1);
+    expect(f.requests[0]!.messages[1]?.content).toBe(greeting);
+    expect(f.retries()).toEqual([]);
+    expect(f.errors()).toEqual([requestTooLargeMessage("Fixture Flash")]);
+    expect(done).toMatchObject({ ok: false, stopReason: "request_too_large" });
+  });
+
   it("resends a request llama.cpp counts a few tokens over its window with most of the history kept", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const f = await provider(llamaCpp((first) => first - 2));
@@ -368,7 +398,7 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const f = await provider(llamaCpp(() => 999, () => 1_000));
     const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(20, 3_000) });
-    expect(done).toMatchObject({ ok: false });
+    expect(done).toMatchObject({ ok: false, stopReason: "request_too_large" });
     expect(f.requests).toHaveLength(RETRY_MAX_ATTEMPTS);
     expect(f.retries().map((retry) => (retry as { attempt: number }).attempt)).toEqual([1, 2]);
     expect(f.errors()).toEqual([requestTooLargeMessage("Fixture Flash")]);
@@ -378,7 +408,7 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const f = await provider(llamaCpp(() => 100));
     const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(20, 3_000) });
-    expect(done).toMatchObject({ ok: false });
+    expect(done).toMatchObject({ ok: false, stopReason: "request_too_large" });
     expect(f.requests).toHaveLength(2);
     expect(f.retries()).toHaveLength(1);
     expect(f.errors()).toEqual([requestTooLargeMessage("Fixture Flash")]);

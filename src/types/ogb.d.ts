@@ -365,7 +365,7 @@ const __APP_BUILD_TIME__: string;
           mode: import("../../shared/approval-mode").ApprovalMode,
           options?: { acknowledgeLocalAuto?: boolean; threadId?: string; threadOnly?: boolean; allThreads?: boolean;
             refreshPermissions?: boolean;
-            modelSelection?: import("../state/store").ModelSelection; updateBotDefault?: boolean },
+            modelSelection?: import("../state/store").ModelSelection; updateBotDefault?: boolean; switchGuard?: string },
         ): Promise<import("../state/store").Bot>;
       };
       localControl: {

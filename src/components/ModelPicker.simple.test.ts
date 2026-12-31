@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Bot, InstanceInfo } from "@/state/store";
 import type { EffortLevel } from "../../shared/wire";
+import { modelSwitchGuard } from "../../shared/model-switch-guard";
 import type { MenuGroup, SimpleMenu } from "@/lib/simple-model-menu";
 import type { SimpleThinking } from "./SimpleModelMenu";
 import { Select } from "./Select";
@@ -52,6 +53,9 @@ vi.mock("@/state/store", async (importOriginal) => ({
   }),
 }));
 
+// The state-only harness has no DOM portal. Exercise the real dialog separately in the DOM suite.
+vi.mock("./ConfirmDialog", () => ({ ConfirmDialog: ({ open, body }: { open: boolean; body: ReactNode }) => open ? body : null }));
+const { ConfirmDialog } = await import("./ConfirmDialog");
 const { EffortRow, ModelPicker, ModelVariantRow, SIMPLE_POPOVER_WIDTH } = await import("./ModelPicker");
 const { FollowBotModelRow, ModelEngineRail, ModelRow } = await import("./ModelPickerFull");
 const { SimpleModelMenu } = await import("./SimpleModelMenu");
@@ -139,6 +143,15 @@ type Rendered = ReturnType<typeof render>;
 const buttonClass = (trigger: ReactElement) => /^<button[^>]*\sclass="([^"]*)"/.exec(renderToStaticMarkup(trigger))?.[1] ?? "";
 const pane = (rendered: Rendered) =>
   rendered.nodes.find((node) => node.type === SimpleModelMenu) as ReactElement<ComponentProps<typeof SimpleModelMenu>> | undefined;
+function confirmChange(forBot: Bot) {
+  const picked = render(forBot);
+  const dialog = picked.nodes.find(node => node.type === ConfirmDialog)!;
+  expect(dialog.props.open).toBe(true);
+  expect(dialog.props.confirmDisabled).toBe(false);
+  expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "setModel" }));
+  (dialog.props.onConfirm as () => void)();
+  return picked.html;
+}
 const list = (rendered: Rendered): SimpleMenu => pane(rendered)!.props.menu;
 const menu = (html: string) => html.slice(html.indexOf("data-model-picker-content"));
 const region = (html: string, marker: string, next?: string) =>
@@ -305,6 +318,7 @@ describe("the model picker in Simple mode", () => {
     toggle(opened, "pi");
     expect(labels(render(forBot), "pi")).toEqual(["Llama 4", "Gemma 4", "Qwen 3", "Mistral Small", "Phi 4", "DeepSeek R2", "Granite 4"]);
     pane(render(forBot))!.props.onPick(local, "granite");
+    confirmChange(forBot);
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
       type: "setModel", selection: expect.objectContaining({ instanceId: "pi", model: "granite" }),
     }));
@@ -590,6 +604,24 @@ describe("the model picker in Simple mode", () => {
     });
   });
 
+  it.each([true, false])("guards a variant reset against the displayed selection and preserves its scope (conversation: %s)", (thread) => {
+    const selection = { instanceId: "antigravity", model: "gemini-4-neon" };
+    const variants = [{ id: "low", label: "Low" }];
+    fixture.instances = [{ ...engine(selection.instanceId, "antigravityAgent", "Google Gemini", "subscription", [
+      { id: selection.model, label: "Gemini 4 Neon", variants },
+    ]), capabilities: { modelVariants: true }, connectionRevision: "account-1" }];
+    const shown = { ...bot(), modelSelection: { ...selection, variant: "low" } };
+    const profile = thread ? bot() : shown;
+    fixture.bots = [profile];
+    const simple = pane(open(shown, { contained: true, thread }))!;
+    simple.props.onResetVariant!();
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({
+      type: "setModel", botId: shown.id, threadId: shown.threadId, selection, updateBotDefault: !thread,
+      ...(!thread ? { keepThreadModels: true } : {}),
+      switchGuard: modelSwitchGuard(() => "account-1", shown, profile, selection, !thread),
+    });
+  });
+
   it("shows the picked Antigravity thinking level on the closed picker, so the pick visibly lands (#4160)", () => {
     const variants = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }];
     fixture.instances = [{ ...engine("antigravity", "antigravityAgent", "Google Gemini", "subscription", [
@@ -700,6 +732,7 @@ describe("the model picker in Simple mode", () => {
       expect(menu(full.html).includes("every thread that uses the bot&#x27;s model")).toBe(updatesDefault);
       expect(menu(full.html).includes("Thread + bot default")).toBe(updatesDefault);
       (full.nodes.find((node) => node.type === ModelRow)!.props.onPick as () => void)();
+      confirmChange(forBot);
       expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
         type: "setModel", threadId: "thread-scout", updateBotDefault: updatesDefault,
         selection: expect.objectContaining({ instanceId: "cursor", model: "auto" }),
@@ -775,6 +808,9 @@ describe("the model picker in Simple mode", () => {
       .toEqual([["Claude", "models"], ["Claude · Work", "models"], ["Claude · Home", "signIn"]]);
     expect(list(opened).current!.meta).toBe("Claude");
     pane(opened)!.props.onPick(work, "claude-sonnet-5-5");
+    const body = confirmChange(forBot);
+    expect(body).toContain("Work · Sonnet 5.5");
+    expect(body).toContain("assistant default");
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
       type: "setModel", selection: expect.objectContaining({ instanceId: "claude-work", model: "claude-sonnet-5-5" }),
     }));
@@ -794,6 +830,7 @@ describe("the model picker in Simple mode", () => {
     expect(list(opened).groups.map((entry) => entry.label)).toEqual(["Claude", "OpenAI · Codex", "OpenAI · ChatGPT plan"]);
     expect(labels(opened, "chatgpt")).toEqual(["GPT-5.6 (plan)"]);
     pane(opened)!.props.onPick(plan, "gpt-5.6-plan");
+    confirmChange(bot());
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
       type: "setModel", selection: expect.objectContaining({ instanceId: "chatgpt", model: "gpt-5.6-plan" }),
     }));
@@ -903,6 +940,64 @@ describe("the model picker in Simple mode", () => {
     expect(plain).not.toContain("data-simple-thinking");
   });
 
+  it.each(["destination", "source", "url"])("invalidates an open account confirmation on %s changes even when the label is unchanged", change => {
+    const home = { ...claude(), connectionRevision: "home-v1" };
+    const work = { ...claude(), instanceId: "work", displayName: "Work", connectionRevision: "work-v1", url: "http://localhost/work" };
+    fixture.instances = [home, work];
+    const current = bot();
+    pane(open(current))!.props.onPick(work, "claude-sonnet-5-5");
+    fixture.instances = [change === "source" ? { ...home, connectionRevision: "home-v2" } : home,
+      change === "destination" ? { ...work, connectionRevision: "work-v2" } : change === "url" ? { ...work, url: "http://localhost/new" } : work];
+    const dialog = render(current).nodes.find(node => node.type === ConfirmDialog)!;
+    expect(dialog.props.confirmDisabled).toBe(true);
+    (dialog.props.onConfirm as () => void)();
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "setModel" }));
+  });
+
+  it.each(["claude-sonnet-5-5", "custom-typed-model"])("guards a same-connection pick of %s without asking for a provider change", model => {
+    const home = { ...claude(), connectionRevision: "home-v1" };
+    fixture.instances = [home];
+    const current = bot();
+    pane(open(current))!.props.onPick(home, model);
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: "setModel", selection: expect.objectContaining({ model }), switchGuard: expect.stringContaining("home-v1"),
+    }));
+  });
+
+  it("sends the reviewed revisions while unrelated refreshes do not block confirmation", () => {
+    const home = { ...claude(), connectionRevision: "home-v1" };
+    const work = { ...claude(), instanceId: "work", displayName: "Work", connectionRevision: "work-v1" };
+    fixture.instances = [home, work];
+    const current = bot();
+    pane(open(current))!.props.onPick(work, "claude-sonnet-5-5");
+    fixture.instances = [home, work, { ...grok, connectionRevision: "other-v2" }];
+    confirmChange(current);
+    for (const version of ["work-v1", "home-v1"]) {
+      expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ switchGuard: expect.stringContaining(version) }));
+    }
+  });
+
+  it("asks before changing a default on another account even for a same-connection thread pick", () => {
+    const work = { ...claude(), instanceId: "work", displayName: "Work" };
+    fixture.instances = [claude(), work];
+    const current = bot(undefined, "work");
+    fixture.bots = [{ ...bot(), tasks: [{ threadId: current.threadId, title: "Own", createdAt: 1,
+      modelSelection: current.modelSelection, followsBotModel: false }] }];
+    pane(open(current))!.props.onPick(work, "claude-sonnet-5-5");
+    const body = confirmChange(current);
+    expect(body).toContain("Current assistant default");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ updateBotDefault: true }));
+  });
+
+  it("keeps an effort-only change on its conversation if the default uses another connection", () => {
+    const work = { ...claude(), instanceId: "work", displayName: "Work" };
+    fixture.instances = [claude(), work];
+    fixture.bots = [bot()];
+    thinking(open(bot(undefined, "work"))).onPick("high");
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "setModel", botId: "scout", threadId: "thread-scout",
+      selection: { instanceId: "work", model: "claude-opus-5-5", effort: "high" } });
+  });
+
   it("leaves Advanced mode on the full picker", () => {
     fixture.advanced = true;
     const opened = open(bot());
@@ -938,6 +1033,16 @@ describe("a thread's picker and its bot's model", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith({
       type: "setModel", botId: "scout", threadId: "thread-scout", updateBotDefault: false, selection: opus,
     });
+  });
+
+  it("requires consent to follow the assistant on a different account, with thread-only scope", () => {
+    const work = { ...claude(), instanceId: "work", displayName: "Work" };
+    fixture.instances = [claude(), work];
+    const current = scout({ instanceId: "work", model: opus.model });
+    pane(open(current))!.props.onFollowBot();
+    expect(confirmChange(current)).toContain("Only this conversation");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: "scout", threadId: "thread-scout",
+      selection: opus, updateBotDefault: false });
   });
 
   it("says on the current model that a thread follows its bot, with no follow row to click", () => {

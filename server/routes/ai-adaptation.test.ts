@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAiAdaptationRoutes, type AiAdaptationDeps } from "./ai-adaptation.ts";
+import { adaptationHash } from "../ai-adaptation.ts";
 import { dispatchRoutes } from "./table.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -166,6 +167,7 @@ describe("AI adaptation transaction", () => {
     const g = await fixture({ createBot: async ctx => { attempt++; ctx.json(ctx.res, attempt === 1 ? 409 : 201, attempt === 1 ? { error: "capacity" } : { bot: { id: "done" } }); } }); await fetch(g.base);
     expect((await g.post({ candidateId: "fixture", name: "Bot" })).status).toBe(409);
     expect((await g.post({ candidateId: "fixture", name: "Bot" })).status).toBe(201); expect(g.persist).toHaveBeenCalledTimes(1);
+    expect(g.check).toHaveBeenCalledOnce();
   });
 });
 
@@ -176,4 +178,194 @@ it("rejects relative directories and forwards a selected directory to discovery"
   expect(discover).not.toHaveBeenCalled();
   expect((await fetch(f.base + "?folder=" + encodeURIComponent(process.cwd()))).status).toBe(200);
   expect(discover.mock.calls[0]).toEqual([expect.any(Object), process.cwd(), expect.any(Function)]);
+});
+
+it("keeps verification, persistence and creation outcomes separate, and never trusts an expired retry", async () => {
+  const f = await fixture();
+  await fetch(f.base);
+  const body = { candidateId: "fixture", name: "One", model: "one" };
+  f.create.mockImplementationOnce(async ctx => { ctx.json(ctx.res, 409, { error: "capacity" }); });
+  const failed = await (await f.post(body)).json();
+  expect(failed).toMatchObject({ phase: "create", verified: true, saved: true, error: "capacity" });
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 121000);
+  try {
+    const expired = await f.post({ ...body, retryCreationOnly: true });
+    expect(expired.status).toBe(409);
+    expect(await expired.json()).toMatchObject({ phase: "reverify" });
+    expect(f.check).toHaveBeenCalledOnce();
+    expect(f.create).toHaveBeenCalledOnce();
+    expect((await f.post(body)).status).toBe(201);
+    expect(f.check).toHaveBeenCalledTimes(2);
+  } finally { now.mockRestore(); }
+});
+
+it("requires a new check for changed credentials or models and never stores or echoes the submitted key on failure", async () => {
+  const f = await fixture();
+  const input = (key: string, model: string) => ({ name: "API", manual: { name: "API", driver: "openai-compat", url: "http://127.0.0.1:55431/v1", model, key } });
+  f.create.mockImplementationOnce(async ctx => { ctx.json(ctx.res, 409, { error: "capacity" }); });
+  const a = input("fixture-key-one", "model1");
+  const failure = await (await f.post(a)).text();
+  expect(failure).not.toContain("fixture-key-one");
+  expect(failure).not.toContain("fingerprint");
+  for (const change of [input("fixture-key-two", "model1"), input("fixture-key-one", "model2")]) {
+    const denied = await f.post({ ...change, retryCreationOnly: true });
+    expect(denied.status).toBe(409);
+    expect(f.check).toHaveBeenCalledTimes(f.create.mock.calls.length);
+    expect((await f.post(change)).status).toBe(201);
+  }
+  expect(f.check).toHaveBeenCalledTimes(3);
+});
+
+it("does not create until the connection has really been saved", async () => {
+  const f = await fixture();
+  await fetch(f.base);
+  f.persist.mockRejectedValueOnce(new Error("disk full"));
+  const body = { candidateId: "fixture", name: "One" };
+  expect(await (await f.post(body)).json()).toMatchObject({ phase: "save", verified: true, saved: false });
+  expect(f.create).not.toHaveBeenCalled();
+  expect((await f.post({ ...body, retryCreationOnly: true })).status).toBe(409);
+  expect(f.check).toHaveBeenCalledOnce();
+  expect((await f.post(body)).status).toBe(201);
+});
+
+it("invalidates a pending creation when the workspace credential changes without changing the candidate id", async () => {
+  const cfg: AppConfig = { instances: { groq: { driver: "groq" } }, groq: { key: "before" } };
+  const f = await fixture({ cfg, discover: async () => [{ ...candidate, instanceId: "groq", config: { driver: "groq" } }] });
+  await fetch(f.base);
+  const body = { candidateId: "fixture", name: "User" };
+  f.create.mockImplementationOnce(async ctx => { ctx.json(ctx.res, 409, { error: "capacity" }); });
+  expect((await f.post(body)).status).toBe(409);
+  cfg.groq!.key = "after";
+  const changed = await f.post({ ...body, retryCreationOnly: true });
+  expect(changed.status).toBe(409);
+  expect(await changed.json()).toMatchObject({ phase: "reverify" });
+  expect(f.check).toHaveBeenCalledOnce();
+  expect(f.create).toHaveBeenCalledOnce();
+  expect((await f.post(body)).status).toBe(201);
+  expect(f.check).toHaveBeenCalledTimes(2);
+});
+
+describe("model-specific verification and delivery retries", () => {
+  const body = { candidateId: "fixture", name: "First" };
+  const requestId = "91000000-a1ba-499a-914c-b44c72437f44";
+  const nextRequestId = "61000000-a1ba-499a-914c-b44c72437f41";
+  it.each([[undefined, "default"], ["default", undefined]] as const)(
+    "does not reuse a failed creation check across %s and %s", async (first, next) => {
+      const f = await fixture();
+      await fetch(f.base);
+      f.create.mockImplementationOnce(async ctx => { ctx.json(ctx.res, 409, { error: "capacity" }); });
+      expect((await f.post({ ...body, model: first })).status).toBe(409);
+      const refused = await f.post({ ...body, model: next, retryCreationOnly: true });
+      expect(await refused.json()).toMatchObject({ phase: "reverify" });
+      expect(f.check).toHaveBeenCalledOnce();
+      expect(f.create).toHaveBeenCalledOnce();
+    },
+  );
+  it.each([[undefined, "default"], ["default", undefined]] as const)(
+    "verifies the requested model when switching directly from %s to %s", async (first, next) => {
+      const f = await fixture();
+      await fetch(f.base);
+      f.create.mockImplementationOnce(async ctx => { ctx.json(ctx.res, 409, { error: "capacity" }); });
+      expect((await f.post({ ...body, model: first })).status).toBe(409);
+      const created = await f.post({ ...body, model: next });
+      expect(await created.json()).toMatchObject({ bot: { modelSelection: { model: next ?? "test-model" } } });
+      expect(f.check.mock.calls.map(([, options]) => options?.model)).toEqual([first ?? "test-model", next ?? "test-model"]);
+      expect(f.persist).toHaveBeenCalledOnce();
+    },
+  );
+  it("keeps automatic and literal default bots distinct without editing either bot", async () => {
+    const f = await fixture();
+    await fetch(f.base);
+    const first = await (await f.post(body)).json() as { bot: { id: string } };
+    const second = await (await f.post({ ...body, model: "default" })).json() as { bot: { id: string } };
+    expect(second).toMatchObject({ bot: { modelSelection: { model: "default" } } });
+    expect(first.bot.id).not.toBe(second.bot.id);
+    expect(f.bots.get(first.bot.id).modelSelection.model).toBe("test-model");
+    expect(f.bots.size).toBe(2);
+    expect((await f.post({ ...body, model: "default" })).status).toBe(200);
+    expect((await f.post(body)).status).toBe(200);
+  });
+  it.each(["default", "test-model"])("keeps the legacy %s bot and checks the other selection independently", async model => {
+    const f = await fixture();
+    const instanceId = "existing-provider";
+    f.cfg.instances = { [instanceId]: candidate.config };
+    await fetch(f.base);
+    const legacyId = `auto-bot-${adaptationHash([instanceId, "default"])}`;
+    const legacyBot = { id: legacyId, name: "Original", modelSelection: { instanceId, model } };
+    f.bots.set(legacyId, structuredClone(legacyBot));
+    const automatic = model !== "default";
+    const matching = await f.post({ ...body, model: automatic ? undefined : "default" });
+    expect(await matching.json()).toMatchObject({ existing: true, bot: legacyBot });
+    const otherModel = automatic ? "default" : "test-model";
+    const other = await f.post({ ...body, model: automatic ? "default" : undefined });
+    expect(other.status).toBe(201);
+    expect(await other.json()).toMatchObject({ bot: { modelSelection: { instanceId, model: otherModel } } });
+    expect(f.check.mock.calls.map(([, options]) => options?.model)).toEqual([model, otherModel]);
+    expect(f.bots.get(legacyId)).toEqual(legacyBot);
+    expect(f.create).toHaveBeenCalledOnce();
+    expect(f.persist).not.toHaveBeenCalled();
+  });
+  it("keeps new selections separate even when the provider default is literally default", async () => {
+    const f = await fixture({
+      registry: () => ({ load: async () => {}, get: () => ({ models: { default: "default", options: [] } }) as never, disposeAll: async () => {} }),
+    });
+    await fetch(f.base);
+    const literal = { ...body, model: "default" };
+    for (const [submit, status] of [[body, 201], [literal, 201], [body, 200], [literal, 200]] as const) {
+      expect((await f.post(submit)).status).toBe(status);
+    }
+    expect(f.bots.size).toBe(2);
+    expect(f.persist).toHaveBeenCalledOnce();
+  });
+  it("returns committed results for the same submission only, including a second lost response", async () => {
+    const f = await fixture();
+    await fetch(f.base);
+    const submit = { ...body, requestId };
+    expect((await f.post(submit)).status).toBe(201);
+    for (let index = 0; index < 2; index++) {
+      const retry = await f.post({ ...submit, retryCreationOnly: true });
+      expect(await retry.json()).toMatchObject({ existing: true, verified: true, bot: { name: body.name } });
+    }
+    expect(f.check).toHaveBeenCalledOnce();
+    expect(f.create).toHaveBeenCalledOnce();
+    expect((await f.post({ ...body, requestId: nextRequestId })).status).toBe(200);
+    expect(f.check).toHaveBeenCalledTimes(2);
+    expect((await f.post({ ...body, requestId: nextRequestId, retryCreationOnly: true })).status).toBe(200);
+    expect(f.check).toHaveBeenCalledTimes(2);
+  });
+  it("never replays a committed submission into a missing bot or fresh verification", async () => {
+    const f = await fixture();
+    await fetch(f.base);
+    const submit = { ...body, requestId };
+    expect((await f.post(submit)).status).toBe(201);
+    f.bots.clear();
+    expect(await (await f.post({ ...submit, retryCreationOnly: true })).json()).toMatchObject({ phase: "reverify" });
+    expect(f.create).toHaveBeenCalledOnce();
+    expect(f.check).toHaveBeenCalledOnce();
+  });
+  it("rejects a mismatched retry without consuming the original submission", async () => {
+    const f = await fixture();
+    await fetch(f.base);
+    const submit = { ...body, requestId };
+    expect((await f.post(submit)).status).toBe(201);
+    const wrong = await f.post({ ...body, requestId: nextRequestId, retryCreationOnly: true });
+    expect(await wrong.json()).toMatchObject({ phase: "reverify" });
+    expect((await f.post({ ...submit, retryCreationOnly: true })).status).toBe(200);
+    expect(f.check).toHaveBeenCalledOnce();
+    expect(f.create).toHaveBeenCalledOnce();
+  });
+  it.each(["expired", "replaced"])("does not acknowledge a submission that was %s", async reason => {
+    const f = await fixture();
+    await fetch(f.base);
+    const submit = { ...body, requestId };
+    const created = await (await f.post(submit)).json() as { bot: { id: string } };
+    if (reason === "replaced") f.bots.get(created.bot.id).threadId = "replacement";
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + (reason === "expired" ? 121000 : 0));
+    try {
+      const stale = await f.post({ ...submit, retryCreationOnly: true });
+      expect(await stale.json()).toMatchObject({ phase: "reverify" });
+      expect(f.check).toHaveBeenCalledOnce();
+      expect(f.create).toHaveBeenCalledOnce();
+    } finally { now.mockRestore(); }
+  });
 });

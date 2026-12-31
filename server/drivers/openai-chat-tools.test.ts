@@ -340,7 +340,7 @@ describe("bounded action announcement recovery", () => {
     expect(done.errors).toEqual([expect.objectContaining({ partial: true, terminal: true, message: expect.stringContaining("Stopped because the tool call") })]);
     // A reply the provider cut off is not a finished one, even after a failed step.
     const cut = await run((response) => sse(response, [chunk({ content: "Here is the sum" }, "length")]));
-    expect(cut.completed).toMatchObject({ ok: false, stopReason: "error" });
+    expect(cut.completed).toMatchObject({ ok: false, stopReason: "max_tokens" });
     expect(cut.errors).toHaveLength(1);
     expect(cut.errors[0]).not.toHaveProperty("partial");
   });
@@ -1336,7 +1336,7 @@ describe("structured tool execution boundaries", () => {
       ? sse(response, [chunk({ tool_calls: [toolCall()] }, "tool_calls")])
       : sse(response, [{ error: { message, type: "invalid_request_error", code: "tool_use_failed" } }]));
     await f.start({ approvalMode: "full" });
-    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "error" });
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "incomplete_action" });
     expect(f.effects()).toHaveLength(1);
     expect(f.requests).toHaveLength(4);
     expect(f.requests[1].messages.some((entry) => entry.role === "tool" && entry.tool_call_id === "call_write")).toBe(true);
@@ -1379,7 +1379,7 @@ describe("structured tool execution boundaries", () => {
       if (event.type === "request.opened") void f.instance.adapter.respondToRequest(f.threadId, event.requestId!, { behavior: "allow" });
     });
     await f.start();
-    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "error" });
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "incomplete_action" });
     stop();
     expect(f.requests).toHaveLength(201);
     expect(f.effects()).toHaveLength(200);
@@ -1409,7 +1409,7 @@ describe("structured tool execution boundaries", () => {
     const response = await first.promise;
     for (const update of updates) await expect(f.instance.adapter.steer!(f.threadId, update)).resolves.toBe("steered");
     reply(response, 1);
-    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "error" });
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "incomplete_action" });
     const cap = f.recorder.events.find(event => event.type === "cap.exhausted");
     expect(cap?.type).toBe("cap.exhausted");
     if (cap?.type !== "cap.exhausted") throw new Error("missing cap handoff");
@@ -1442,7 +1442,7 @@ describe("structured tool execution boundaries", () => {
       })),
     }, "tool_calls")]));
     await f.start({ approvalMode: "full" });
-    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "error" });
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "incomplete_action" });
     // Eight replies of 25 ran (exactly 200); the ninth would pass 200, so none of it ran.
     expect(f.requests).toHaveLength(9);
     expect(f.effects()).toHaveLength(200);

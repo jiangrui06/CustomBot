@@ -1,3 +1,5 @@
+import { parseKnowledgeCitation } from "./knowledge-citation.ts";
+
 /** Markdown a person typed, as the one plain line a sidebar or an OS notification can show. */
 export function plainPreviewText(text: string): string {
   const escaped: string[] = [];
@@ -15,7 +17,14 @@ export function plainPreviewText(text: string): string {
   out = out.replace(/(`+)([^`]*?)\1/g, (_span, _ticks: string, body: string) => park(body));
   out = out.replace(/!\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, "$1");
   out = out.replace(/!\[([^\]]*)\]\[[^\]]*\]/g, "$1");
-  out = out.replace(/\[([^\]]+)\]\((?:[^()]|\([^)]*\))*\)/g, "$1");
+  out = out.replace(/\[([^\]]+)\]\(((?:[^()]|\([^)]*\))*)\)/g, (_link, label: string, url: string) => {
+    if (!label.includes("&#") || !parseKnowledgeCitation(url)) return label;
+    // The knowledge formatter escapes punctuation for Markdown. Restore it once as literal text.
+    return label.replace(/&#(\d{2,3});/g, (entity, digits: string) => {
+      const point = Number(digits);
+      return point >= 32 && point <= 126 ? park(String.fromCharCode(point)) : entity;
+    });
+  });
   out = out.replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1");
   out = out.replace(/^[ \t]{0,3}\[[^\]]+\]:[ \t]+\S+.*$/gm, "");
   out = out.replace(/<((?:https?|mailto):[^>\s]+)>/gi, "$1");

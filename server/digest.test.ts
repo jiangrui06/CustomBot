@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildTurnDigest, digestPromptLine, renderDigest, type TurnDigest } from "./digest.ts";
+import { buildTurnDigest, digestPromptLine, modelTranscript, renderDigest, type TurnDigest } from "./digest.ts";
 import type { MemoryJournalEntry } from "./memory-journal.ts";
 import type { Message } from "./store.ts";
 
@@ -27,6 +27,47 @@ const base = {
   reply: "Raised the staging retry limit to 5. Also cleaned up two log lines.\n\nDetails follow.",
   hookCoverage: "preview" as const,
 };
+
+describe("direct model transcript", () => {
+  const text = "ZEBRA COBALT MANGO";
+  const digest = buildTurnDigest({ ...base, reply: text, activities: [], memory: [], hookCoverage: "none" });
+  const answer: Message = { id: "a", role: "bot", kind: "text", at: 1, text, turnId: base.turnId, turnSucceeded: true, turnTerminal: true };
+  const summary: Message = { id: "d", role: "bot", kind: "digest", at: 2, digest, turnId: base.turnId, turnSucceeded: true };
+  const selected = [
+    { id: "a", role: "assistant" as const, text },
+    { id: "d", role: "assistant" as const, text: digestPromptLine(digest, "Dev") },
+  ];
+  const both = selected.map(({ role, text }) => ({ role, text }));
+  const scope = { threadId: "t1", botId: "dev", messages: [answer, summary] };
+
+  it("omits only an adjacent duplicate reply from the local prompt, keeping the history intact", () => {
+    expect(modelTranscript(selected, scope)).toEqual(both.slice(0, 1));
+    expect(modelTranscript(selected)).toEqual(both);
+    expect(scope.messages).toEqual([answer, summary]);
+    expect(modelTranscript(selected.slice(1), scope)).toEqual(both.slice(1));
+    const shortened = [{ ...selected[0]!, text: "ZEBRA […]" }, selected[1]!];
+    expect(modelTranscript(shortened, scope)).toHaveLength(2);
+    expect(modelTranscript([selected[0]!, { role: "user", id: "u", text }, selected[1]!], scope)).toHaveLength(3);
+  });
+
+  it.each<Partial<TurnDigest>>([
+    { tools: [{ name: "read", count: 1, failed: 0 }] }, { toolCalls: 2 }, { toolsDropped: 1 },
+    { files: { changed: [], added: [], deleted: [], truncated: 1 } },
+    { memory: [{ path: "m.md", kind: "created" }] }, { memoryDropped: 1 }, { error: "failed" },
+    { botId: "someone" }, { threadId: "another" }, { turnId: "other" }, { hookCoverage: "preview" }, { reply: "different" },
+  ])("preserves evidence, ownership and non-repeated summaries %#", patch => {
+    const changed = { ...summary, digest: { ...digest, ...patch } };
+    expect(modelTranscript(selected, { ...scope, messages: [answer, changed] })).toEqual(both);
+  });
+
+  it("keeps failures, a different turn, peers and text that merely looks like a summary", () => {
+    for (const prev of [{ ...answer, turnId: "old" }, { ...answer, turnSucceeded: false },
+      { ...answer, turnTerminal: false }, { ...answer, from: { name: "Other", botId: "peer", color: "green" } }]) {
+      expect(modelTranscript(selected, { ...scope, messages: [prev, summary] })).toEqual(both);
+    }
+    expect(modelTranscript(selected, { ...scope, messages: [answer, { ...answer, id: "d" }] })).toEqual(both);
+  });
+});
 
 describe("buildTurnDigest", () => {
   it("counts tool calls by name with failures, keeping one sample per tool", () => {

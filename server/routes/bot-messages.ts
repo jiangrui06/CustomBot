@@ -590,6 +590,11 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (phoneSecretSubmissions.hasThread(bot.threadId)) {
         return json(res, 409, userError("serverError.chat.savingCredential"));
       }
+      // A preview can outlive a turn or a switch from another client. Compare and
+      // select synchronously so a stale confirmation never marks the task rewound.
+      if (body.expectedActiveLeafId !== undefined && body.expectedActiveLeafId !== store.activeLeaf(bot.threadId)) {
+        return json(res, 409, { error: "Active branch changed", code: "active_branch_changed" });
+      }
       const leaf = store.setActiveLeaf(bot.threadId, String(body.messageId ?? ""));
       if (!leaf) return json(res, 404, { error: "no such message" });
       store.patchTask(bot.id, bot.threadId, { rewound: true });

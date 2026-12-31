@@ -1,6 +1,7 @@
 export type TurnOwner = {
-  /** A matching provider terminal event, not merely a request to stop waiting. */
+  /** A matching terminal event or driver proof this attempt never started. Stop alone proves neither. */
   projectSettled?: boolean;
+  projectTurnId?: string;
   threadId: string;
   generation: string;
   /** Already reported: Claude settles the follow-up interrupt as exit_before_result, which must not read as a second failure. */
@@ -10,8 +11,9 @@ export type TurnOwner = {
 
 /** Whole-turn claims on app-managed resources (a desktop, a browser session, a phone), so a screenshot and its click see the same desktop. Not a shell sandbox. */
 export class TurnResources {
-  private projectLeases?: {claim(resource:string,owner:TurnOwner):boolean;release(resource:string,owner:TurnOwner):void};
-  constructor(projectLeases?: {claim(resource:string,owner:TurnOwner):boolean;release(resource:string,owner:TurnOwner):void}) { this.projectLeases=projectLeases; }
+  private projectLeases?: {claim(resource:string,owner:TurnOwner):boolean;release(resource:string,owner:TurnOwner):void;needsReview?(resource:string):boolean};
+  constructor(projectLeases?: TurnResources["projectLeases"]) { this.projectLeases=projectLeases; }
+  projectNeedsReview(resource: string): boolean { return this.projectLeases?.needsReview?.(resource) ?? false; }
   private readonly owners = new Map<string, TurnOwner>();
   private readonly heldSince = new Map<string, number>();
   /** Only turns actually waiting: a lazy claim that failed once and moved on must not block the front. */

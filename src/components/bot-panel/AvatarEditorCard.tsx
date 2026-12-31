@@ -171,8 +171,10 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
                     "size-6 rounded-full disabled:opacity-50",
                     !bot.mascotBodyColor && bot.color === color && "ring-2 ring-ink/80 ring-offset-2 ring-offset-menu",
                   )}
-                  style={{ background: colorSwatch(color) }}
-                />
+                  style={body === "cursor" ? undefined : { background: colorSwatch(color) }}
+                >
+                  {body === "cursor" && <MausAvatar color={color} faceColor={bot.mascotFaceColor} size={24} animated={false} trackPointer={false} />}
+                </button>
               ))}
               <MascotBodyColorSwatch
                 bot={bot}

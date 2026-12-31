@@ -1,5 +1,25 @@
 import { expect, it, vi } from "vitest";
-import { forgetKey, keyRejected, noteKeyAccepted, noteKeyRejected, onKeyRejectionChange, rejectsKey } from "./key-rejections.ts";
+import { beginCatalogCheck, beginKeyAttempt, forgetKey, keyRejected, noteKeyAccepted, noteKeyRejected, onKeyRejectionChange, rejectsKey } from "./key-rejections.ts";
+
+it("does not let late catalogs, public model checks or stale replies erase a newer refusal", () => {
+  const url = "https://freshness.invalid/v1", key = "fixture-late";
+  const old = beginCatalogCheck(url, key);
+  const first = beginKeyAttempt(url, key);
+  noteKeyRejected(url, key);
+  const retry = beginKeyAttempt(url, key);
+  noteKeyRejected(url, key);
+  first();
+  retry();
+  old("authenticated");
+  beginCatalogCheck(url, key)("accepted");
+  expect(keyRejected(url, key)).toBe(true);
+  beginKeyAttempt(url, key)();
+  expect(keyRejected(url, key)).toBe(false);
+  const lateFailure = beginCatalogCheck(url, key);
+  beginCatalogCheck(url + "/", key)("accepted");
+  lateFailure("rejected");
+  expect(keyRejected(url, key)).toBe(false);
+});
 
 it.each([
   [401, `{"error":{"message":"Incorrect API key provided","code":"invalid_api_key"}}`, true],

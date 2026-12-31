@@ -1,36 +1,22 @@
 import { forceSimulation, forceManyBody, forceLink, forceCollide, forceX, forceY } from 'd3-force';
+import { graphReferences, resolveGraph, type GraphData, type GraphLink as Link } from '../../../shared/knowledge-graph';
+
 export type GraphDocument = { id: string; name: string; text: string };
-function withoutCode(text: string) {
-  return text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, '');
+export function graphFromDocuments(docs: GraphDocument[], limit = docs.length) {
+  // Like the library overview, parse only visible bodies but resolve against every name.
+  function* hiddenNames() {
+    for (let i = limit; i < docs.length; i++) yield docs[i]!.name;
+  }
+  return resolveGraph(docs.slice(0, limit).map(({ id, name, text }) => ({ id, name, ...graphReferences(text) })), hiddenNames());
 }
 export function documentLinks(docs: GraphDocument[]) {
-  const links: { source: string; target: string }[] = [];
-  const seen = new Set<string>();
-  for (const doc of docs) {
-    const text = withoutCode(doc.text);
-    const targets = [...text.matchAll(/\[\[([^\]|#]+)(?:[^\]]*)\]\]|\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)/g)];
-    for (const match of targets) {
-      let name = (match[1] ?? match[2] ?? '').split('#')[0]!;
-      try { name = decodeURIComponent(name); } catch { continue; }
-      name = name.replace(/^\.\//, '');
-      if (/^[a-z][a-z0-9+.-]*:/i.test(name) || name.startsWith('//')) continue;
-      const segments = [...doc.name.split('/').slice(0,-1), ...name.split('/')];
-      const resolved: string[] = [];
-      for (const part of segments) { if(part==='..') resolved.pop(); else if(part && part!=='.') resolved.push(part); }
-      const relative = docs.filter(item => item.name === resolved.join('/'));
-      const exact = relative.length ? relative : docs.filter(item => item.name === name);
-      const candidates = exact.length ? exact : docs.filter(item => item.name.replace(/\.(md|markdown|txt)$/i, '') === name || item.name.split('/').pop()!.replace(/\.(md|markdown|txt)$/i, '') === name);
-      if (candidates.length !== 1 || candidates[0]!.id === doc.id) continue;
-      const target = candidates[0]!.id;
-      const key = JSON.stringify([doc.id, target]);
-      if (!seen.has(key)) { seen.add(key); links.push({ source: doc.id, target }); }
-    }
-  }
-  return links;
+  return graphFromDocuments(docs).links;
 }
-type Link = { source: string; target: string };
 export function graphIndex(docs: GraphDocument[]) {
-  const links = documentLinks(docs);
+  return indexGraphData(graphFromDocuments(docs));
+}
+
+export function indexGraphData({ nodes: docs, links }: GraphData) {
   const incoming = new Map(docs.map(doc => [doc.id, [] as string[]]));
   const outgoing = new Map(docs.map(doc => [doc.id, [] as string[]]));
   for (const { source, target } of links) {
@@ -41,8 +27,7 @@ export function graphIndex(docs: GraphDocument[]) {
   const groups = new Map<string, string[]>();
   const membership = new Map<string, string>();
   for (const doc of docs) {
-    const body = withoutCode(doc.text);
-    const tag = body.match(/(?:^|\s)(#[\p{L}][\p{L}\p{N}_-]*)/u)?.[1];
+    const tag = doc.tag;
     const folder = doc.name.split('/').slice(0, -1).join('/');
     // Use only direct links when choosing an untagged note's reference group.
     const targets = outgoing.get(doc.id)!;
@@ -63,8 +48,11 @@ export function graphIndex(docs: GraphDocument[]) {
   return { links, incoming, outgoing, groups, membership, names };
 }
 
-export function layoutGraph(ids: string[], links: Link[], width: number, height: number, membership?: Map<string, string>) {
-  if (!ids.length) return { nodes: [], links };
+export type LayoutInput = { ids: string[]; links: Link[]; membership?: Map<string, string> };
+export type GraphPoint = { id: string; x: number; y: number };
+
+/** Run the physics once, independent of the viewport and the current zoom. */
+export function graphSimulation({ ids, links, membership }: LayoutInput) {
   const groups = [...new Set(ids.map(id => membership?.get(id)))];
   const centers = new Map(groups.map((group, i) => {
     const angle = i * 2 * Math.PI / groups.length - Math.PI / 2;
@@ -78,7 +66,19 @@ export function layoutGraph(ids: string[], links: Link[], width: number, height:
     .force('collide', forceCollide(32))
     .force('x', forceX<typeof nodes[number]>(node => centers.get(membership?.get(node.id))!.x).strength(.14))
     .force('y', forceY<typeof nodes[number]>(node => centers.get(membership?.get(node.id))!.y).strength(.14));
-  simulation.tick(130);
+  return simulation;
+}
+
+export function settledPoints(input: LayoutInput): GraphPoint[] {
+  return input.ids.length ? graphSimulation(input).tick(130).nodes() : [];
+}
+
+export function layoutGraph(ids: string[], links: Link[], width: number, height: number, membership?: Map<string, string>) {
+  return projectLayout(settledPoints({ids, links, membership}), links, width, height);
+}
+
+export function projectLayout(nodes: GraphPoint[], links: Link[], width: number, height: number) {
+  if (!nodes.length) return { nodes: [], links: [] };
   const xs = nodes.map(n => n.x);
   const ys = nodes.map(n => n.y);
   const midX = (Math.max(...xs) + Math.min(...xs)) / 2;

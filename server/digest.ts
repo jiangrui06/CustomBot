@@ -1,5 +1,6 @@
 // `hookCoverage`: "full" when a hook or protocol delivered untruncated results, "preview" when only the driver's bounded
 // preview, "none" when the turn showed no tool activity.
+import type { ReplayEntry } from "./context-rebuild.ts";
 import type { MemoryJournalEntry } from "./memory-journal.ts";
 import type { Message } from "./store.ts";
 
@@ -148,6 +149,32 @@ export function digestTools(d: Pick<TurnDigest, "tools" | "toolsDropped">): stri
 export function digestPromptLine(d: TurnDigest, botName: string): string {
   const body = renderDigest(d).replace(/^\[digest\]\s*/, "").replace(/\s+/g, " ").trim();
   return `[What ${botName} did in an earlier turn: ${body}]`;
+}
+
+/** On a small local model a second assistant message repeating the previous answer
+ * can compete with the follow-up. Filter only the selected wire transcript, never
+ * the stored history, compaction anchors, handoff cursors or evidence. */
+export function modelTranscript(
+  selected: readonly ReplayEntry[],
+  local?: { messages: readonly Message[]; botId: string; threadId: string },
+) {
+  const plain = ({ role, text }: ReplayEntry) => ({ role, text });
+  if (!local || selected.length < 2) return selected.map(plain);
+  const byId = new Map(local.messages.map(m => [m.id, m]));
+  return selected.filter((entry, index) => {
+    const prev = selected[index - 1];
+    if (entry.role !== "assistant" || prev?.role !== "assistant" || prev.priorSummary || entry.priorSummary) return true;
+    const row = byId.get(entry.id);
+    const d = row?.digest;
+    if (row?.kind !== "digest" || !d || !d.reply || !row.turnSucceeded || row.from || row.roomRequest ||
+        d.botId !== local.botId || d.threadId !== local.threadId || !d.turnId || d.turnId !== row.turnId ||
+        d.error || d.hookCoverage !== "none" || d.tools.length || d.toolCalls || d.toolsDropped ||
+        d.files || d.memory.length || d.memoryDropped) return true;
+    const answer = byId.get(prev.id);
+    return !(answer?.role === "bot" && answer.kind === "text" && !answer.from && !answer.roomRequest &&
+      answer.turnTerminal && answer.turnSucceeded && answer.turnId === d.turnId &&
+      prev.text === answer.text && prev.text.trim() === d.reply);
+  }).map(plain);
 }
 
 function fitBytes(text: string, max: number): string {

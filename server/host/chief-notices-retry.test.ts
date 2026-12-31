@@ -5,9 +5,12 @@ import "../server-line-packs.ts";
 import { engineFailureMessage } from "../drivers/engine-errors.ts";
 import { memoryStopText } from "../engine-memory.ts";
 import { AUTO_RETRY_LEAD, RETRY_BLOCKED } from "../incidents.ts";
+import { keyRejected, noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
 import { FROZE_BROWSING } from "../memory-freeze-restart.ts";
 import type { RoutineFailureFacts } from "../routine-recovery.ts";
-import { createChiefNotices, MEMORY_RETRY_MS, MEMORY_RETRY_TEXT, ROOM_RETRY_TEXT, SERVER_MEMORY_RETRY_TEXT, type ChiefNoticeDeps } from "./chief-notices.ts";
+import { serverLine } from "../server-lines.ts";
+import { drainSteeredMessages, hasQueuedSteeredMessages } from "../steer-queue.ts";
+import { chiefNoticeConnections, createChiefNotices, MEMORY_RETRY_MS, MEMORY_RETRY_TEXT, ROOM_RETRY_TEXT, SERVER_MEMORY_RETRY_TEXT, type ChiefNoticeDeps } from "./chief-notices.ts";
 
 function fixture(over: Partial<ChiefNoticeDeps> = {}) {
   const bots = [
@@ -75,6 +78,86 @@ const RETRIED = "OpenMausBot already retried this run once by itself; the failur
 /** OpenCode 2.2.5's session/prompt answer for a model it has no SDK package for, as acpRpcError words it. */
 const NO_ROUTE = "Internal error: Unsupported package for chutes/deepseek-ai/DeepSeek-V4.1-Flash-1017: unknown (session/prompt, service: session, provider.no-route)";
 
+describe("rejected credentials during incident handling", () => {
+  const url = "https://chief.invalid/v1";
+  const rejected = "fixture-chief-rejected", different = "fixture-chief-working";
+  const failure = "upstream HTTP 401: Invalid API Key";
+  const reason = () => serverLine("zh", "server.incidents.rejectedCredential");
+  const report = (f: ReturnType<typeof fixture>, notified = false) =>
+    f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: failure, notified });
+
+  it("blocks an alias of the rejected credential before queueing, preserves the thread link and spends no Chief turn", () => {
+    const notify = vi.fn();
+    let busy = true;
+    const f = fixture({
+      credentialRejected: (id) => keyRejected(id === "ada" ? url : url + "/", rejected),
+      threadBusy: (id) => id === "chief" && busy, chiefTurnsPerHour: () => 1, threadLanguage: () => "zh", notify,
+    });
+    noteKeyRejected(url, rejected);
+    try {
+      report(f);
+      expect(f.startTurn).not.toHaveBeenCalled();
+      expect(hasQueuedSteeredMessages("chief", "notices-1")).toBe(false);
+      expect(f.store.messagesFor("notices-1")).toMatchObject([{
+        threadRef: { botId: "ada", threadId: "ada-job" },
+        tool: { ok: false, setup: true, name: expect.stringContaining(reason()) },
+      }]);
+      expect(notify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ threadId: "ada-job", body: expect.stringContaining("Clive") }));
+      expect(JSON.stringify(f.store.messagesFor("notices-1"))).not.toContain(rejected);
+    } finally {
+      noteKeyAccepted(url, rejected);
+    }
+    busy = false;
+    expect(f.startTurn).not.toHaveBeenCalled();
+    report(f);
+    expect(f.turnsOf("chief")).toHaveLength(1);
+  });
+
+  it("lets a separate credential on that same endpoint receive the incident but refuses to retry the failed connection", async () => {
+    const f = fixture({ credentialRejected: (id) => keyRejected(url, id === "chief" ? different : rejected), threadLanguage: () => "zh" });
+    noteKeyRejected(url, rejected);
+    try {
+      report(f);
+      expect(f.turnsOf("chief")).toHaveLength(1);
+      await expect(f.notices.retryThread({ bot: f.ada as never, chief: f.chief as never, threadId: "ada-job", unattended: true })).rejects.toThrow(reason());
+      expect(f.turnsOf("ada")).toHaveLength(0);
+    } finally {
+      noteKeyAccepted(url, rejected);
+    }
+    expect(f.notices.retryRefusal("ada", "ada-job")).toBeNull();
+  });
+
+  it("rechecks the notices thread when a queued report drains and never replays a refusal on recovery", () => {
+    let refused = false;
+    const notify = vi.fn();
+    const f = fixture({ threadBusy: id => id === "chief", threadLanguage: () => "zh", notify,
+      credentialRejected: (_, thread) => thread === "notices-1" && refused });
+    report(f);
+    expect(hasQueuedSteeredMessages("chief", "notices-1")).toBe(true);
+    refused = true;
+    const drain = vi.fn((id: string, thread: string) => f.notices.assertIncidentCredential(id, thread));
+    drainSteeredMessages(f.store as never, (id, thread, _prompt, _message, _ids, _unattended, head) => {
+      try { drain(id, thread); }
+      catch (error) { f.notices.incidentRefused(f.chief as never, thread, [head.peerAsk], (error as Error).message); }
+    });
+    expect(drain).toHaveBeenCalledExactlyOnceWith("chief", "notices-1");
+    expect(notify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ threadId: "ada-job", body: expect.stringContaining("Clive") }));
+    expect(f.store.messagesFor("notices-1").at(-1)).toMatchObject({ tool: { setup: true, name: expect.stringContaining(reason()) } });
+    refused = false;
+    expect(() => f.notices.assertIncidentCredential("chief", "notices-1")).not.toThrow();
+    expect(hasQueuedSteeredMessages("chief", "notices-1")).toBe(false);
+    expect(f.startTurn).not.toHaveBeenCalled();
+  });
+
+  it("does not notify twice for an already reported incident", () => {
+    const notify = vi.fn();
+    const f = fixture({ credentialRejected: () => true, notify });
+    report(f, true);
+    expect(notify).not.toHaveBeenCalled();
+    expect(f.startTurn).not.toHaveBeenCalled();
+  });
+});
+
 describe("OpenMausBot's one automatic retry of a teammate's failed thread", () => {
   it("runs the thread once more before its Chief hears, then tells the Chief how that retry ended, and never retries the retry", () => {
     const f = fixture();
@@ -106,6 +189,8 @@ describe("OpenMausBot's one automatic retry of a teammate's failed thread", () =
     ["a Stop the engine reported as an error", { detail: "session closed", facts: { stopReason: "cancelled" } }],
     ["an AI that declined", { detail: "The engine stopped without saying why (stop reason: refusal).", facts: { stopReason: "refusal" } }],
     ["a tool call the person denied", { detail: DENIED, facts: { stopReason: "tool_error" } }],
+    ["a tool loop stopped after earlier actions", { detail: "Earlier operations may have taken effect.", facts: { stopReason: "incomplete_action" } }],
+    ["an output token limit", { detail: "provider did not finish the response (length)", facts: { stopReason: "max_tokens" } }],
     ["a signed-out AI", { detail: "Not logged in · Please run /login" }],
     ["a used-up trial credit", { detail: TRIAL_CREDIT_REFUSED.used_up, facts: { setup: true, trialCredit: "used_up" } }],
     ["a turn cap", { detail: "Stopped after 40 tool calls without a final answer" }],
@@ -116,6 +201,45 @@ describe("OpenMausBot's one automatic retry of a teammate's failed thread", () =
     f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", ...failure });
     expect(f.turnsOf("ada")).toEqual([]);
     expect(f.turnsOf("chief")).toHaveLength(1);
+  });
+
+  it("checks the current notice and task selections and requires positive single-slot evidence", () => {
+    const target = { instanceId: "local", model: "a" };
+    const connections = chiefNoticeConnections(
+      (_bot, thread) => thread === "job" ? { instanceId: "local", model: "a" } : target,
+      id => ({ singleSlotModel: model => id === "local" && model === "a", credentialRejected: () => id === "other" }),
+    );
+    const shares = () => connections.sharesSingleSlot("ada", "job", "chief", "notices");
+    expect(shares()).toBe(true);
+    target.model = "b";
+    expect(shares()).toBe(false);
+    target.model = "a";
+    target.instanceId = "other";
+    expect(shares()).toBe(false);
+    expect(connections.credentialRejected("chief", "notices")).toBe(true);
+    expect(connections.credentialRejected("ada", "job")).toBe(false);
+  });
+
+  it.each([
+    ["max_tokens", "provider did not finish the response (length)"],
+    ["request_too_large", "This message is too large for Qwen. Start a new chat or pick a model that accepts more."],
+  ])("records the incident without occupying the same single-slot model again after %s", (stopReason, detail) => {
+    const notify = vi.fn(), sharesSingleSlot = vi.fn(() => true);
+    const f = fixture({ notify, sharesSingleSlot });
+    const failure = { kind: "failed" as const, bot: f.ada as never, threadId: "ada-job",
+      detail, facts: { stopReason } };
+    f.notices.reportIncident(failure);
+    expect(sharesSingleSlot).toHaveBeenCalledWith("ada", "ada-job", "chief", "notices-1");
+    expect(f.startTurn).not.toHaveBeenCalled();
+    expect(hasQueuedSteeredMessages("chief", "notices-1")).toBe(false);
+    expect(f.store.messagesFor("notices-1")).toMatchObject([
+      { kind: "activity", tool: { ok: false }, threadRef: { botId: "ada", threadId: "ada-job" } },
+    ]);
+    expect(notify).toHaveBeenCalledOnce();
+    const other = fixture({ sharesSingleSlot: () => false });
+    other.notices.reportIncident({ ...failure, bot: other.ada as never });
+    expect(other.turnsOf("chief")).toHaveLength(1);
+    expect(other.turnsOf("ada")).toHaveLength(0);
   });
 
   it("leaves a run that answered the Chief's own retry to the Chief", async () => {

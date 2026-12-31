@@ -123,6 +123,22 @@ describe("Switch AI", () => {
     expect(saves()).toEqual([["/api/bots/bot-1/tasks/thread-1", { method: "PATCH", body: JSON.stringify({ modelSelection: { instanceId: "claude", model: "opus" } }) }]]);
   });
 
+  it("keeps the reviewed connection through Stop and never resends on stale confirmation", async () => {
+    saveAnswers.push(() => Promise.reject(Object.assign(new Error("Review the latest account"), { status: 409 })));
+    noteRuntimeTurn(frame("turn.started", "turn-1"));
+    show(createElement(Picker, { bot: bot(true) }), createElement(Row), createElement(Keeper, { bot: bot(true) }));
+    act(() => requestAiSwitch(intent));
+    act(() => seen!.dispatch({ ...toClaude, switchGuard: "before-stop" } as Action));
+    await settle(0);
+    noteRuntimeTurn(frame("turn.completed", "turn-1"));
+    show(createElement(Row), createElement(Keeper, { bot: bot(false) }));
+    await settle();
+    await settle(AI_SWITCH_SETTLE_MS * 5);
+    expect(saves()).toHaveLength(1);
+    expect(JSON.parse(saves()[0][1].body)).toMatchObject({ switchGuard: "before-stop" });
+    expect(store.mock.calls).toEqual([[{ type: "error", message: "Review the latest account", switchThreadId: "thread-1" }]]);
+  });
+
   it("on a paired desktop, saves a switch that resets approval to Ask on the host, not through the desktop's own bridge", async () => {
     const setMode = vi.fn();
     window.ogb = { approvals: { setMode }, remoteClient: { active: true } } as unknown as NonNullable<Window["ogb"]>;

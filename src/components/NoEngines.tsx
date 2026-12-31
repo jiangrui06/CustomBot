@@ -13,15 +13,23 @@ import { openKeySettings } from "./keys/key-focus";
 export function NoEngines() {
   const { state, dispatch, refreshInstances } = useStore();
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  const [rechecking, setRechecking] = useState(false);
+  const [check, setCheck] = useState<"idle" | "checking" | "failed" | "checked">("idle");
+  const rechecking = check === "checking";
   const recheck = async () => {
-    setRechecking(true);
+    setCheck("checking");
     try {
-      await refreshInstances();
-    } finally {
-      setRechecking(false);
+      await refreshInstances({ reportErrors: true });
+      setCheck("checked");
+    } catch {
+      setCheck("failed");
     }
   };
+  // App switches to chat automatically once a provider is ready.
+  const feedback = check === "failed" ? (
+    <p role="alert" className="mt-2 text-[13px] text-danger">{t("onboarding.engines.error")}</p>
+  ) : check === "checked" && !state.instances.some(instance => instance.snapshot.state === "available") ? (
+    <p role="status" className="mt-2 text-[13px] text-ink-secondary">{t("model.noProviders")}</p>
+  ) : null;
 
   if (remoteClient) {
     return (
@@ -32,9 +40,10 @@ export function NoEngines() {
           <p className="mt-2 text-[14px] leading-relaxed text-ink-secondary">
             {t("noEngines.remote.body", { app: productName() })}
           </p>
-          <button onClick={() => void recheck()} disabled={rechecking} className="mt-5 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-60">
+          <button type="button" data-engine-recheck onClick={recheck} disabled={rechecking} aria-busy={rechecking} className="mt-5 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-60">
             {t(rechecking ? "common.checking" : "common.checkAgain")}
           </button>
+          {feedback}
         </div>
       </main>
     );
@@ -100,13 +109,17 @@ export function NoEngines() {
         </div>
 
         <button
+          type="button"
+          data-engine-recheck
           onClick={recheck}
           disabled={rechecking}
+          aria-busy={rechecking}
           className="mt-6 flex items-center gap-2 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-60"
         >
           {rechecking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
           {rechecking ? t("common.checking") : t("common.checkAgain")}
         </button>
+        {feedback}
       </div>
     </main>
   );

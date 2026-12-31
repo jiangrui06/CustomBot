@@ -1482,10 +1482,9 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     driverKind: DRIVER_KIND,
     displayName: input.displayName,
     enabled: input.enabled,
-    get models() {
-      return models;
-    },
+    get models() { return models; },
     quickModelsUsable: smallModelsUsable,
+    credentialRejected: loginRejected,
     refreshModels,
     ...(startupModelRefresh ? { startupModelRefresh } : {}),
     generateMemoryText,

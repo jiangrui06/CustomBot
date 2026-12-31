@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronRight, ChevronUp, Download, Lightbulb, Loade
 import type { Bot, InstanceInfo } from "@/state/store";
 import type { EffortLevel } from "../../shared/wire";
 import type { MenuGroup, MenuModelRow, SimpleMenu } from "@/lib/simple-model-menu";
+import { needsApiKey } from "@/lib/engine-rail";
 import { favoriteKey, toggleFavoriteModel, useFavoriteModels } from "@/lib/favorite-models";
 import { modelOptionLabel } from "@/lib/model-label";
 import { cn } from "@/lib/cn";
@@ -118,7 +119,7 @@ function GroupBody({ group, props }: { group: MenuGroup; props: SimpleModelMenuP
         <button type="button" data-menu-row data-simple-set-up tabIndex={-1} onClick={(event) => props.onSetUp(instance, event.detail === 0)}
           title={t("model.simple.needsSetup", { name: group.account ?? group.provider })} className={MENU_ROW}>
           <Gutter>{body.kind === "setUp" ? <Download size={16} className={MENU_ICON} aria-hidden="true" /> : <LogIn size={16} className={MENU_ICON} aria-hidden="true" />}</Gutter>
-          <span className="min-w-0 flex-1 truncate">{body.kind === "setUp" ? t("model.simple.setUp") : t("model.simple.signIn")}</span>
+          <span className="min-w-0 flex-1 truncate">{needsApiKey(instance) ? t("engineSetup.apiKey.change") : body.kind === "setUp" ? t("model.simple.setUp") : t("model.simple.signIn")}</span>
           <Forward />
         </button>
       );

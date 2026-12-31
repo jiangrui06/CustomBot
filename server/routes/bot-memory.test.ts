@@ -70,6 +70,18 @@ describe("the bot-memory module through the route table", () => {
     expect(((await untitled.json()) as { entries: Array<Record<string, unknown>> }).entries[0]!.threadTitle).toBeUndefined();
   });
 
+  it("refuses a creation template over a second window's saved memory", async () => {
+    const endpoint = (await serve()) + "/api/bots/bot-123/memory/file";
+    const path = "memory/independent.md";
+    const write = (text: string, createOnly = false) => fetch(endpoint, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, text, createOnly }),
+    });
+    expect((await write("from a template", true)).status).toBe(200);
+    expect((await write("independent change")).status).toBe(200);
+    expect((await write("from a template", true)).status).toBe(409);
+    expect(await (await fetch(endpoint + "?path=" + path)).json()).toMatchObject({ text: "independent change" });
+  });
+
   it("keeps the 404 precheck on the store seam for every pattern", async () => {
     const base = await serve({ bot: () => undefined });
     for (const [method, path, body] of [

@@ -18,13 +18,16 @@ import { speakerOf, type PersonName } from "../replies.ts";
 import type { Coordinator } from "../coordinator.ts";
 import type { WorkspaceAccess } from "../enterprise.ts";
 import type { GroupUsageReader } from "../group-thread-usage.ts";
+import { activeSearchMatches } from "../branch-history.ts";
 import { readMessage, searchMessagesAsync } from "../message-db.ts";
 import { cappedMediaRange, MessageMediaLinks, STREAMABLE_MEDIA_MIMES } from "../message-media-links.ts";
 import {
   listMessageFolder, MESSAGE_FILE_DOWNLOAD_MAX_BYTES, MESSAGE_FILE_MAX_BYTES, messageAttachmentName, messageFileDisposition, messageFileDownloadName, messageFolderEntryName,
   messageImageTargetAt, messageReferencesFile, openMessageFile, openMessageFolderEntry, referencedFileName,
 } from "../message-file.ts";
-import { resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
+import { fromPairedDevice, isLoopbackHost, isProxied, ownerOrAdmin, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
+import type { GoalCards } from "../host/goal-cards.ts";
+import { z } from "zod";
 import type { queuedSteerSnapshot } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { answerAsleep, backgroundWhileAsleep } from "../cloud-power.ts";
@@ -37,6 +40,7 @@ const UPLOADED_NAME = /^[A-Za-z0-9-]+\.[A-Za-z0-9]{1,10}$/;
 export type MessagePage = { messages: Array<Message | Record<string, unknown>>; hasMore?: boolean; activeLeafId: string | null };
 
 export interface ThreadRouteDeps {
+  reviewGoal?: GoalCards["review"];
   store: Pick<Store,
     | "activeLeaf" | "activePath" | "bot" | "botByThread" | "bots" | "groupByThread" | "groupTaskByThread" | "groups" | "messagesFor"
     | "onChange" | "sections" | "taskByThread" | "tasks">;
@@ -57,9 +61,9 @@ export interface ThreadRouteDeps {
   cliOwnerToken(): string | undefined;
   defaultPage: number;
   pageSize(raw: string | null): number | null | undefined;
-  messagePage(threadId: string, limit: number | undefined): MessagePage;
+  messagePage(threadId: string, limit: number | undefined, snapshot?: boolean): MessagePage;
   messagePageBefore(threadId: string, before: string, limit: number): MessagePage | null;
-  messageWindow(threadId: string, messageId: string, limit: number): { messages: Array<Message | Record<string, unknown>>; hasMore: boolean; activeLeafId: string | null } | null;
+  messageWindow(threadId: string, messageId: string, limit: number, branch?: "target"): { messages: Array<Message | Record<string, unknown>>; hasMore: boolean; activeLeafId: string | null } | null;
   publicBotQueuedMessages(): ReturnType<typeof queuedSteerSnapshot>;
   publicGroupState(record: GroupRecord): WireGroup;
   wireBot(bot: BotRecord): WireBot;
@@ -148,6 +152,26 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       return json(res, 200, { bot: shownBot(bot, visible, limit) });
     }
 
+    m = path.match(/^\/api\/threads\/([\w-]+)\/goals\/([\w-]+)\/review$/);
+    if (m && method === "POST") {
+      if (HOSTED_WORKSPACE || auth.kind !== "loopback" || !ownerOrAdmin(auth) || fromPairedDevice(req, auth) ||
+          isProxied(req) || !isLoopbackHost(req.socket.remoteAddress)) return json(res, 403, { error: "Local owner required" });
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "Expected application/json" });
+      }
+      const input = z.object({
+        runId: z.string().min(1).max(200), verdict: z.enum(["passed", "failed"]), note: z.string().trim().max(500).optional(),
+      }).strict().safeParse(await readBody(req, 4096));
+      if (!input.success) return json(res, 400, { error: "Invalid review" });
+      const [, threadId, messageId] = m;
+      if (!visible.thread(threadId) || (!store.botByThread(threadId) && !store.groupByThread(threadId))) {
+        return json(res, 404, { error: "No such conversation" });
+      }
+      const { runId, verdict, note } = input.data;
+      const goalRun = deps.reviewGoal?.(threadId, messageId, runId, verdict, note);
+      return goalRun ? json(res, 200, { goalRun }) : json(res, 409, { error: "Goal is no longer awaiting this review" });
+    }
+
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages$/);
     if (m && method === "GET") {
       const threadId = m[1];
@@ -158,9 +182,15 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (limit === null) return json(res, 400, { error: "limit must be a non-negative whole number" });
       const before = url.searchParams.get("before");
       const around = url.searchParams.get("around");
+      const branch = url.searchParams.get("branch");
+      if (branch !== null) {
+        if (!visible.thread(threadId)) return json(res, 404, { error: "no such conversation" });
+        if (branch === "active" && !around && !before) return json(res, 200, messagePage(threadId, limit ?? DEFAULT_PAGE));
+        if (branch !== "target" || !around || before || limit === 0) return json(res, 400, { error: "invalid branch window" });
+      }
       if (before && around) return json(res, 400, { error: "before and around cannot be combined" });
       if (around) {
-        const window = messageWindow(threadId, around, limit ?? DEFAULT_PAGE);
+        const window = messageWindow(threadId, around, limit ?? DEFAULT_PAGE, branch === "target" ? "target" : undefined);
         if (!window) return json(res, 404, { error: "no such message" });
         return json(res, 200, window);
       }
@@ -169,7 +199,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         const page = messagePageBefore(threadId, before, limit ?? DEFAULT_PAGE);
         return page ? json(res, 200, page) : json(res, 404, { error: "no such message" });
       }
-      return json(res, 200, messagePage(threadId, limit ?? DEFAULT_PAGE));
+      return json(res, 200, messagePage(threadId, limit ?? DEFAULT_PAGE, false));
     }
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/image$/);
@@ -520,12 +550,6 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (threadId && ((!store.botByThread(threadId) && !store.groupByThread(threadId)) || !visible.thread(threadId))) {
         return json(res, 404, { error: "no such conversation" });
       }
-      const activePaths = new Map<string, Set<string>>();
-      const onActivePath = (threadId: string, messageId: string) => {
-        let ids = activePaths.get(threadId);
-        if (!ids) activePaths.set(threadId, (ids = new Set(store.activePath(threadId).map((m) => m.id))));
-        return ids.has(messageId);
-      };
       const found = await searchMessagesAsync(q, visible.everything ? limit : Math.min(limit * 10, 1_000), threadId);
       // A scan may outlive a revocation or audience edit: authorize again after the await.
       if (HOSTED_WORKSPACE && auth.kind === "session") {
@@ -541,25 +565,26 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (!current.auth) return json(res, current.status, { error: current.error });
       const currentVisible = visibleTo(viewerFor(current.auth));
       if (threadId && !currentVisible.thread(threadId)) return json(res, 404, { error: "no such conversation" });
-      const hits = found
+      const visibleHits = found
         .filter((hit) => currentVisible.thread(hit.threadId))
         .slice(0, limit)
         .map((hit) => {
           const bot = store.botByThread(hit.threadId);
           const group = bot ? undefined : store.groupByThread(hit.threadId);
           if (!bot && !group) return null;
-          const active = onActivePath(hit.threadId, hit.messageId);
           if (bot) {
             const task = store.taskByThread(bot.id, hit.threadId);
-            return { ...hit, botId: bot.id, name: bot.name, task: task?.title, onActivePath: active };
+            return { ...hit, botId: bot.id, name: bot.name, task: task?.title };
           }
           if (group) {
             const task = store.groupTaskByThread(group.id, hit.threadId);
-            return { ...hit, groupId: group.id, name: group.name, task: task?.title, onActivePath: active };
+            return { ...hit, groupId: group.id, name: group.name, task: task?.title };
           }
           return null;
         })
         .filter((hit): hit is NonNullable<typeof hit> => hit !== null);
+      const activeHits = activeSearchMatches(visibleHits);
+      const hits = visibleHits.map((hit) => ({ ...hit, onActivePath: activeHits.has(hit) }));
       return json(res, 200, { hits } satisfies SearchResponse);
     }
 

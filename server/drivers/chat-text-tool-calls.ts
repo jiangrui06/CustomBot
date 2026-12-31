@@ -8,6 +8,7 @@
 // a reply that quotes a call and goes on talking stays a reply. Reasoning is never read. A recovered call then takes the
 // same schema check and approval as any other.
 import { randomUUID } from "node:crypto";
+import { blankCode } from "../../shared/skill-command.ts";
 import type { ChatToolCall } from "./openai-chat-protocol.ts";
 import { object } from "./openai-chat-protocol.ts";
 
@@ -98,10 +99,26 @@ const firstCallAt = (text: string) => {
   return found.length ? Math.min(...found) : -1;
 };
 
-const withoutThinking = (text: string) => {
-  const end = text.lastIndexOf(THINK_END);
-  return end === -1 ? text : text.slice(end + THINK_END.length);
-};
+// A budgeted llama.cpp reply may continue the draft in content, then emit a
+// second closing tag. Only a marker on a line by itself is a boundary.
+export function budgetedAnswer(text: string): string {
+  if (!text.includes(THINK_END)) return text;
+  const visible = blankCode(text);
+  let start = 0;
+  for (const marker of visible.matchAll(/^ {0,3}<\/think>[ \t]*\r?$/gm)) {
+    start = marker.index + marker[0].length;
+  }
+  return start ? text.slice(start).replace(/^(?:\r?\n)+/, "") : text;
+}
+
+function withoutThinking(text: string): string {
+  if (!text.includes("<think>") && !text.includes(THINK_END)) return text;
+  // Never turn an example, or an unfinished draft, into an action.
+  if (!text.trimStart().startsWith("<think>")) return "";
+  const end = text.indexOf(THINK_END);
+  const body = end < 0 ? "" : text.slice(end + THINK_END.length);
+  return body.includes("<think>") || body.includes(THINK_END) ? "" : body;
+}
 
 /** Null when the reply is a reply. */
 export function textToolCalls(reply: string, tools: readonly OfferedTool[]): TextToolCalls | null {
@@ -119,7 +136,7 @@ export function textToolCalls(reply: string, tools: readonly OfferedTool[]): Tex
   if (!bodies?.length || bodies.length > MAX_CALLS) return null;
   const calls: ChatToolCall[] = [];
   for (const body of bodies) {
-    const call = body.includes(OPEN_FUNCTION) ? functionCall(body, offered) : jsonCall(body.trim(), offered);
+    const call = body.trimStart().startsWith(OPEN_FUNCTION) ? functionCall(body, offered) : jsonCall(body.trim(), offered);
     if (!call) return { kind: "unreadable", text: said };
     calls.push(call);
   }

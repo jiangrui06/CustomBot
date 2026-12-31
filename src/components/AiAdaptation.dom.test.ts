@@ -123,7 +123,7 @@ it("scans only on demand, permits selection and creates only the selected bot", 
   expect(f.api).not.toHaveBeenCalled(); await click("Auto-adapt");
   const boxes = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'); expect(boxes[1].disabled).toBe(true);
   await act(async () => boxes[0].click()); await click("Verify and create selected");
-  const post = f.api.mock.calls.find(([, init]) => init?.method === "POST"); expect(JSON.parse(post![1].body)).toEqual({ candidateId: "one", name: "Fixture" });
+  const post = f.api.mock.calls.find(([, init]) => init?.method === "POST"); expect(JSON.parse(post![1].body)).toEqual({ candidateId: "one", name: "Fixture", requestId: expect.any(String) });
   expect(container.textContent).toContain("Verified and created: Fixture"); expect(f.dispatch).toHaveBeenCalledTimes(1);
 });
 it("shows failure without dispatching a bot and keeps selection for retry", async () => {
@@ -169,4 +169,40 @@ it("scans the selected installation directory and leaves results alone when the 
 
 it("describes a refused local endpoint without presenting a scan failure",async()=>{
  f.api.mockResolvedValueOnce({candidates:[],drivers:[],diagnostics:[{source:"local-api",state:"unavailable",elapsedMs:5,locations:["http://127.0.0.1:1234/v1"]}]});await click("Auto-adapt");expect(container.textContent).toContain("Local service is not listening");expect(container.textContent).not.toContain("Unavailable or partial failure");
+});
+
+it("identifies the failed step and retries only creation until a new verification is confirmed", async () => {
+  await click("Auto-adapt");
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  f.api.mockRejectedValueOnce(Object.assign(new Error("capacity"), { body: { phase: "create", verified: true, saved: true } }));
+  await click("Verify and create selected");
+  expect(container.textContent).toContain("Connection saved");
+  expect(container.textContent).not.toContain("Verification did not complete");
+  expect(f.dispatch).not.toHaveBeenCalled();
+  f.api.mockRejectedValueOnce(Object.assign(new Error("expired"), { body: { phase: "reverify" } }));
+  await click("Retry creation");
+  expect(JSON.parse(f.api.mock.calls.at(-1)![1].body)).toMatchObject({ retryCreationOnly: true });
+  expect(container.textContent).toContain("may use quota");
+  await click("Verify and create selected");
+  expect(JSON.parse(f.api.mock.calls.at(-1)![1].body)).not.toHaveProperty("retryCreationOnly");
+  expect(f.dispatch).toHaveBeenCalledOnce();
+});
+
+it("reconciles a lost response using the same submission and rotates it on a new request", async () => {
+  await click("Auto-adapt");
+  const select = () => act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await select();
+  f.api.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await click("Verify and create selected");
+  const lastPost = () => JSON.parse(f.api.mock.calls.at(-1)![1].body);
+  const first = lastPost();
+  expect(first.requestId).toMatch(/^[a-f0-9-]{36}$/);
+  expect(container.textContent).toContain("No confirmation");
+  await click("Retry creation");
+  expect(lastPost()).toMatchObject({ requestId: first.requestId, retryCreationOnly: true });
+  expect(f.dispatch).toHaveBeenCalledOnce();
+  await select();
+  await click("Verify and create selected");
+  expect(lastPost().requestId).not.toBe(first.requestId);
+  expect(lastPost()).not.toHaveProperty("retryCreationOnly");
 });

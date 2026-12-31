@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { ProjectLeaseStore } from "./project-lease-store.ts";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
@@ -9,6 +11,7 @@ import { PEER_ACCESS_HELP } from "./peer-roster.ts";
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 
 async function withRooms(test: (f: any) => Promise<void>) {
   const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, { scripted: true });
@@ -17,8 +20,9 @@ async function withRooms(test: (f: any) => Promise<void>) {
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
   const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
   let restarted: ChildProcess | undefined;
-  const restart = async (signal: NodeJS.Signals) => {
+  const restart = async (signal: NodeJS.Signals, afterExit?: () => void) => {
     await waitForExit(restarted ?? session.child, { signal });
+    afterExit?.();
     const log = openSync(session.info.logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: ["ignore", log, log],
@@ -283,7 +287,7 @@ it("stops awaiting on Stop in the source room, and stop means stop: the running 
   expect((await f.messages(f.destination.activeTaskId)).some((m: any) => m.text === "Built CSV")).toBe(false);
   expect(f.nodes().map((n: any) => n.status)).toEqual(["cancelled", "cancelled"]);
   expect((await f.messages(f.source.activeTaskId)).some((m: any) => m.text === "Reviewed downstream outcome")).toBe(false);
-}), 45_000);
+}), hostTimeout(45_000)); // Includes cold server startup and the full 11s late-reply observation.
 
 it("pins a busy destination's task even when its active task changes", () => withRooms(async f => {
   f.plan[f.target.id].delayMs = 1500;
@@ -438,14 +442,35 @@ it("keeps genuinely different room briefs separate", () => withRooms(async f => 
 }), 45_000);
 
 it("runs a room member's turn a restart cut again once, told so, and resumes the sender told so", () => withRooms(async f => {
-  const gateFile = join(f.session.info.dataDir, "engineer.gate");
-  f.plan[f.target.id] = { reply: "Built CSV", gateFile };
-  await f.start();
-  await expect.poll(() => f.nodes().find((node: any) => node.parentId)?.status, { timeout: 15_000 }).toBe("running");
-  // The sender's turn records itself only as it ends, which can be just after the member's turn starts; only the member's turn is cut.
-  await expect.poll(() => { try { return f.provider().some((turn: any) => turn.botId === f.sender.id); } catch { return false; } }, { timeout: 15_000 }).toBe(true);
-  await f.restart("SIGKILL");
-  writeFileSync(gateFile, "open");
+  // Interrupt after the sender's terminal message commits, before its lease deletion
+  // succeeds. Pin the child BEFORE dispatch: a dispatched turn may already have written.
+  const dir = f.session.info.dataDir, file = join(dir, "leases.db");
+  const other = new ProjectLeaseStore(file), writer = new DatabaseSync(file);
+  const folder = join(dir, "workspaces", f.target.id);
+  const key = "project-folder:" + (process.platform === "linux" ? folder : folder.toLowerCase());
+  const owner = { threadId: "another-thread", generation: "one", projectSettled: true };
+  const gateFile = join(dir, "sender.gate"), readyFile = join(dir, "sender.ready");
+  f.plan[f.sender.id] = { ...f.plan[f.sender.id], gateFile, readyFile };
+  try {
+    expect(other.claim(key, owner)).toBe(true);
+    await f.start();
+    await expect.poll(() => existsSync(readyFile), { timeout: 15_000 }).toBe(true);
+    writer.exec("BEGIN IMMEDIATE");
+    writeFileSync(gateFile, "open");
+    await expect.poll(() => f.nodes().find((node: any) => node.parentId)?.status, { timeout: 15_000 }).toBe("running");
+    await expect.poll(() => f.nodes().find((node: any) => !node.parentId)?.status, { timeout: 15_000 }).toBe("waiting");
+    const sender = (await f.messages(f.source.activeTaskId)).find((m: any) => m.text === "Assigned" && m.turnTerminal);
+    expect(sender?.turnSucceeded).toBe(true);
+    expect(writer.prepare("SELECT turnId FROM lease_turns").all()).toEqual([{ turnId: sender.turnId }]);
+    await f.restart("SIGKILL", () => {
+      writer.exec("ROLLBACK");
+      other.release(key, owner);
+      expect(writer.prepare("SELECT phase FROM leases").all()).toEqual([{ phase: "running" }]);
+    });
+  } finally {
+    writer.close();
+    other.close();
+  }
   await expect.poll(() => f.nodes().every((node: any) => node.status === "completed"), { timeout: 30_000 }).toBe(true);
   const turns = f.provider();
   expect(turns.map((turn: any) => turn.botId)).toEqual([f.sender.id, f.target.id, f.sender.id]);
@@ -459,7 +484,64 @@ it("runs a room member's turn a restart cut again once, told so, and resumes the
     [f.target.id, f.destination.id, f.destination.activeTaskId, true, 1, 2],
   ]);
   expect((await f.messages(f.source.activeTaskId)).filter((m: any) => /turn interrupted/.test(m.tool?.name ?? ""))).toEqual([]);
-}), 60_000);
+  expect((await f.api("/api/project-leases")).leases).toEqual([]);
+}), 90_000);
+
+it("summarizes once after a restart between a completed member's receipt and its project release", () => withRooms(async f => {
+  const dir = f.session.info.dataDir, gateFile = join(dir, "member.gate"), readyFile = join(dir, "member.ready");
+  const result = join(dir, "workspaces", f.target.id, "report.txt");
+  f.plan[f.target.id] = { reply: "Built CSV", writeFiles: { "report.txt": "original" }, readyFile, gateFile };
+  await f.start();
+  await expect.poll(() => existsSync(readyFile), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => f.nodes().find((node: any) => !node.parentId)?.status, { timeout: 15_000 }).toBe("waiting");
+  const writer = new DatabaseSync(join(dir, "leases.db"));
+  try {
+    // The member's terminal message can commit, but its release and the sender's next claim cannot.
+    writer.exec("BEGIN IMMEDIATE");
+    writeFileSync(gateFile, "open");
+    await expect.poll(() => f.handoffs()[0]?.status, { timeout: 15_000 }).toBe("completed");
+    const reply = (await f.messages(f.destination.activeTaskId)).find((m: any) => m.text === "Built CSV" && m.turnTerminal);
+    expect(reply?.turnSucceeded).toBe(true);
+    expect(writer.prepare("SELECT turnId FROM lease_turns").all()).toEqual([{ turnId: reply.turnId }]);
+    await f.restart("SIGKILL", () => {
+      writer.exec("ROLLBACK");
+      f.plan[f.target.id].writeFiles["report.txt"] = "replayed";
+      f.savePlan();
+    });
+  } finally {
+    writer.close();
+  }
+  await expect.poll(() => f.nodes().every((node: any) => node.status === "completed"), { timeout: 30_000 }).toBe(true);
+  expect(f.provider().map((turn: any) => turn.botId)).toEqual([f.sender.id, f.target.id, f.sender.id]);
+  expect((await f.messages(f.source.activeTaskId)).filter((m: any) => m.text === "Reviewed downstream outcome")).toHaveLength(1);
+  expect(readFileSync(result, "utf8")).toBe("original");
+  expect((await f.api("/api/project-leases")).leases).toEqual([]);
+}), 90_000);
+
+it("keeps a dispatched member's unresolved project lease across a restart without replaying its writes", () => withRooms(async f => {
+  const dir = f.session.info.dataDir, gateFile = join(dir, "engineer.gate"), readyFile = join(dir, "engineer.ready");
+  f.plan[f.target.id] = { reply: "Built CSV", writeFiles: { "result.txt": "original" }, readyFile, gateFile };
+  await f.start();
+  await expect.poll(() => existsSync(readyFile), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => f.nodes().find((node: any) => !node.parentId)?.status, { timeout: 15_000 }).toBe("waiting");
+  const result = join(dir, "workspaces", f.target.id, "result.txt");
+  expect(readFileSync(result, "utf8")).toBe("original");
+  await f.restart("SIGKILL", () => {
+    writeFileSync(gateFile, "open");
+    f.plan[f.target.id].writeFiles["result.txt"] = "replayed";
+    f.savePlan();
+  });
+  await expect.poll(() => f.nodes().find((node: any) => node.parentId)?.status, { timeout: 15_000 }).toBe("failed");
+  expect((await f.messages(f.destination.activeTaskId)).some((m: any) => m.tool?.name.includes("检查项目占用"))).toBe(true);
+  const leases = (await f.api("/api/project-leases")).leases;
+  const hold = leases.find((row: any) => row.threadId === f.destination.activeTaskId);
+  expect(hold).toMatchObject({ phase: "running", ownerAlive: false });
+  expect(readFileSync(result, "utf8")).toBe("original");
+  await f.api("/api/project-leases", { id: hold.id, confirmedStopped: true });
+  await expect.poll(() => f.nodes().find((node: any) => !node.parentId)?.status, { timeout: 15_000 }).toBe("completed");
+  expect(readFileSync(result, "utf8")).toBe("original");
+  expect(f.provider().filter((turn: any) => turn.botId === f.target.id).length).toBeLessThanOrEqual(1);
+}), 90_000);
 
 it("hands work a Chief addresses into its room to the bots it just made, which are not in the room, directly", () => withRooms(async f => {
   await f.api(`/api/bots/${f.sender.id}`, { section: "Sales OS", chiefOfStaff: true, acknowledgePeerScope: true }, "PATCH");

@@ -17,7 +17,7 @@ export const goalHistoryWords = z.object({
   text: z.string().max(2_000_000),
   textCode: z.enum([
     "chat.notice.exportedGoal.working", "chat.notice.exportedGoal.completed", "chat.notice.exportedGoal.needs-input", "chat.notice.exportedGoal.blocked",
-    "chat.notice.exportedGoal.limit-reached", "chat.notice.exportedGoal.paused", "chat.notice.exportedGoal.stopped", "chat.notice.exportedGoal.failed",
+    "chat.notice.exportedGoal.limit-reached", "chat.notice.exportedGoal.paused", "chat.notice.exportedGoal.pending-review", "chat.notice.exportedGoal.stopped", "chat.notice.exportedGoal.failed",
   ]),
   textParams: z.object({ before: z.string().max(2_000_000), content: z.string().max(2_000_000) }),
 });

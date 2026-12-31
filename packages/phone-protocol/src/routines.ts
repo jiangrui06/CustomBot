@@ -46,6 +46,7 @@ export type RoutineRunOn = "maus" | "cloud";
 
 export type RoutineTarget = "bot" | "room-goal";
 export type RoutineGoalStatus =
+  | "pending-review"
   | "completed"
   | "needs-input"
   | "blocked"
@@ -94,6 +95,8 @@ export type RoutineRunStatus =
   | "queued"
   | "running"
   | "waiting"
+  /** Execution ended. Review cannot block the next scheduled run. */
+  | "pending-review"
   | "completed"
   | "failed"
   | "cancelled"

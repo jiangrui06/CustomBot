@@ -13,7 +13,9 @@ import type { BotProfilePatch } from "./bot-profile.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import * as mdb from "./message-db.ts";
 import { forgetBotMemoryJournal, journalFile } from "./memory-journal.ts";
+import type { KnowledgeStore } from "./knowledge.ts";
 import { runCommand, type Command } from "./commands.ts";
+import { groupSetupDigest, type GroupCreation } from "./group-creation.ts";
 import { workspaceDir } from "./workspace.ts";
 import type { Destination } from "./surface.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
@@ -67,8 +69,11 @@ export interface GroupPackageStamp {
   parts: Record<RoomPart, PartPair>;
 }
 
-export type GroupRecord = Omit<WireGroup, "working" | "usage"> & { installedPackage?: GroupPackageStamp };
-export type GroupWirePrivateKeys = "installedPackage";
+export type GroupRecord = Omit<WireGroup, "working" | "usage"> & {
+  installedPackage?: GroupPackageStamp;
+  creationReceipt?: GroupCreation & { initial: string };
+};
+export type GroupWirePrivateKeys = "installedPackage" | "creationReceipt";
 export type GroupWireProjection = Omit<GroupRecord, GroupWirePrivateKeys> & Pick<WireGroup, "usage"> & { working: boolean };
 export type GroupWireProjectionIsExact = AssertExact<WireGroup, GroupWireProjection> & AssertSameKeys<WireGroup, GroupWireProjection>;
 export const groupWireProjectionIsExact: GroupWireProjectionIsExact = true;
@@ -167,11 +172,13 @@ export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
   };
   lastProfileRequestId?: string;
   lastTeamSetupReceipt?: { requestId: string; result: TeamSetupResult };
+  /** Private digests saved with the initial roster write, never the caller's key or body. */
+  creationReceipt?: { key: string; request: string; initial: string };
   packageBase?: Partial<Record<AgentPart, PartPair>>;
   assignedSkills?: string[];
 }
 
-export type BotWirePrivateKeys = "resumeCursors" | "home" | "mainThreadChoice" | "tasks" | "avatarUrl" | "approvalGrant" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "assignedSkills";
+export type BotWirePrivateKeys = "resumeCursors" | "home" | "mainThreadChoice" | "tasks" | "avatarUrl" | "approvalGrant" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "creationReceipt" | "packageBase" | "assignedSkills";
 export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWirePrivateKeys>>;
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
@@ -213,6 +220,7 @@ export class Store {
   private registeringInitialSections = true;
   /** Where bots, rooms and their threads are saved (server/registry-store.ts). */
   private readonly registry: RegistryStore = new JsonRegistry();
+  private readonly knowledge?: Pick<KnowledgeStore, "beginBotDeletion" | "finishBotDeletion" | "recoverBotDeletions" | "prepareBotCreation">;
   /** Clearing this slot must not clear a concurrently running task's activity. */
   private legacyActivities = new Map<string, BotActivity>();
 
@@ -225,12 +233,14 @@ export class Store {
     /** The person a new bot's greeting names, read as each bot is created; undefined where no one person owns the
      * server. */
     personName: () => string | undefined = () => undefined,
+    knowledge?: Store["knowledge"],
   ) {
     this.defaultSelection = defaultSelection;
     this.completeNewBotSelection = completeNewBotSelection;
     this.driverKindOf = driverKindOf;
     this.initialLanguage = initialLanguage;
     this.personName = personName;
+    this.knowledge = knowledge;
     mkdirSync(DATA_DIR, { recursive: true });
     // An unreadable bots.json must never read as "every member was deleted".
     let botsLoaded = false;
@@ -239,6 +249,7 @@ export class Store {
     } catch {
       this.bots = [];
     }
+    if (botsLoaded) this.knowledge?.recoverBotDeletions(new Set(this.bots.map(bot => bot.id)));
     try {
       this.groups = this.registry.loadGroups();
     } catch {
@@ -733,6 +744,7 @@ export class Store {
       defaultResponder?: GroupDefaultResponder;
       completed?: boolean; id?: string; threadId?: string; cwd?: string;
     },
+    creation?: GroupCreation,
   ): GroupRecord {
     this.rememberSections([section]);
     const threadId = setup?.threadId ?? newId();
@@ -757,6 +769,8 @@ export class Store {
       group.tasks = [{ threadId, title: UNTITLED_TASK, createdAt, updatedAt: createdAt }];
       group.setupCompletedAt = setup?.completed ? createdAt : null;
       group.setupSkippedAt = null;
+      // Persist the receipt in the same registry commit as the room, before publishing the event.
+      if (creation) group.creationReceipt = { ...creation, initial: groupSetupDigest(group) };
     }
     saveRegistryFor("groups.json", dm ? "the new chat" : "the new room", () => this.saveGroups([group, ...this.groups]));
     this.groups.unshift(group);
@@ -863,7 +877,11 @@ export class Store {
         goalRun: {
           ...hit.message.goalRun,
           status: resolution.status,
+          ...(resolution.status === "pending-review" ? { reportedStatus: "completed" as const } : {}),
           detail: resolution.detail,
+          detailCode: undefined,
+          detailParams: undefined,
+          waitingFor: undefined,
           finishedAt: resolution.finishedAt,
         },
       });
@@ -1249,6 +1267,8 @@ export class Store {
       activity: "idle",
       busy: false,
     }];
+    if (this.bot(bot.id)) throw new Error("A bot with this id already exists");
+    this.knowledge?.prepareBotCreation(bot.id);
     // Persist before publishing or greeting, so an interrupted creation cannot inherit tools.
     try { this.bots.unshift(bot); opts.settle?.(bot); this.saveBots(); } catch (error) {
       const at = this.bots.findIndex((made) => made.id === bot.id); if (at >= 0) this.bots.splice(at, 1);
@@ -1278,6 +1298,7 @@ export class Store {
       let next: BotRecord;
       if (operation.action === "create") {
         if (at >= 0 || !operation.threadId || !operation.fields.name || !operation.fields.modelSelection) throw new Error("Invalid new bot in team setup");
+        this.knowledge?.prepareBotCreation(operation.botId);
         const createdAt = Date.now();
         const modelSelection = this.newBotSelection(operation.fields.modelSelection);
         next = { id: operation.botId, threadId: operation.threadId, name: operation.fields.name,
@@ -1368,7 +1389,13 @@ export class Store {
       nextBots = nextBots.map((candidate) => candidate.id === chief.id ? { ...candidate, lastTeamSetupReceipt } : candidate);
     }
     // Persist removal before deleting data: a failed save must leave the bot recoverable.
-    this.registry.deleteOwner({ kind: "bot", id }, () => this.saveBots(nextBots));
+    this.knowledge?.beginBotDeletion(id);
+    try {
+      this.registry.deleteOwner({ kind: "bot", id }, () => this.saveBots(nextBots));
+    } catch (error) {
+      this.knowledge?.finishBotDeletion(id, false);
+      throw error;
+    }
     this.bots = nextBots;
     this.legacyActivities.delete(id);
     const rooms = this.groups.filter((g) => !g.dm && g.memberIds.includes(id));
@@ -1395,8 +1422,14 @@ export class Store {
       rmSync(join(DATA_DIR, "skill-state", id), { recursive: true, force: true });
     } catch {}
     removeBotFolder(id);
-    this.emit({ type: "bot.deleted", botId: id });
-    for (const g of rooms) this.emit({ type: "group", groupId: g.id });
+    // A failing purge must be visible to the caller and retried after restart.
+    // The generic bot.deleted notification also fires for failed creations.
+    try {
+      this.knowledge?.finishBotDeletion(id, true);
+    } finally {
+      this.emit({ type: "bot.deleted", botId: id });
+      for (const g of rooms) this.emit({ type: "group", groupId: g.id });
+    }
     return true;
   }
 

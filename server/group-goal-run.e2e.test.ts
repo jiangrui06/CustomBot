@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { launchGoalServer } from "./testing/goal-server.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -23,7 +24,6 @@ let routineGoalFinishGate = "";
 let queueFinishGate = "";
 let stopScopedLeadFinishGate = "";
 let base = "";
-let stderr = "";
 
 const completeReplies = [
   [
@@ -198,32 +198,8 @@ beforeAll(async () => {
   }));
   const port = await freePortBlock([0, 1]);
   base = `http://127.0.0.1:${port}`;
-  child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
-    cwd: ROOT,
-    env: {
-      ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
-      ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-      HOME: home,
-      USERPROFILE: home,
-      OMB_PORT: String(port),
-      OMB_WEBHOOK_PORT: String(port + 1),
-      OMB_STATIC_DIR: staticDir,
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stderr!.on("data", (chunk) => (stderr += chunk));
-
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${stderr}`);
-    try {
-      if ((await fetch(`${base}/api/health`)).status === 200) break;
-    } catch {
-    }
-    if (Date.now() >= deadline) throw new Error(`server never became healthy: ${stderr}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}, 30_000);
+  child = await launchGoalServer(ROOT, home, port, staticDir);
+}, hostTimeout(40_000));
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });
@@ -231,6 +207,35 @@ afterAll(async () => {
 });
 
 describe("goal-driven channel runs", () => {
+  it("commits one project on concurrent retries and refuses conflicting requests or changed rooms", async () => {
+    const lead = (await api("POST", "/api/bots", {
+      name: "Project owner",
+      modelSelection: { instanceId: "complete", model: "claude-sonnet-5" },
+    })).body.bot;
+    const key = "project-operation-821784";
+    const create = async (name: string, token = key) => {
+      const response = await fetch(`${base}/api/groups`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": token },
+        body: JSON.stringify({
+          name, memberIds: [lead.id],
+          setup: { bulletin: "约定", defaultResponder: { kind: "member", botId: lead.id } },
+        }),
+      });
+      return { status: response.status, body: await response.json() as { group?: { id: string; threadId: string } } };
+    };
+    const responses = await Promise.all([create("One project"), create("One project")]);
+    expect(responses.map(result => result.status).sort()).toEqual([200, 201]);
+    const group = responses[0]!.body.group!;
+    expect(responses[1]!.body.group).toMatchObject({ id: group.id, threadId: group.threadId });
+    expect(JSON.stringify(responses)).not.toContain("creationReceipt");
+    expect(await create("Different project")).toMatchObject({ status: 409, body: { errorKey: "serverError.room.createChanged" } });
+    expect((await create("One project", "invalid")).status).toBe(400);
+    expect((await api("PATCH", `/api/groups/${group.id}`, { name: "Renamed elsewhere" })).status).toBe(200);
+    expect((await create("One project")).status).toBe(409);
+    expect((await create("One project", key + "-fresh")).status).toBe(201);
+  });
+
   it("returns to the lead until the goal is completed and appends a clean receipt", async () => {
     const lead = (await api("POST", "/api/bots", {
       name: "Lead",
@@ -261,7 +266,7 @@ describe("goal-driven channel runs", () => {
       const current = state.groups.find((candidate: { id: string }) => candidate.id === room.id);
       return current?.messages.find((message: { kind: string }) => message.kind === "goal.run")?.goalRun;
     }, { timeout: hostTimeout(10_000) }).toMatchObject({
-      status: "completed",
+      status: "pending-review",
       coordinatorBotId: lead.id,
       turnCount: 3,
       detail: "Draft produced and independently verified.",
@@ -270,11 +275,19 @@ describe("goal-driven channel runs", () => {
     const state = (await api("GET", "/api/bots?messages=30")).body;
     const current = state.groups.find((candidate: { id: string }) => candidate.id === room.id);
     expect(current.messages.find((message: { kind: string }) => message.kind === "goal.run")?.text)
-      .toBe("Goal completed: Draft produced and independently verified.");
+      .toBe("Coordinator reported completion. Awaiting review. Draft produced and independently verified.");
     expect(current.working).toBe(false);
     expect(current.messages.filter((message: { kind: string; role?: string }) => message.kind === "text" && message.role === "bot")
       .map((message: { from?: { name?: string } }) => message.from?.name)).toEqual(["Lead", "Scout", "Lead"]);
     expect(JSON.stringify(current.messages)).not.toContain("<openmaus-goal>");
+    const receipt = current.messages.find((row: {kind: string}) => row.kind === "goal.run");
+    expect(receipt.goalRun.reportedStatus).toBe("completed");
+    expect(receipt.goalRun.review).toBeUndefined();
+    const response = await api("POST", `/api/threads/${current.threadId}/goals/${receipt.id}/review`, {
+      runId: receipt.goalRun.runId, verdict: "passed", note: "Read the draft and checked the citations",
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.goalRun).toMatchObject({ status: "completed", review: { by: "owner", verdict: "passed" } });
   });
 
   it("waits for a busy coordinator without spending a goal turn, then completes on the same card", async () => {
@@ -343,7 +356,7 @@ describe("goal-driven channel runs", () => {
         working: false,
         count: 1,
         id: cardId,
-        status: "completed",
+        status: "pending-review",
         detail: "Waited for the lead, then completed normally.",
         turnCount: 1,
       });
@@ -433,7 +446,7 @@ describe("goal-driven channel runs", () => {
       }, { timeout: hostTimeout(10_000) }).toEqual({
         roomWorking: false,
         cards: 1,
-        status: "completed",
+        status: "pending-review",
         detail: "Specialist research incorporated after their direct task finished.",
         turnCount: 3,
         speakers: ["Worker coordinator", "Busy specialist", "Worker coordinator"],
@@ -836,8 +849,8 @@ describe("goal-driven channel runs", () => {
       const afterStopState = (await api("GET", "/api/bots?messages=30")).body;
       const afterStopRoom = afterStopState.groups.find((group: { id: string }) => group.id === room.id);
       const afterStopCard = afterStopRoom.messages.find((message: { kind: string }) => message.kind === "goal.run");
-      expect(["running", "completed"]).toContain(afterStopRun.status);
-      expect(["working", "completed"]).toContain(afterStopCard.goalRun.status);
+      expect(["running", "pending-review"]).toContain(afterStopRun.status);
+      expect(["working", "pending-review"]).toContain(afterStopCard.goalRun.status);
       expect(afterStopCard.goalRun.status).not.toBe("stopped");
 
       writeFileSync(stopScopedWorkerFinishGate, "finish");
@@ -857,11 +870,11 @@ describe("goal-driven channel runs", () => {
           turnCount: cards[0]?.goalRun?.turnCount,
         };
       }, { timeout: 15_000 }).toEqual({
-        runStatus: "completed",
+        runStatus: "pending-review",
         output: "Scheduled goal survived the coordinator's direct Stop.",
         roomWorking: false,
         cards: 1,
-        goalStatus: "completed",
+        goalStatus: "pending-review",
         detail: "Scheduled goal survived the coordinator's direct Stop.",
         turnCount: 3,
       });
@@ -948,7 +961,7 @@ describe("goal-driven channel runs", () => {
         return calendar.runs.find((run: { id: string }) => run.id === runId);
       }, { timeout: hostTimeout(10_000) }).toMatchObject({
         id: runId,
-        status: "completed",
+        status: "pending-review",
         target: "room-goal",
         groupId: room.id,
         botId: lead.id,
@@ -973,7 +986,7 @@ describe("goal-driven channel runs", () => {
           expect.objectContaining({
             goalRun: expect.objectContaining({
               runId,
-              status: "completed",
+              status: "pending-review",
               coordinatorBotId: lead.id,
               detail: "Scheduled team review completed.",
             }),
@@ -1041,8 +1054,7 @@ describe("goal-driven channel runs", () => {
       const state = (await api("GET", "/api/bots?messages=20")).body;
       const current = state.groups.find((candidate: { id: string }) => candidate.id === room.id);
       return current?.messages.find((message: { kind: string }) => message.kind === "goal.run")?.goalRun;
-      // the failed attempt is retried once, and a retry costs a turn, so the count is two
-    }, { timeout: hostTimeout(10_000) }).toMatchObject({ status: "failed", turnCount: 2 });
+    }, { timeout: hostTimeout(10_000) }).toMatchObject({ status: "blocked", turnCount: 1, detail: expect.stringMatching(/check existing work/i) });
   });
 
   it("validates mode and binds it to the send id", async () => {

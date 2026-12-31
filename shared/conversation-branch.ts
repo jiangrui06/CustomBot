@@ -8,6 +8,11 @@ export function branchLeafFrom(messages: readonly BranchMessage[], messageId: st
     if (!previous || message.at >= previous.at) newestChild.set(message.parentId, message);
   }
   let leaf = messageId;
-  for (let child = newestChild.get(leaf); child; child = newestChild.get(leaf)) leaf = child.id;
+  // A damaged imported chain must not hang a read-only preview or branch selection.
+  for (let remaining = messages.length; remaining > 0; remaining--) {
+    const child = newestChild.get(leaf);
+    if (!child) break;
+    leaf = child.id;
+  }
   return leaf;
 }

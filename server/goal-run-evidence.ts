@@ -10,8 +10,24 @@ export function goalRunEvidence(messages: readonly Message[], turns: readonly Tu
  for(const message of messages){
   if(message.role!=="bot" || !ids.has(message.turnId ?? message.sentInTurn ?? "") || seen.has(message.id))continue;
   seen.add(message.id);
-  if(message.tool)tools.push({messageId:message.id,name:redactSecretsInText(message.tool.name).slice(0,180),ok:message.tool.ok,output:message.tool.output ? redactSecretsInText(message.tool.output).slice(0,2000) : undefined});
+  if(message.tool)tools.push({
+    messageId:message.id, name:redactSecretsInText(message.tool.name).slice(0,180), ok:message.tool.ok,
+    ...(message.tool.input ? {input:redactSecretsInText(message.tool.input).slice(0, 500)} : {}),
+    output:message.tool.output ? redactSecretsInText(message.tool.output).slice(0,2000) : undefined,
+  });
   for(const attachment of message.attachments ?? [])if(attachment.kind==="file")files.push({messageId:message.id,name:redactSecretsInText(attachment.name).slice(0,240)});
  }
- return {tools:tools.slice(-20),files:files.slice(-20),turns:turns.slice(-20).map(turn=>({...turn})),truncated:tools.length>20 || files.length>20 || turns.length>20};
+ // Keep the counts independent of the presentation limit. Reserve room for
+ // failures first, then fill with recent calls in the original timeline order.
+ const limit = 20;
+ const failed = tools.filter(tool => tool.ok === false);
+ const keep = new Set(failed.slice(-limit));
+ for (let i = tools.length - 1; i >= 0 && keep.size < limit; i--) keep.add(tools[i]);
+ return {
+  tools: tools.filter(tool => keep.has(tool)),
+  ...(failed.length ? { failedToolCount: failed.length } : {}),
+  files: files.slice(-limit),
+  turns: turns.slice(-limit).map(turn => ({ ...turn })),
+  truncated: tools.length > limit || files.length > limit || turns.length > limit,
+ };
 }

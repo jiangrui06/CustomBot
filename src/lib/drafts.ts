@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type SetStateAction } from "react";
-import type { FollowUp } from "../../shared/follow-up.js";
+import { parseFollowUp, type FollowUp } from "../../shared/follow-up.js";
 import { isAttachment, type Attachment } from "./composer-attachments.js";
+import { randomUuid } from "./random-uuid.js";
 
 const KEY = "omb-drafts";
 const ATTACHMENTS_KEY = "omb-draft-attachments";
 const SEND_IDS_KEY = "omb-draft-send-ids";
 const CHANNEL_MODES_KEY = "omb-draft-channel-modes";
-// Outside React, so a late failure from an unmounted composer cannot overwrite a newer draft.
-const draftRevisions = new Map<string, number>();
+// The in-memory counter survives unmount and blocked storage. The shared marker distinguishes
+// independent windows even if both have made the same number of edits or the text was cleared.
+const draftRevisions = new Map<string, { revision: number; marker: string | null }>();
+const revisionKey = (id: string) => "omb-draft-revision:" + id;
 const replyDrafts = new Map<string, string>();
 type ChannelMode = "chat" | "goal";
 type DraftRestore = { text: string; attachments: Attachment[]; channelMode?: ChannelMode };
@@ -34,14 +37,20 @@ export interface ComposerSendSnapshot extends FailedComposerSendInput {
   revision: number;
   attachments: Attachment[];
 }
-const failedSends = new Map<string, FailedComposerSend[]>();
 const failedSendListeners = new Map<string, Set<(sends: FailedComposerSend[]) => void>>();
 type RestoredSend = { sendId: string; requestText?: string };
 const restoredSends = new Map<string, RestoredSend>();
-let failedSendSequence = 0;
 
 type Values = Record<string, unknown>;
 type Store = Pick<Storage, "getItem" | "setItem"> | undefined;
+
+function sharedMarker(store: Store, id: string): string | null {
+  try {
+    return store?.getItem(revisionKey(id)) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 // localStorage can be unavailable or reject writes (private browsing, a full quota); memory answers every read.
 const fallbackTextDrafts = new Map<string, string>();
@@ -90,15 +99,15 @@ export function setDraft(store: Store, id: string, text: string): void {
 }
 
 const SAVE_DELAY_MS = 500;
-const unsavedDrafts = new Map<NonNullable<Store>, Set<string>>();
+const unsavedDrafts = new Map<NonNullable<Store>, Map<string, string | null>>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 const page = (globalThis as { window?: Partial<EventTarget> }).window;
 page?.addEventListener?.("blur", saveDrafts);
 page?.addEventListener?.("pagehide", saveDrafts);
 
 function saveDraftLater(store: NonNullable<Store>, id: string): void {
-  const ids = unsavedDrafts.get(store) ?? new Set<string>();
-  ids.add(id);
+  const ids = unsavedDrafts.get(store) ?? new Map<string, string | null>();
+  ids.set(id, sharedMarker(store, id));
   unsavedDrafts.set(store, ids);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveDrafts, SAVE_DELAY_MS);
@@ -109,13 +118,19 @@ function saveDrafts(): void {
   for (const [store, ids] of unsavedDrafts) {
     const memory = memoryFor(store, textDraftsByStore, fallbackTextDrafts);
     const drafts = read(store, KEY);
-    for (const id of ids) {
+    for (const [id, marker] of ids) {
+      // A delayed clear after Send must not erase a newer edit from another window.
+      if (sharedMarker(store, id) !== marker) {
+        memory.delete(id);
+        ids.delete(id);
+        continue;
+      }
       const text = memory.get(id);
       if (text) drafts[id] = text;
       else delete drafts[id];
     }
     try {
-      store.setItem(KEY, JSON.stringify(drafts));
+      if (ids.size) store.setItem(KEY, JSON.stringify(drafts));
       unsavedDrafts.delete(store);
     } catch {
     }
@@ -256,13 +271,40 @@ export function useReplyDraft<T extends { id: string }>(
 }
 
 export function draftRevision(draftId: string): number {
-  return draftRevisions.get(draftId) ?? 0;
+  // A storage event may still be queued when the request fails. Check the shared marker directly.
+  const store = getStore();
+  const marker = sharedMarker(store, draftId);
+  const last = draftRevisions.get(draftId);
+  if (last?.marker === marker) return last.revision;
+  const revision = last ? last.revision + 1 : 0;
+  draftRevisions.set(draftId, { revision, marker });
+  if (last && store) {
+    textDraftsByStore.get(store)?.delete(draftId);
+    attachmentDraftsByStore.get(store)?.delete(draftId);
+    channelModesByStore.get(store)?.delete(draftId);
+    restoredSends.delete(draftId);
+  }
+  return revision;
 }
 
 export function markDraftEdited(draftId: string): void {
+  const store = getStore();
+  const previous = sharedMarker(store, draftId);
+  const revision = (draftRevisions.get(draftId)?.revision ?? 0) + 1;
+  let marker = previous;
+  if (store) {
+    try {
+      const next = randomUuid();
+      store.setItem(revisionKey(draftId), next);
+      marker = next;
+    } catch { /* Local revision still protects the active editor. */ }
+    // A local attachment or mode edit can follow typing before its text has been flushed.
+    const pending = unsavedDrafts.get(store);
+    if (pending?.get(draftId) === previous) pending.set(draftId, marker);
+  }
+  draftRevisions.set(draftId, { revision, marker });
   restoredSends.delete(draftId);
-  setStoredSendId(getStore(), draftId, undefined);
-  draftRevisions.set(draftId, draftRevision(draftId) + 1);
+  setStoredSendId(store, draftId, undefined);
 }
 
 export function restoredSendId(draftId: string): string | undefined {
@@ -402,23 +444,75 @@ function subscribeToDraftRestores(id: string, listener: DraftRestoreListener): (
   };
 }
 
-function publishFailedSends(id: string): void {
-  const sends = failedSends.get(id) ?? [];
-  for (const listener of failedSendListeners.get(id) ?? []) listener(sends);
+// A pending record is recovery data, never permission to replay a request.
+// Each send has its own key so finishing one cannot erase a concurrent retry.
+const failedByStore = new WeakMap<object, Map<string, FailedComposerSend[]>>();
+const fallbackFailed = new Map<string, FailedComposerSend[]>();
+const failedPrefix = (id: string) => "omb-failed:" + encodeURIComponent(id) + ":";
+const failedKey = (id: string, sendId: string) => failedPrefix(id) + sendId;
+
+function validFailure(value: unknown, draftId: string): value is FailedComposerSend {
+  if (!value || typeof value !== "object") return false;
+  const row = value as FailedComposerSend;
+  return typeof row.sendId === "string" && !!row.sendId && row.id === row.sendId &&
+    typeof row.text === "string" && typeof row.requestText === "string" &&
+    typeof row.threadId === "string" && !!row.threadId && draftId.endsWith(":" + row.threadId) &&
+    (row.replyToId === undefined || typeof row.replyToId === "string") &&
+    (row.mentions === undefined || (Array.isArray(row.mentions) && row.mentions.every(m => typeof m === "string"))) &&
+    (row.channelMode === undefined || row.channelMode === "chat" || row.channelMode === "goal") &&
+    (row.followUp === undefined || parseFollowUp(row.followUp) != null);
 }
 
 export function failedComposerSends(id: string): FailedComposerSend[] {
-  return failedSends.get(id) ?? [];
+  const store = getStore();
+  const cache = memoryFor(store, failedByStore, fallbackFailed);
+  const stored = cache.get(id);
+  if (stored) return stored;
+  const rows: FailedComposerSend[] = [];
+  try {
+    const prefix = failedPrefix(id);
+    for (let i = 0; store && i < store.length; i++) {
+      const key = store.key(i);
+      if (!key?.startsWith(prefix)) continue;
+      try {
+        const item: unknown = JSON.parse(store.getItem(key) ?? "null");
+        if (validFailure(item, id) && key === failedKey(id, item.sendId)) rows.push(item);
+      } catch { /* One unreadable record must not hide the rest. */ }
+    }
+  } catch { /* Storage may be blocked. */ }
+  cache.set(id, rows);
+  return rows;
 }
 
-export function rememberFailedComposerSend(
-  id: string,
-  input: FailedComposerSendInput,
-): FailedComposerSend {
-  const failed = { ...input, id: `${Date.now().toString(36)}-${++failedSendSequence}` };
-  failedSends.set(id, [...failedComposerSends(id), failed]);
-  publishFailedSends(id);
+function publishFailedSends(id: string, rows: FailedComposerSend[]): void {
+  memoryFor(getStore(), failedByStore, fallbackFailed).set(id, rows);
+  for (const listener of failedSendListeners.get(id) ?? []) listener(rows);
+}
+
+function trackDelivery(id: string, input: FailedComposerSendInput, pending: boolean): FailedComposerSend {
+  const rows = failedComposerSends(id).filter(row => row.sendId !== input.sendId);
+  const failed = { ...input, id: input.sendId };
+  try {
+    getStore()?.setItem(failedKey(id, input.sendId), JSON.stringify(failed));
+  } catch { /* The live composer still offers retry when storage is full. */ }
+  publishFailedSends(id, pending ? rows : [...rows, failed]);
   return failed;
+}
+
+export function beginComposerDelivery(id: string, input: FailedComposerSendInput): void {
+  trackDelivery(id, input, true);
+}
+
+export function rememberFailedComposerSend(id: string, input: FailedComposerSendInput): FailedComposerSend {
+  return trackDelivery(id, input, false);
+}
+
+export function finishComposerDelivery(id: string, sendId: string): void {
+  const rows = failedComposerSends(id);
+  try {
+    getStore()?.removeItem(failedKey(id, sendId));
+  } catch { /* Preserve live state when the storage API is unavailable. */ }
+  if (rows.some(row => row.sendId === sendId)) publishFailedSends(id, rows.filter(row => row.sendId !== sendId));
 }
 
 export function recoverFailedComposerSend(sent: ComposerSendSnapshot): "restored" | "outbox" {
@@ -445,33 +539,29 @@ export function recoverFailedComposerSend(sent: ComposerSendSnapshot): "restored
   const retry = { sendId: sent.sendId, requestText: sent.requestText };
   restoredSends.set(sent.draftId, retry);
   setStoredSendId(getStore(), sent.draftId, retry);
+  saveDrafts();
+  finishComposerDelivery(sent.draftId, sent.sendId);
   return "restored";
 }
 
-export function forgetFailedComposerSend(id: string, failedId: string): void {
-  const remaining = failedComposerSends(id).filter((failed) => failed.id !== failedId);
-  if (remaining.length > 0) failedSends.set(id, remaining);
-  else failedSends.delete(id);
-  publishFailedSends(id);
-}
+export const forgetFailedComposerSend = finishComposerDelivery;
 
 export function useFailedComposerSends(id: string): FailedComposerSend[] {
-  const [sends, setSends] = useState(() => failedComposerSends(id));
-  useEffect(() => {
-    setSends(failedComposerSends(id));
-    const listeners = failedSendListeners.get(id) ?? new Set<(next: FailedComposerSend[]) => void>();
-    listeners.add(setSends);
+  const subscribe = useCallback((notify: () => void) => {
+    const listeners = failedSendListeners.get(id) ?? new Set<(rows: FailedComposerSend[]) => void>();
+    listeners.add(notify);
     failedSendListeners.set(id, listeners);
     return () => {
-      listeners.delete(setSends);
-      if (listeners.size === 0) failedSendListeners.delete(id);
+      listeners.delete(notify);
+      if (!listeners.size) failedSendListeners.delete(id);
     };
   }, [id]);
-  return sends;
+  const readRows = () => failedComposerSends(id);
+  return useSyncExternalStore(subscribe, readRows, readRows);
 }
 
 // With storage blocked the localStorage getter itself throws, and `typeof` doesn't shield it.
-function getStore(): Store {
+function getStore(): Storage | undefined {
   try {
     return typeof localStorage === "undefined" ? undefined : localStorage;
   } catch {

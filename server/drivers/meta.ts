@@ -1,3 +1,4 @@
+import { modelCatalogRefresh } from "./model-catalog-refresh.ts";
 import { z } from "zod";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -75,28 +76,22 @@ export const MetaDriver: ProviderDriver<MetaConfig> = {
       return { default: options.some(option => option.id === preferred) ? preferred : options[0].id, options };
     };
     let catalog = withConfiguredModel(DEFAULT_MODELS.options);
-    const refreshModels = async () => {
-      if (!apiKey) return;
-      try {
-        const response = await fetch(`${config.url}/models`, {
-          headers: { authorization: `Bearer ${apiKey}` }, redirect: "error",
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (!response.ok) return;
-        const rows = z.object({ data: z.array(z.unknown()) }).parse(await response.json()).data;
-        const options: ModelCatalog["options"] = [];
-        const seen = new Set<string>();
-        for (const row of rows) {
-          const parsed = modelCard.safeParse(row);
-          if (!parsed.success || NON_CHAT_MODELS.test(parsed.data.id) || seen.has(parsed.data.id)) continue;
-          const { id } = parsed.data;
-          seen.add(id);
-          options.push(known.get(id) ?? { id, label: museLabel(id),
-            ...(/^muse-(?:spark|wonder)/i.test(id) ? { contextWindow: MUSE_CONTEXT_WINDOW } : {}) });
-        }
-        if (options.length) catalog = withConfiguredModel(options);
-      } catch {}
-    };
+    const refreshModels = modelCatalogRefresh(config.url, apiKey, async ({ current, read }) => {
+      const response = await read();
+      const rows = z.object({ data: z.array(z.unknown()) }).parse(await response.json()).data;
+      const options: ModelCatalog["options"] = [];
+      const seen = new Set<string>();
+      for (const row of rows) {
+        const parsed = modelCard.safeParse(row);
+        if (!parsed.success || NON_CHAT_MODELS.test(parsed.data.id) || seen.has(parsed.data.id)) continue;
+        const { id } = parsed.data;
+        seen.add(id);
+        options.push(known.get(id) ?? { id, label: museLabel(id),
+          ...(/^muse-(?:spark|wonder)/i.test(id) ? { contextWindow: MUSE_CONTEXT_WINDOW } : {}) });
+      }
+      if (!current() || !options.length) return false;
+      catalog = withConfiguredModel(options);
+    });
     if (apiKey) void refreshModels();
     return createOpenAIChatRuntime({
       input, driverKind: "meta", apiKey, apiUrl: config.url,

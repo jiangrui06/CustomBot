@@ -79,6 +79,7 @@ export function serverCardText(message: Pick<Message, "kind" | "widget">): strin
 }
 
 const RUN_PREVIEW = {
+  "pending-review": "automations.preview.pendingReview",
   completed: "automations.preview.finished", failed: "automations.preview.failed", waiting: "automations.preview.needsYou",
   cancelled: "automations.preview.stopped", missed: "automations.preview.missed", running: "automations.preview.running", queued: "automations.preview.running",
 } as const satisfies Record<RoutineRunCardData["status"], string>;

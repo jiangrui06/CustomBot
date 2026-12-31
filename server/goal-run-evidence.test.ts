@@ -15,3 +15,15 @@ it("bounds long logs and declares omitted evidence",()=>{
  const messages=Array.from({length:25},(_,i)=>({id:String(i),role:"bot",kind:"activity",at:i,turnId:"one",tool:{name:"step",output:"x".repeat(3000)}})) as Message[];
  const result=goalRunEvidence(messages,[{turnId:"one",member:"Worker"}]);expect(result.tools).toHaveLength(20);expect(result.tools[0].output).toHaveLength(2000);expect(result.truncated).toBe(true);
 });
+
+it.each([1, 20, 25])("keeps the full failure count and source ids for %i early failures before a long successful tail", (count) => {
+ const rows = Array.from({length: count + 21}, (_, i): Message => ({
+  id: String(i), role: "bot", kind: "activity", at: i, turnId: "own", tool: {name: "test", ok: i >= count},
+ }));
+ const result = goalRunEvidence([...rows, rows[0], {...rows[0], id: "foreign", turnId: "other"}], [{turnId: "own", member: "Worker"}]);
+ expect(result.failedToolCount).toBe(count);
+ expect(result.tools).toHaveLength(20);
+ expect(result.tools.filter(tool => tool.ok === false)).toHaveLength(Math.min(20, count));
+ expect(result.tools[0].messageId).toBe(String(Math.max(0, count - 20)));
+ expect(result.truncated).toBe(true);
+});

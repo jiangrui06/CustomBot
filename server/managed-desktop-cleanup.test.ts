@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "@typescript/typescript6";
 import { expect, it } from "vitest";
+import { createProjectTurns } from "./host/project-turns.ts";
+import { ProjectLeaseStore } from "./project-lease-store.ts";
+import { TurnResources } from "./turn-resources.ts";
 import { changedInstanceIds, engineLaunches } from "./config.ts";
 
 // Runs the real cleanup functions sliced from index.ts: importing index.ts would start a server.
@@ -20,7 +23,7 @@ function section(start: string, end: string) {
 const code = ts.transpileModule([
   // noteTeammatesLeftRunning lives in host/person-stop.ts now and is stubbed below, so the two interrupts are one slice.
   section("async function interruptDirectThread(", "async function interruptAllDirectThreads("),
-  section("function releaseTurnResources(", "async function bindTurnComputer("),
+  section("function registerTurnResourceOwner(", "async function bindTurnComputer("),
   section("async function stopCompanyInstances(", "async function persistProviderInstance("),
 ].join("\n"), { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
 const reloadProvidersCode = ts.transpileModule(
@@ -94,7 +97,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     cancelYourComputerAsks: (threadId: string, generation?: string) => {
       if (generation === undefined || yourComputerAsks.get(threadId) === generation) yourComputerAsks.delete(threadId);
     },
-    turnResources: { release() {} }, cloudComputerPower: { released() {} }, settlingResourceOwners: new Map(), turnComputerResources: new Map(), teamComputerTurns: new Map(),
+    projectTurns: { release() {} }, cloudComputerPower: { released() {} }, settlingResourceOwners: new Map(), turnComputerResources: new Map(), teamComputerTurns: new Map(),
     coordinator: { stopAwaitingDirect: (threadId: string) => { stopAwaiting.push(threadId); } },
     stopParkedCards: (threadId: string) => stoppedCards.push(threadId),
     cancelDirectTurnDispatch: (_botId: string, threadId: string) => cancelled.push(threadId),
@@ -135,6 +138,31 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     },
   };
 }
+
+it("keeps a turn's original project lease when a browser capability claims another resource", async () => {
+  const f = fixture("direct");
+  const leases = new ProjectLeaseStore(":memory:", async () => null);
+  try {
+    const resources = new TurnResources(leases);
+    const host = createProjectTurns({
+      leases, resources, profile: "test", owner: threadId => f.owners.get(threadId), waiting() {},
+    });
+    Object.assign(f.context, { projectTurns: host, turnResources: resources, sharedVm: { personHolds: () => false } });
+    const attempt = f.owners.get("first")!;
+    const browser = { ...attempt, kind: "browser" };
+    await host.claim(attempt, ".", () => true);
+    await host.dispatch(attempt, { threadId: "first", text: "use browser" }, async () => {
+      host.started("first", "provider-turn");
+      expect(f.context.claimTurnResource(browser, "browser:test")).toBe(true);
+      return { turnId: "provider-turn" };
+    });
+    host.completed("first", "provider-turn");
+    host.acceptedCompletion("first", "provider-turn");
+    f.context.releaseTurnResources(f.owners.get("first"));
+    expect(await leases.list()).toEqual([]);
+    expect(resources.free("browser:test")).toBe(true);
+  } finally { leases.close(); }
+});
 
 function expectPersonalResources(f: ReturnType<typeof fixture>, threadId: string) {
   expect(f.owners.get(threadId)?.generation).toBe(`personal-${threadId}`);

@@ -36,6 +36,7 @@ function loadTarget(value: unknown): RoutineTarget {
 }
 
 const ROUTINE_GOAL_STATUSES = new Set<RoutineGoalStatus>([
+  "pending-review",
   "completed",
   "needs-input",
   "blocked",

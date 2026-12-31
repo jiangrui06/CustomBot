@@ -3,7 +3,37 @@ import { describe, expect, it, vi } from "vitest";
 import { createJobSlots } from "./job-slots.ts";
 import type { Message } from "./store.ts";
 import { callTitleExcerpt, threadTitlePrompt, titleConversationExcerpt, titleFromMessage, TITLE_INPUT_MAX_CHARS, UNTITLED_TASK } from "./thread-title.ts";
-import { generateThreadTitle, THREAD_TITLE_TIMEOUT_MS } from "./thread-title-generate.ts";
+import { generateFirstMessageTitle, generateThreadTitle, THREAD_TITLE_TIMEOUT_MS } from "./thread-title-generate.ts";
+
+describe("automatic first-message titles", () => {
+  const foreground = { instanceId: "local", model: "qwen" };
+  const server = () => ({
+    instanceId: "local", models: { default: "qwen", options: [] },
+    singleSlotModel: (model: string) => model === "qwen",
+    generateText: vi.fn(async () => "Trip plan"),
+  });
+
+  it.each(["qwen", ""])("keeps the first-message snippet without competing for the only slot (model '%s')", async (model) => {
+    const provider = server();
+    expect(await generateFirstMessageTitle(provider, "plan the trip", { ...foreground, model })).toBeNull();
+    expect(provider.generateText).not.toHaveBeenCalled();
+    expect(await generateThreadTitle(provider, "plan the trip", "conversation")).toBe("Trip plan");
+    expect(provider.generateText).toHaveBeenCalledTimes(1);
+  });
+
+  it("still generates when the foreground route uses another model or another instance", async () => {
+    const provider = server();
+    expect(await generateFirstMessageTitle(provider, "plan the trip", { ...foreground, model: "quick" })).toBe("Trip plan");
+    expect(await generateFirstMessageTitle(provider, "plan the trip", { ...foreground, instanceId: "other" })).toBe("Trip plan");
+    expect(provider.generateText).toHaveBeenCalledTimes(2);
+  });
+
+  it("requires positive slot evidence even for the same local model", async () => {
+    const provider = server();
+    expect(await generateFirstMessageTitle({ ...provider, singleSlotModel: undefined }, "plan the trip", foreground)).toBe("Trip plan");
+    expect(await generateFirstMessageTitle({ ...provider, singleSlotModel: () => false }, "plan the trip", foreground)).toBe("Trip plan");
+  });
+});
 
 describe("a generated title and the background slots", () => {
   it("answers null after 10 s, but keeps its slot until the engine call has really ended", async () => {

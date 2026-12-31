@@ -140,7 +140,11 @@ export function smallerResend(
     ...(dropped && index === firstDropped ? [{ role: "assistant" as const, content: omittedHistory(dropped) }] : []),
     ...(message ? [message] : []),
   ]);
-  return { messages: kept, before: { ...before, bytes: refusedBytes }, after: requestSize(kept, overhead) };
+  // The history notice itself can be larger than the lines it replaces. At equal byte size,
+  // removing an image can still save vision tokens that the JSON size does not measure.
+  const after = requestSize(kept, overhead);
+  if (after.bytes > refusedBytes || (after.bytes === refusedBytes && after.images >= before.images)) return null;
+  return { messages: kept, before: { ...before, bytes: refusedBytes }, after };
 }
 
 export function sizeChange(before: RequestSize, after: RequestSize): string {

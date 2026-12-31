@@ -10,7 +10,7 @@ vi.mock("@/state/store", async (original) => {
   return { ...store, useStore: () => ({ state: { ...store.initialState, config: fixture.config, instances: fixture.instances }, dispatch: vi.fn() }) };
 });
 
-const { KeyRow } = await import("./KeyRow");
+const { KeyRow, SavedKeyLine } = await import("./KeyRow");
 const { cleanKey, looksLikeKey, tregVerdict } = await import("./key-save");
 
 beforeEach(() => {
@@ -92,6 +92,18 @@ describe("a saved key", () => {
     expect(html).toContain("Didn&#x27;t work: The provider rejected this key.");
     expect(html).toContain("••••••••a1b2");
     expect(html).toContain("data-key-replace");
+  });
+
+  it("never ticks a saved key on the summary line once its provider has rejected it", () => {
+    fixture.config = { openai: { configured: true, last4: "a1b2" } };
+    fixture.instances = [{ instanceId: "openai", driverKind: "openai-compat", displayName: "OpenAI", access: "api",
+      snapshot: { state: "available", authenticated: false }, models: { default: "m", options: [] } } as unknown as InstanceInfo];
+    const html = renderToStaticMarkup(createElement(SavedKeyLine, { id: "openai" }));
+    expect(html).toContain("data-key-summary-rejected");
+    expect(html).toContain("Credentials refused · not verified");
+    expect(html).not.toContain("Connected");
+    expect(html).not.toContain("Saved · not verified yet");
+    expect(html).toContain("••••••••a1b2");
   });
 
   it("says a saved key waits on its engine's own CLI and shows how to install it", () => {

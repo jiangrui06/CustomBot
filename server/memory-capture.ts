@@ -250,6 +250,11 @@ export interface CaptureBatch {
   turns: CaptureTurn[];
 }
 
+interface DeferredCaptures {
+  queue: { batch: CaptureBatch; done?: unknown }[];
+  maxBytes: number;
+}
+
 interface BufferOptions {
   quietMs: () => number;
   maxTurns: number;
@@ -266,9 +271,23 @@ export class CaptureBuffer {
     this.opts = opts;
   }
 
-  add(botId: string, threadId: string, turn: CaptureTurn): void {
+  // A slow reply can outlast the previous turn's quiet timer. Reuse only the
+  // latest unstarted automatic batch in this chat. Manual calls have a waiter.
+  private takeDeferred(botId: string, threadId: string, turn: CaptureTurn, deferred?: DeferredCaptures): CaptureTurn[] {
+    if (!deferred?.queue.length) return [];
+    const { queue, maxBytes } = deferred;
+    const index = queue.findLastIndex(({ batch, done }) => !done && batch.botId === botId && batch.threadId === threadId);
+    const batch = queue[index]?.batch;
+    if (!batch || batch.turns.length >= this.opts.maxTurns) return [];
+    const { said, replied } = captureSize([...batch.turns, turn]);
+    if (said + replied > maxBytes) return [];
+    queue.splice(index, 1);
+    return batch.turns;
+  }
+
+  add(botId: string, threadId: string, turn: CaptureTurn, deferred?: DeferredCaptures): void {
     const key = `${botId}\n${threadId}`;
-    const entry = this.pending.get(key) ?? { botId, threadId, turns: [], timer: null, due: 0 };
+    const entry = this.pending.get(key) ?? { botId, threadId, turns: this.takeDeferred(botId, threadId, turn, deferred), timer: null, due: 0 };
     entry.turns.push(turn);
     if (entry.timer) clearTimeout(entry.timer);
     this.pending.set(key, entry);

@@ -10,12 +10,13 @@ const GOOD = "fixture-working-key";
 
 it("a key the provider rejects stops showing Ready until it changes or works again", async () => {
   let chat: "limit" | "auth" = "auth";
+  let publicCatalog = true;
   const accepted = new Set([`Bearer ${GOOD}`]);
   const provider = createServer((req, res) => {
     req.resume();
     const key = req.headers.authorization ?? "";
     if (req.url === "/v1/models") {
-      if (!accepted.has(key)) { res.writeHead(401).end(JSON.stringify({ error: { message: "Invalid API key" } })); return; }
+      if (!publicCatalog && !accepted.has(key)) { res.writeHead(401).end(JSON.stringify({ error: { message: "Invalid API key" } })); return; }
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ data: [{ id: "fixture-model" }] }));
       return;
@@ -34,6 +35,16 @@ it("a key the provider rejects stops showing Ready until it changes or works aga
   if (!address || typeof address === "string") throw new Error("fixture provider has no port");
   const fixture = await launchVerificationServer();
   const api = fixtureApi(fixture.info.url);
+  const refresh = async (status: number) => {
+    const response = await fetch(`${fixture.info.url}/api/instances/openaiCompat/refresh-models`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+    });
+    const result = await response.json() as { instances: { instanceId: string; snapshot: unknown }[] };
+    expect(response.status).toBe(status);
+    if (status === 502) expect(result).toMatchObject({ code: "key_rejected" });
+    expect(JSON.stringify(result)).not.toContain(BAD);
+    return result.instances.find(row => row.instanceId === "openaiCompat")?.snapshot;
+  };
   const sse = await openSse(`${fixture.info.url}/api/events`);
   const control = (args: string[]) => runControlOmb([...args, "--url", fixture.info.url]) as Promise<any>;
   const snapshot = async () => (await api("GET", "/api/instances")).instances
@@ -68,20 +79,24 @@ it("a key the provider rejects stops showing Ready until it changes or works aga
       state: "available", authenticated: false, reason: "The provider rejected this key. Change it in Settings → AI.",
     }));
 
+    // A public list and re-saving the same string are not proof of a valid credential.
+    expect(await refresh(502)).toMatchObject({ authenticated: false });
     await api("PUT", "/api/config", { openaiCompat: { key: BAD } });
-    expect(await snapshot()).toMatchObject({ authenticated: true });
+    expect(await snapshot()).toMatchObject({ authenticated: false });
     expect(await api("POST", "/api/keys/test", { provider: "openaiCompat" })).toMatchObject({ ok: false, reason: "rejected" });
     expect(await snapshot()).toMatchObject({ authenticated: false });
 
     accepted.add(`Bearer ${BAD}`);
-    expect(await api("POST", "/api/keys/test", { provider: "openaiCompat" })).toMatchObject({ ok: true });
+    expect((await turn()).status).toBe("settled");
     expect(await snapshot()).toMatchObject({ authenticated: true });
 
+    publicCatalog = false;
     accepted.delete(`Bearer ${BAD}`);
-    expect((await turn()).status).toBe("failed");
+    expect(await refresh(502)).toMatchObject({ authenticated: false });
     expect(await snapshot()).toMatchObject({ authenticated: false });
     accepted.add(`Bearer ${BAD}`);
-    expect((await turn()).status).toBe("settled");
+    expect(await refresh(200)).toMatchObject({ authenticated: true });
+    expect(await api("POST", "/api/keys/test", { provider: "openaiCompat" })).toMatchObject({ ok: true });
     expect(await snapshot()).toMatchObject({ authenticated: true });
 
     accepted.delete(`Bearer ${BAD}`);

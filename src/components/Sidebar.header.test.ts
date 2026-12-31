@@ -62,6 +62,8 @@ describe("sidebar header", () => {
     expect(html).toContain('aria-label="Inbox"');
     expect(html).not.toContain('aria-label="Active Threads"');
     expect(html).toContain('aria-label="New or share"');
+    expect(html).toContain('aria-haspopup="menu" aria-expanded="false" data-sidebar-create="' + (density === "icons" ? "compact" : "full") + '"');
+    expect(html.includes("data-workspace-brand")).toBe(density !== "icons");
     expect(html).not.toMatch(collapse);
   });
 

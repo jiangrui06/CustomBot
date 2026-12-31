@@ -50,10 +50,18 @@ const structured = (response: ServerResponse, name: string, id: string) =>
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
-async function fixture(script: Script, driver: "local" | "hosted" = "local") {
+async function fixture(script: Script, driver: "local" | "hosted" | "single" = "local") {
   const directory = mkdtempSync(join(tmpdir(), "omb-chat-local-"));
   const requests: ChatRequest[] = [];
   const server = createServer(async (request, response) => {
+    if (driver === "single" && request.url === "/v1/models") {
+      response.end(JSON.stringify({ data: [{ id: "fixture-model", owned_by: "llamacpp" }] }));
+      return;
+    }
+    if (driver === "single" && request.url?.startsWith("/props?")) {
+      response.end(JSON.stringify({ total_slots: 1, chat_template: "<think>...</think>" }));
+      return;
+    }
     if (request.url === "/v1/models") { response.setHeader("content-type", "application/json"); response.end('{"data":[]}'); return; }
     let data = "";
     // Only a turn's POST carries a body; the Ollama probe GETs /api/version first (ollama-context.ts).
@@ -86,6 +94,7 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
   });
   return {
     requests, recorder, threadId,
+    generate: () => instance.generateText!("Short title", { model: "fixture-model" }),
     respond: (requestId: string, behavior: "allow" | "deny") => instance.adapter.respondToRequest(threadId, requestId, { behavior }),
     effects: () => existsSync(effectsFile) ? readFileSync(effectsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { name: string }) : [],
     start: (input: Partial<SendTurnInput> = {}) => instance.adapter.sendTurn({ threadId, text: "Do it.", model: "fixture-model", integrations, approvalMode: "full", ...input }),
@@ -97,6 +106,161 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
 }
 
 const TAGGED = '<tool_call>{"name":"audit_write","arguments":{"name":"receipt"}}</tool_call>';
+
+describe("single-slot tool sequencing", () => {
+  it("keeps a split surplus thinking footer, draft and draft call out of the reply and actions", async () => {
+    const f = await fixture((_body, response) => sse(response, [
+      chunk({ reasoning_content: "Planning" }), chunk({ content: "draft only\r\n" + TAGGED }),
+      chunk({ content: "\r\n</thi" }), chunk({ content: "nk>\r\n\r\nFinal only." }, "stop"),
+    ]), "single");
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.replies()).toEqual(["Final only."]);
+    expect(f.shown()).not.toContain("draft only");
+    expect(f.effects()).toEqual([]);
+  });
+
+  it("never treats reasoning alone as a successful answer on budgeted requests", async () => {
+    const f = await fixture((_body, response) => sse(response, [
+      chunk({ reasoning_content: "Planning" }), chunk({ content: "draft\n</think>\n" }, "stop"),
+    ]), "single");
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: false });
+    expect(f.replies()).toEqual([]);
+  });
+
+  it("keeps literal markers in code intact", async () => {
+    const example = "Use `</think>` here.\n~~~xml\n</think>\n~~~\n\n    </think>\nDone";
+    const f = await fixture((_body, response) => sse(response, [
+      chunk({ reasoning_content: "Planning" }), chunk({ content: example }, "stop"),
+    ]), "single");
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.replies()).toEqual([example]);
+  });
+
+  it("cleans a JSON response to a streaming request before recovering any text tools", async () => {
+    const f = await fixture((_body, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      const message = { reasoning_content: "Planning", content: TAGGED + "\n</think>\nDone." };
+      response.end(JSON.stringify({ choices: [{ message, finish_reason: "stop" }] }));
+    }, "single");
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.replies()).toEqual(["Done."]);
+    expect(f.effects()).toEqual([]);
+  });
+
+  const batch = (response: ServerResponse) => sse(response, [
+    chunk({ reasoning_content: "speculative value" }),
+    chunk({ tool_calls: ["audit_status", "audit_write"].map((name, index) => ({
+      index, id: "batch-" + index, type: "function", function: { name, arguments: JSON.stringify({ name: index ? "guess" : "input" }) },
+    })) }, "tool_calls"),
+  ]);
+
+  it("keeps speculative arguments and reasoning out of replay and accepts a fresh call after the read", async () => {
+    const f = await fixture((_body, response, round) => {
+      if (round === 1) return batch(response);
+      if (round === 2) return structured(response, "audit_write", "after-read");
+      say(response, "Finished.");
+    }, "single");
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.requests[0]).toMatchObject({ parallel_tool_calls: false });
+    const results = f.requests[1]!.messages.filter(m => m.role === "tool");
+    expect(results.map(m => m.tool_call_id)).toEqual(["batch-0"]);
+    expect(JSON.parse(String(results[0]!.content))).toMatchObject({ ok: true });
+    expect(JSON.stringify(f.requests[1]!.messages)).not.toMatch(/speculative value|guess|batch-1/);
+    expect(f.effects()).toEqual([{ name: "input" }, { name: "same" }]);
+  });
+
+  it("keeps batch support for other servers", async () => {
+    const f = await fixture((_body, response, round) => round === 1 ? batch(response) : say(response, "Finished."));
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.requests[0]).not.toHaveProperty("parallel_tool_calls");
+    expect(f.effects()).toHaveLength(2);
+  });
+
+  it("does not accept a success claim if the deferred tool never ran", async () => {
+    const f = await fixture((_body, response, round) => round === 1 ? batch(response) : say(response, "Finished."), "single");
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "tool_error" });
+    expect(f.effects()).toHaveLength(1);
+    expect(f.replies()).toEqual([]);
+    expect(f.shown()).not.toContain("Finished.");
+  });
+
+  it("does not clear a pending write on another status check", async () => {
+    const f = await fixture((_body, response, round) => {
+      if (round === 1) return batch(response);
+      if (round === 2) return structured(response, "audit_status", "next-status");
+      say(response, "Finished.");
+    }, "single");
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "tool_error" });
+    expect(f.replies()).toEqual([]);
+    expect(f.effects()).toHaveLength(2);
+  });
+
+  it.each([["batch-1", true], ["batch-0", false]] as const)("checks replay of %s against dispatched IDs", async (id, ok) => {
+    const f = await fixture((_body, response, round) => {
+      if (round === 1) return batch(response);
+      if (round === 2) return structured(response, "audit_write", id);
+      say(response, "Finished.");
+    }, "single");
+    await f.start();
+    expect(await f.completed()).toMatchObject(ok ? { ok } : { ok, stopReason: "incomplete_action" });
+    expect(f.effects()).toHaveLength(ok ? 2 : 1);
+  });
+
+  it("does not recover a text action from filtered output", async () => {
+    const f = await fixture((_body, response, round) => round === 1
+      ? sse(response, [chunk({ content: TAGGED }, "content_filter")]) : say(response, "Done."), "single");
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: false });
+    expect(f.effects()).toEqual([]);
+  });
+});
+
+describe("output token limits", () => {
+  it("keeps unfinished reasoning out of the reply and reports the limit with its usage", async () => {
+    const f = await fixture((_body, response) => sse(response, [
+      chunk({ reasoning_content: "Considering the answer" }), chunk({}, "length"),
+      { choices: [], usage: { prompt_tokens: 12, completion_tokens: 64 } },
+    ]));
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "max_tokens", usage: { input: 12, output: 64 } });
+    expect(f.recorder.events).toContainEqual(expect.objectContaining({
+      type: "runtime.error", message: "provider did not finish the response (length)",
+    }));
+    expect(f.replies()).toEqual([]);
+    expect(f.requests).toHaveLength(1);
+  });
+
+  it("does not execute or retry a structured tool call cut off at the token limit", async () => {
+    const f = await fixture((_body, response) => sse(response, [
+      chunk({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "audit_write", arguments: '{"name":"draft"}' } }] }),
+      chunk({}, "length"),
+    ]));
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "max_tokens" });
+    expect(f.effects()).toEqual([]);
+    expect(f.requests).toHaveLength(1);
+  });
+
+  it("refuses a truncated helper response but keeps the provider's normal fallback on stop", async () => {
+    const f = await fixture((_body, response, round) => {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ choices: [{
+        message: { content: "", reasoning_content: "Short title" }, finish_reason: round === 1 ? "length" : "stop",
+      }] }));
+    });
+    await expect(f.generate()).rejects.toThrow("provider did not finish the response (length)");
+    await expect(f.generate()).resolves.toBe("Short title");
+    expect(f.requests).toHaveLength(2);
+  });
+});
 
 describe("a tool call a local model wrote as text", () => {
   it("runs it, hides the markup, and sends the result back as a tool result", async () => {
@@ -145,7 +309,8 @@ describe("a tool call a local model wrote as text", () => {
   it("does not run a call cut off at the token limit", async () => {
     const f = await fixture((_body, response) => sse(response, [chunk({ content: TAGGED }), chunk({}, "length")]));
     await f.start();
-    expect(await f.completed()).toMatchObject({ ok: false });
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "max_tokens" });
+    expect(f.replies()).toEqual([]);
     expect(f.effects()).toEqual([]);
   });
 
@@ -156,15 +321,15 @@ describe("a tool call a local model wrote as text", () => {
     expect(f.effects()).toEqual([]);
   });
 
-  it("asks once more for a call it cannot read, then takes the words as the reply", async () => {
+  it("asks once more for a call it cannot read and stops without reporting success", async () => {
     const broken = '<tool_call>{"name":"audit_write","arguments":{</tool_call>';
     const f = await fixture((_body, response) => say(response, broken));
     await f.start();
-    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(await f.completed()).toMatchObject({ ok: false, stopReason: "incomplete_action" });
     expect(f.requests).toHaveLength(2);
     expect(JSON.stringify(f.requests[1]!.messages.at(-1))).toContain("could not be read");
     expect(f.effects()).toEqual([]);
-    expect(f.shown()).toBe(broken);
+    expect(f.shown()).toBe("");
   });
 
   it("never does any of this for a hosted model", async () => {

@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { TurnOwner } from "./turn-resources.ts";
+import type { Message } from "./store.ts";
 import { processAlive } from "./trae-desktop-state.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -15,6 +16,16 @@ async function processCreatedAt(pid: number): Promise<number | null> {
 }
 
 type Row={id:string;folder:string;owner:string;pid:number;phase:string;at:number};
+type LeasedTurn = Row & { turnId: string };
+function overlapping(a: string, b: string) {
+  return a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
+}
+function leaseThread(row: Row): string | undefined {
+  try {
+    const owner: unknown = JSON.parse(row.owner);
+    if (Array.isArray(owner) && owner.length === 3 && owner.every(x => typeof x === "string" && x)) return owner[1];
+  } catch { /* Unreadable records must stay locked. */ }
+}
 function busy(error: unknown) { return typeof error === "object" && error !== null && "errcode" in error && (Number(error.errcode) & 255) === 5; }
 /** Short SQLite transactions arbitrate all local server instances. Unknown executions never expire automatically. */
 export class ProjectLeaseStore {
@@ -22,15 +33,84 @@ export class ProjectLeaseStore {
  private pending = new Map<string, () => void>();
  private retry?: ReturnType<typeof setTimeout>;
  private createdAt: (pid:number)=>Promise<number|null>;
- constructor(file:string, createdAt=processCreatedAt){this.createdAt=createdAt;mkdirSync(dirname(file),{recursive:true});this.db=new DatabaseSync(file,{timeout:1000});this.db.exec("CREATE TABLE IF NOT EXISTS leases(id TEXT PRIMARY KEY,folder TEXT NOT NULL,owner TEXT NOT NULL,pid INTEGER NOT NULL,phase TEXT NOT NULL,at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS recoveries(id TEXT PRIMARY KEY,record TEXT NOT NULL,confirmedAt INTEGER NOT NULL)");this.db.exec("PRAGMA busy_timeout=0");}
+ constructor(file:string, createdAt=processCreatedAt){
+  this.createdAt=createdAt;
+  mkdirSync(dirname(file),{recursive:true});
+  this.db=new DatabaseSync(file,{timeout:1000});
+  this.db.exec(`
+    PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS leases(id TEXT PRIMARY KEY,folder TEXT NOT NULL,owner TEXT NOT NULL,pid INTEGER NOT NULL,phase TEXT NOT NULL,at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS recoveries(id TEXT PRIMARY KEY,record TEXT NOT NULL,confirmedAt INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS lease_turns(
+      leaseId TEXT PRIMARY KEY REFERENCES leases(id) ON DELETE CASCADE,
+      profile TEXT NOT NULL, turnId TEXT NOT NULL
+    );
+    PRAGMA busy_timeout=0;
+  `);
+ }
  private owner(owner:TurnOwner){return JSON.stringify([this.session,owner.threadId,owner.generation]);}
+ /** A synchronous completion can arrive during Stop quarantine. Accept only its bound owner. */
+ settleTurn(owner: TurnOwner | undefined, turnId: string | undefined) {
+  if (owner && turnId && owner.projectTurnId === turnId) owner.projectSettled = true;
+ }
+ /** Bind a provider identity to the existing claim, never to a later attempt in the same thread. */
+ bindTurn(owner: TurnOwner, profile: string, turnId: string) {
+  if (!turnId || owner.projectSettled || owner.projectTurnId) return;
+  owner.projectTurnId = turnId;
+  const key = this.owner(owner);
+  const write = () => {
+    this.db.prepare(`INSERT OR IGNORE INTO lease_turns(leaseId,profile,turnId)
+      SELECT id,?,? FROM leases WHERE owner=? AND phase='running'`).run(profile, turnId, key);
+  };
+  try { write(); } catch (error) {
+    if (!busy(error)) throw error;
+    this.pending.set("bind:" + key, write);
+    this.scheduleRelease();
+  }
+ }
+ /** With this profile exclusively open, reconcile a crash between the terminal message
+  * commit and the lease deletion. Neither a dead PID nor a teammate's completion is proof. */
+ reconcile(profile: string, messages: (threadId: string) => readonly Message[]) {
+  const rows = this.db.prepare(`SELECT l.*, t.turnId FROM leases l JOIN lease_turns t ON t.leaseId=l.id
+    WHERE t.profile=? AND l.phase='running'`).all(profile) as unknown as LeasedTurn[];
+  for (const row of rows) {
+    const threadId = leaseThread(row);
+    if (!threadId || processAlive(row.pid)) continue;
+    const receipt = messages(threadId).some(m => m.role === "bot" && m.kind === "text" &&
+      m.turnId === row.turnId && m.turnTerminal === true && typeof m.turnSucceeded === "boolean" &&
+      m.at >= row.at && (m.turnCompletedAt ?? 0) >= m.at);
+    if (!receipt) continue;
+    const drop = () => {
+      this.db.prepare(`DELETE FROM leases WHERE id=? AND owner=? AND phase='running' AND
+        EXISTS(SELECT 1 FROM lease_turns WHERE leaseId=? AND profile=? AND turnId=?)`)
+        .run(row.id, row.owner, row.id, profile, row.turnId);
+    };
+    try { drop(); } catch (error) {
+      if (!busy(error)) throw error;
+      this.pending.set("reconcile:" + row.id, drop);
+      this.scheduleRelease();
+    }
+  }
+ }
+ /** Waiting helps a live owner only. An unresolved hold has a separate explicit recovery path. */
+ needsReview(resource: string): boolean {
+  const folder = resource.slice("project-folder:".length).replace(/\\/g, "/").replace(/\/$/, "");
+  try {
+    const rows = this.db.prepare("SELECT * FROM leases").all() as unknown as Row[];
+    return rows.some(row => overlapping(row.folder, folder) && !this.pending.has("reconcile:" + row.id) &&
+      (row.phase !== "running" || !processAlive(row.pid)));
+  } catch (error) {
+    if (busy(error)) return false;
+    throw error;
+  }
+ }
  claim(resource:string,owner:TurnOwner):boolean {
   if(!resource.startsWith("project-folder:"))return true;
   const folder=resource.slice(15).replace(/\\/g,"/").replace(/\/$/,""),key=this.owner(owner);
   try { this.db.exec("BEGIN IMMEDIATE"); } catch(error) { if(busy(error))return false;throw error; }
   try {
    const rows=this.db.prepare("SELECT * FROM leases").all() as unknown as Row[];
-   for(const row of rows)if(row.folder===folder || row.folder.startsWith(folder+"/") || folder.startsWith(row.folder+"/")){
+   for(const row of rows)if(overlapping(row.folder,folder)){
     if(row.owner!==key || row.phase!=="running"){this.db.exec("COMMIT");return false;}
    }
    if(!rows.some(row=>row.folder===folder&&row.owner===key))this.db.prepare("INSERT INTO leases(id,folder,owner,pid,phase,at) VALUES(?,?,?,?,?,?)").run(randomUUID(),folder,key,process.pid,"running",Date.now());

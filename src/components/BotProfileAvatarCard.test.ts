@@ -44,7 +44,7 @@ describe("BotProfileAvatarCard body picker", () => {
 
     expect(markup).toContain(">Body<");
     for (const id of MASCOT_BODY_IDS) {
-      expect(markup).toContain(`aria-label="Use the ${id === "cursor" ? "Robot" : MASCOT_BODIES[id].name} body"`);
+      expect(markup).toContain(`aria-label="Use the ${id === "cursor" ? "Companion" : MASCOT_BODIES[id].name} body"`);
     }
   });
 
@@ -67,7 +67,9 @@ describe("BotProfileAvatarCard body picker", () => {
   it("marks the current body pressed and the rest unpressed, defaulting to cursor", () => {
     const markup = renderCard(makeBot());
 
-    expect(markup).toContain(`aria-pressed="true" aria-label="Use the Robot body"`);
+    expect(markup).toContain(`aria-pressed="true" aria-label="Use the Companion body"`);
+    expect(markup).toContain('data-companion-portrait="purple"');
+    expect(markup).toContain('data-companion-portrait="coral"');
     expect(markup).toContain(`aria-pressed="false" aria-label="Use the ${MASCOT_BODIES.star.name} body"`);
   });
 
@@ -75,7 +77,7 @@ describe("BotProfileAvatarCard body picker", () => {
     const markup = renderCard(makeBot({ mascotBody: "star" }));
 
     expect(markup).toContain(`aria-pressed="true" aria-label="Use the ${MASCOT_BODIES.star.name} body"`);
-    expect(markup).toContain(`aria-pressed="false" aria-label="Use the Robot body"`);
+    expect(markup).toContain(`aria-pressed="false" aria-label="Use the Companion body"`);
   });
 
   it("offers zoom and drag framing for a custom image", () => {
@@ -99,7 +101,7 @@ describe("BotProfileAvatarCard body picker", () => {
     const markup = renderCard(makeBot({ avatarCrop: "circle" }));
 
     expect(markup).not.toContain(">Body<");
-    expect(markup).not.toContain(`aria-label="Use the Robot body"`);
+    expect(markup).not.toContain(`aria-label="Use the Companion body"`);
   });
 
   it("hides the body picker for every flat crop, not just circle", () => {

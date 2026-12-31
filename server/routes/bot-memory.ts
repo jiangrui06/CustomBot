@@ -88,7 +88,7 @@ export function createBotMemoryRoutes(deps: BotMemoryRouteDeps): RouteHandler {
       }
       if (method === "PUT") {
         const parsed = z
-          .object({ path: z.string().default(MEMORY_INDEX), text: z.string(), expectedHash: z.string().optional() })
+          .object({ path: z.string().default(MEMORY_INDEX), text: z.string(), expectedHash: z.string().optional(), createOnly: z.boolean().optional() })
           .safeParse(await readBody(req));
         if (!parsed.success) return json(res, 400, { error: "text must be a string; path and expectedHash are optional strings" });
         if (isThreadNotes(parsed.data.path)) return json(res, 400, { error: "a conversation's notes are at /memory/thread/<thread id>", code: "path" });
@@ -97,6 +97,7 @@ export function createBotMemoryRoutes(deps: BotMemoryRouteDeps): RouteHandler {
             actor: "person",
             via: "ui",
             expectedHash: parsed.data.expectedHash,
+            createOnly: parsed.data.createOnly,
           }));
           return json(res, 200, { ok: true, ...doc, entry: entry ? journalEntryForClient(id, entry) : null, overview: memoryOverview(id) });
         } catch (error) {

@@ -17,7 +17,7 @@ export const HOUR_HEIGHT = 64;
 
 export function statusState(status: RoutineRunStatus): MausState {
   if (status === "running") return "working";
-  if (status === "waiting") return "curious";
+  if (status === "pending-review" || status === "waiting") return "curious";
   if (status === "completed") return "proud";
   if (status === "failed" || status === "missed") return "sad";
   if (status === "cancelled") return "sleeping";

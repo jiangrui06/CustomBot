@@ -36,6 +36,8 @@ import { BotProjectDialog, FolderActions, FolderIcon, navigateThreadMenu } from 
 import { NewTaskFolderDialog } from "./NewTaskFolderDialog";
 import { GroupListItem } from "./SidebarGroupListItem";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { imeComposing } from "@/lib/send-key";
+import { productName } from "@/lib/brand";
 import { draggedFolder, FOLDER_DRAG_TYPE, moveFolder, placeFolder } from "@/lib/folder-order";
 import { folderUnreadThreadIds, markFolderRead } from "@/lib/folder-read";
 import { HelperThreadGroup, isArchived, orderedThreadList, partitionHelperThreads, SidebarThreadRow, stampClock, threadRecency, threadRowActions, useRelativeNow, useRevealedThreadRow, useSnoozeExpiry, visibleSidebarThreads } from "./SidebarThreadRow";
@@ -890,6 +892,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     restoreBot?: { id: string; name: string };
   } | null>(null);
   const [query, setQuery] = useState("");
+  const filterInput = useRef<HTMLInputElement>(null);
   const storedDensity = useSidebarDensity();
   const density = collapseToIcons ? "icons" : storedDensity;
   const simple = !advanced && density !== "icons";
@@ -1051,6 +1054,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     <div ref={plusMenuRef} className="contents">
     <button
       ref={importReturnRef}
+      type="button" aria-haspopup="menu" aria-expanded={plusOpen} data-sidebar-create={advanced && !phone && density !== "icons" ? "full" : "compact"}
       onClick={() => setPlusOpen((o) => !o)}
       aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")}
       className={phone ? PHONE_TOP_BUTTON : corner ? SIMPLE_CORNER_BUTTON : rail || simple ? SIMPLE_TOP_BUTTON : cn(
@@ -1060,6 +1064,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       title={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")}
     >
       <Plus size={phone || (density === "icons" && !rail) ? 20 : 16} />
+      {advanced && !phone && density !== "icons" && <span>{t("sidebar.new")}</span>}
     </button>
     {plusMotion.shown && (
       <>
@@ -1140,6 +1145,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   return (
     <aside
       ref={sidebarRef} data-look="sidebar" data-sidebar-root={!phone || open ? "" : undefined} data-custombot-sidebar
+      data-workspace-nav={phone ? "phone" : density === "icons" ? "rail" : "full"}
       tabIndex={-1}
       aria-label={t("sidebar.aria")}
       data-native-view-overlay
@@ -1188,6 +1194,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         </div>}
         {density !== "icons" && (simpleDesk ? <div data-sidebar-top-slot className="min-w-0 flex-1 px-3 text-[15px] font-semibold tracking-tight text-ink">CustomBot</div> : (
           <div data-sidebar-top-slot className={cn("@container/sidebar-top flex min-w-0 flex-1 items-center", simple && "justify-end")}>
+            {!simple && !phone && <span data-workspace-brand><span aria-hidden="true" />{productName()}</span>}
             {!simple && <div data-sidebar-top-spacer className="min-w-0 flex-1 @min-[96px]/sidebar-top:min-w-6" />}
             <div data-sidebar-top-switcher className={simple ? "flex min-w-0 items-center" : "flex min-w-0 max-w-[140px] items-center"}>
               <DesktopWorkspaceSwitcher inline pill={simple} cloudHome={state.config?.cloudHome === true} place={state.config?.team?.name} owner={cloudOwner} howTo={state.cloudHowTo} onMenuClosed={endHowTo} />
@@ -1217,16 +1224,22 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {density === "icons" && !rail && <DesktopWorkspaceSwitcher compact cloudHome={state.config?.cloudHome === true} place={state.config?.team?.name} owner={cloudOwner} howTo={state.cloudHowTo} onMenuClosed={endHowTo} />}
       <OrganizationIdentity compact={density === "icons"} />
       {phone ? null : rail ? searchShown && <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : <div className={cn("pt-1 pb-3", density === "icons" ? "hidden" : "px-3")}>
-        <div className={cn("flex h-8 items-center gap-2 rounded-full px-3 focus-within:ring-focus", ELEVATED_CONTROL)}>
+        <div data-workspace-filter className={cn("flex h-8 items-center gap-2 rounded-full px-3 focus-within:ring-focus", ELEVATED_CONTROL)}>
           <Search size={15} className="shrink-0 text-ink-secondary" />
           <input
-            value={query}
+            ref={filterInput} value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query && !imeComposing(e.nativeEvent)) {
+                e.stopPropagation();
+                setQuery("");
+              }
+            }}
             placeholder={t("sidebar.search")}
             aria-label={t("sidebar.searchAria")}
-            className="w-full bg-transparent text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none"
           />
+          {query && <button type="button" aria-label={t("settings.search.clear")} className="grid size-6 shrink-0 place-items-center rounded-md hover:bg-raised" onClick={() => { setQuery(""); filterInput.current?.focus(); }}><X size={15} /></button>}
         </div>
       </div>}
       {!q && <TeamSideSwitch compact={density === "icons"} listOnly={phone} />}{!q && <SidebarInboxRow icons={density === "icons"} large={!advanced} running={showAttention ? attentionHasRunningWork(attention) : hasCrossBotRunningWork(state.bots, state.pendingQueued, state.groups)} onOpened={phone ? onClose : undefined} />}
@@ -1445,7 +1458,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         archiveInstead: (chief) => { setConfirm(null); void archiveBotWithNotice(chief, { bots: state.bots, selectedId: state.selectedId, dispatch, showThreads, notify: setTeamFeedback }); } })}
         onCancel={cancelConfirm} returnFocusRef={sidebarRef} />
       <OwnerPickerHost />
-      {workspaceDialog === "assistant" && <NewBotDialog onClose={() => setWorkspaceDialog(null)} />}
+      {workspaceDialog === "assistant" && <NewBotDialog startWithRoles onClose={() => setWorkspaceDialog(null)} />}
       {workspaceDialog === "project" && <ProjectDialog onClose={() => setWorkspaceDialog(null)} />}
       {newTeam && <TeamDialog onClose={() => setNewTeam(false)} />}
       {renameTeam && <TeamDialog section={renameTeam} rename onRenamed={sections.renamed} onClose={() => setRenameTeam(null)} />}

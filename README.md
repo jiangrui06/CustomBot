@@ -5,6 +5,7 @@
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5"><img src="docs/media/release-platform.svg" width="225" height="26" alt="v0.1.5 · Windows x64" /></a></p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="docs/media/download-windows-zh-CN.svg" width="260" height="56" alt="下载 Windows 版 · Windows x64 桌面安装包" /></a></p>
 <p align="center"><a href="docs/media/three-bot-relay.mp4">观看三方接力实录</a> &nbsp;·&nbsp; <a href="docs/showcase.zh-CN.md">功能图解</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">发行说明</a></p>
+<p align="center"><a href="docs/verification/custombot-phase-5-2026-12-27.zh-CN.md">下载版为 0.1.5。0.1.6 是当前源码版本。查看版本差异和升级验证</a></p>
 <p align="center">简体中文 · <a href="docs/README.zh-TW.md">繁體中文</a> · <a href="docs/README.en.md">English</a></p>
 
 ## 看看三个 AI 怎样交付一份能运行的代码

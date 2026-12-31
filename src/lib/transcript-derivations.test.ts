@@ -52,6 +52,14 @@ describe("transcriptLookups", () => {
     expect(lookups.editVersions(q3)!.map((m) => m.id)).toEqual(["q1", "q2", "q3"]);
   });
 
+  it("keeps version navigation outside a branch window without adding missing messages to the transcript", () => {
+    const earlier = { ...q1, editVersionIds: ["q1", "q2", "q3"] };
+    const held = transcriptLookups([earlier, a1], [earlier, a1]);
+    expect(held.editVersions(earlier)?.map(item => item.id)).toEqual(["q1", "q2", "q3"]);
+    const updated = transcriptLookups([earlier, q3, { ...q3, id: "q4" }], [earlier]);
+    expect(updated.editVersions(earlier)?.map(item => item.id)).toEqual(["q1", "q2", "q3", "q4"]);
+  });
+
   it("leaves a question that was never edited without versions", () => {
     expect(lookups.editVersions(follow)).toBeUndefined();
     expect(lookups.editVersions(a3)).toBeUndefined();

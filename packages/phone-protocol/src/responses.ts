@@ -201,6 +201,9 @@ export type AuthSessionResponse = LoopbackSessionResponse | SignedInSessionRespo
 
 /** POST /api/bots (201): the new bot with its first conversation. */
 export interface BotCreateResponse<Message = WireMessage> {
+  /** Only the first successful keyed POST may conditionally undo an untouched creation. */
+  rollbackTag?: string;
+  replayed?: true;
   bot: WireBot & { messages: Message[]; activeLeafId: string | null };
   /** It was made but something after that didn't take; each in plain words. */
   warnings?: string[];

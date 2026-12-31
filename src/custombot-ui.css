@@ -290,6 +290,15 @@ svg.lucide { flex-shrink: 0; }
 [data-look="bot-bubble"] { border-radius:18px; box-shadow:none; }
 [data-look="composer"] { border-radius:20px; background:var(--color-app); }
 [data-custombot-avatar-editor] { border-radius:18px; }
+.companion-preview {
+  border-radius: 14px;
+  background-color: color-mix(in srgb, currentColor 16%, var(--color-card));
+  background-image: radial-gradient(color-mix(in srgb, currentColor 23%, transparent) .85px, transparent 1px);
+  background-size: 8px 8px;
+}
+.companion-preview [data-companion-portrait] {
+  filter: drop-shadow(0 5px 0 rgb(32 35 56 / .08));
+}
 [data-custombot-avatar-editor] button:focus-visible,
 [data-custombot-avatar-editor] summary:focus-visible { outline:2px solid var(--color-focus); outline-offset:3px; }
 [data-custombot-avatar-editor] button[aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--color-accent); }

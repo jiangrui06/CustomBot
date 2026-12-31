@@ -32,9 +32,8 @@ import { teamPersonalHint } from "../../shared/cloud-hints.ts";
 import { DECIDER_KEY_ERROR, deciderIncludedHere, deciderPatchKey, deciderSavePatch, deciderBorrowedKey, type Decider } from "../decider/index.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
-import { forgetKey } from "../key-rejections.ts";
 import type { ComputerIdleTimer } from "../computer-idle.ts";
-import { isPhoneKeyPatch, PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
+import { isPhoneKeyPatch } from "../provider-key-check.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { SharedComputerControl } from "../shared-computer-control.ts";
 import type { SharedComputers } from "../shared-computers.ts";
@@ -552,10 +551,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         for (const request of browserCleanupRequests) browserCleanup.abort(request);
         throw error;
       }
-      const resetKeys = PROVIDER_KEY_KINDS.flatMap((kind) => {
-        const next = patch[kind]?.key;
-        return next === undefined ? [] : [cfg[kind]?.key, next];
-      });
       const engineForSwitch = browserEngineStatus();
       const browsersToClose = browserChoiceChanged.flatMap((id) => {
         const target = browserProfilePartitionTarget(cfg, id);
@@ -632,7 +627,8 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         }
         throw error;
       }
-      for (const key of resetKeys) if (key) forgetKey(key);
+      // A new key already has its own identity. Saving must not forgive a refused
+      // key still in use on this or another connection.
       localVmModeChanged?.();
       postiz?.configSaved(patch);
       // A saved key reaches an engine through the environment its status read uses, often with no reload.

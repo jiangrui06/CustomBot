@@ -1,0 +1,138 @@
+/* Only the compact assistant editor has three sections. Keep the full editor's
+   long navigation list beside the fields when there is room. */
+[data-custombot-agent-editor][data-simple-editor] .new-assistant-content {
+  flex-direction: column;
+}
+[data-custombot-agent-editor][data-simple-editor] nav {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  padding: 7px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-panel);
+  white-space: nowrap;
+}
+[data-custombot-agent-editor][data-simple-editor] nav > button {
+  min-height: 36px;
+  flex-shrink: 0;
+}
+[data-custombot-agent-editor][data-simple-editor] nav > button[aria-current] {
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-panel));
+  box-shadow: none;
+}
+[data-custombot-agent-editor][data-simple-editor] nav > button:last-child { margin-inline-start: auto; }
+.new-assistant-content nav, .new-assistant-pane { overscroll-behavior: contain; }
+.new-assistant-identity { container-type: inline-size; }
+.new-assistant-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.new-assistant-fields input {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-weight: 400;
+}
+.new-assistant-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--color-ink-secondary);
+}
+.new-assistant-custom:is(:hover, [aria-pressed="true"]) {
+  background: var(--color-control);
+  color: var(--color-ink);
+}
+.new-assistant-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.new-assistant-grid [data-assistant-role] {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--color-hairline);
+  background: var(--color-panel);
+  color: var(--color-ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.new-assistant-grid [data-assistant-role]:hover {
+  border-color: color-mix(in srgb, var(--role-color) 65%, var(--color-hairline));
+}
+.new-assistant-grid [data-assistant-role][aria-pressed="true"] {
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+.new-assistant-role-heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  align-self: stretch;
+  padding: 7px 10px;
+  margin: 2px;
+  border-radius: 11px 11px 0 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--role-color) 18%, transparent) .75px, transparent .85px) 0 0 / 7px 7px,
+    color-mix(in srgb, var(--role-color) 13%, var(--color-panel));
+}
+.new-assistant-role-heading strong { flex: 1; font-size: 14px; font-weight: 600; }
+.new-assistant-role-heading > svg { flex-shrink: 0; }
+.new-assistant-role-summary { padding: 7px 12px 12px; font-size: 13px; line-height: 1.5; color: var(--color-ink-secondary); }
+.new-assistant-footer > button { min-height: 38px; }
+.new-assistant-footer > button:not(.mr-auto) { flex-shrink: 0; }
+@container (max-width: 565px) {
+  .new-assistant-fields { grid-template-columns: minmax(0, 1fr); }
+  .new-assistant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 355px) {
+  .new-assistant-grid { grid-template-columns: minmax(0, 1fr); }
+  .new-assistant-grid [data-assistant-role] {
+    display: grid;
+    grid-template-columns: 38% 1fr;
+    align-items: center;
+  }
+  .new-assistant-role-heading { flex-flow: column; justify-content: center; gap: 2px; text-align: center; border-radius: 11px; }
+  .new-assistant-role-heading strong { flex: initial; }
+  .new-assistant-role-summary { padding: 9px; }
+}
+@media (max-width: 639px) {
+  [data-custombot-agent-editor][data-simple-editor] nav {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr 1fr;
+    gap: 2px;
+    padding: 4px 8px;
+    max-height: 25dvh;
+    overflow-y: auto;
+  }
+  [data-custombot-agent-editor][data-simple-editor] nav > button {
+    min-width: 0;
+    justify-content: center;
+    padding: 6px 4px;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-custombot-agent-editor][data-simple-editor] nav > button svg { display: none; }
+  [data-custombot-agent-editor][data-simple-editor] nav > button:last-child {
+    grid-column: 1 / -1;
+    margin: 0;
+    min-height: 30px;
+    color: var(--color-accent-text);
+  }
+  .new-assistant-header, .new-assistant-footer { padding: 10px 14px; }
+  .new-assistant-footer { flex-wrap: wrap; }
+}

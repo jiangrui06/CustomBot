@@ -17,6 +17,9 @@ export async function claimProjectFolder(resources: TurnResources, owner: TurnOw
     while (active()) {
       const nativeHold = desktopBlocker(path);
       if (!nativeHold && resources.claim(key, owner)) return;
+      if (!nativeHold && resources.projectNeedsReview(key)) {
+        throw new Error("项目上次执行结果未确认，本次未启动。请到 AI → 特殊桌面连接检查项目占用，确认原工具已停止并核对结果后，再解除占用并发送剩余任务。");
+      }
       if (!announced) { resources.startWaiting(key, owner); waiting(nativeHold ?? "等待项目文件操作结束；若占用未解除，可到 AI → 特殊桌面连接检查跨实例占用。"); announced = true; }
       if (Date.now() >= deadline) throw new Error("等待项目文件夹超时，请停止占用目录的任务后重试");
       await new Promise<void>(done => setTimeout(done, delay));

@@ -33,7 +33,7 @@ export function readRunReply(text: string, attached = false): RunReply {
 
 /** A run puts its chat under To review only when the person is needed: it failed or was missed, waits on them (not on teammates), or ended on a question. */
 export function routineRunNeedsReview(run: Pick<RoutineRun, "status" | "attention" | "output">, reply?: string): boolean {
-  if (run.status === "failed" || run.status === "missed") return true;
+  if (run.status === "pending-review" || run.status === "failed" || run.status === "missed") return true;
   if (run.status === "waiting") return run.attention !== ROUTINE_HANDOFF_WAIT;
   return run.status === "completed" && needsInputQuestion(reply ?? run.output ?? "") !== undefined;
 }

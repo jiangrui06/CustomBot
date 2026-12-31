@@ -56,11 +56,11 @@ function chooseStartingRole(dialog: Node[], value: string) {
   const select = output(role).find(node => node.type === Select)!;
   (select.props as unknown as { onChange: (event: { target: { value: string } }) => void }).onChange({ target: { value } });
 }
-function render(defaultsMode = false, onCreated?: () => void | Promise<void>, readyBotId?: string) {
+function render(defaultsMode = false, onCreated?: () => void | Promise<void>, readyBotId?: string, startWithRoles = false) {
   let tree: ReactNode = null;
   function Capture() {
     fixture.hook = 0;
-    const editor = (NewBotDialog({ defaultsMode, onCreated, onClose: fixture.close, readyBotId }) as Node).props.children as Node;
+    const editor = (NewBotDialog({ defaultsMode, onCreated, onClose: fixture.close, readyBotId, startWithRoles }) as Node).props.children as Node;
     tree = (editor.type as (props: unknown) => ReactNode)(editor.props);
     return tree;
   }
@@ -81,6 +81,13 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); setTeamChats(null); setTeamPeople(null); });
 
 describe("bot draft dialog", () => {
+  it("offers the role picker from the workbench even with the advanced desktop enabled", () => {
+    fixture.advanced = true;
+    const html = render(false, undefined, undefined, true).html;
+    expect(html).toContain("data-simple-editor");
+    expect(html).toContain(">Model<");
+    expect(html).toContain("Advanced · MCP / Skills / permissions");
+  });
   it("preserves upstream audience selection for browser admins before creation", () => {
     fixture.admin = true;
     vi.stubGlobal("window", {});
@@ -197,6 +204,26 @@ describe("bot draft dialog", () => {
     expect(line(start, start)).toContain("Vera checks on codex-default, a different AI from your other bots");
     expect(line(null, start)).toContain("No other AI is ready, so Vera checks on the same AI as your other bots.");
     for (const other of [start, null]) expect(line(other, { instanceId: "claude", model: "opus" })).toBe("");
+  });
+
+  it("keeps the draft through same-tick close, cancel and duplicate clicks until save settles", async () => {
+    fixture.ready = true;
+    const held = Promise.withResolvers<never>();
+    fixture.create.mockReturnValueOnce(held.promise);
+    const buttons = render().nodes.filter(node => node.type === "button");
+    const submit = buttons.at(-1)!.props.onClick!;
+    const cancel = buttons.at(-2)!.props.onClick!;
+    const close = buttons.find(node => node.props["aria-label"] === "Close")!.props.onClick!;
+    submit();
+    submit();
+    cancel();
+    close();
+    held.reject(new Error("Name already exists"));
+    await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalledWith({ type: "botCreationPending", on: false }));
+    expect(fixture.create).toHaveBeenCalledOnce();
+    expect(fixture.close).not.toHaveBeenCalled();
+    cancel();
+    expect(fixture.close).toHaveBeenCalledOnce();
   });
 
   it("can cancel a loading draft without creating or deleting a bot", () => {

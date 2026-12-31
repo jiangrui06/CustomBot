@@ -3109,9 +3109,14 @@ describe("RoutineManager", () => {
     expect(h.manager.listRuns()[0]?.cost).toBeUndefined();
 
     expect(h.manager.finishGoalRun(run.id, "completed", "Report reviewed and ready.")).toMatchObject({
-      status: "completed",
+      status: "pending-review", goalStatus: "pending-review",
       output: "Report reviewed and ready.",
     });
+    h.manager.reviewGoalRun(run.id, "another-thread", "passed", "");
+    expect(h.manager.listRuns()[0]?.status).toBe("pending-review");
+    h.manager.reviewGoalRun(run.id, run.threadId!, "failed", "Missing export");
+    h.manager.reviewGoalRun(run.id, run.threadId!, "passed", "");
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "failed", goalStatus: "failed", error: "Missing export" });
   });
 
   it.each(["needs-input", "paused"] satisfies GroupGoalRunStatus[])(
@@ -3157,7 +3162,7 @@ describe("RoutineManager", () => {
       });
 
       expect(h.manager.finishGoalRun(run.id, "completed", "Goal-owned completion")).toMatchObject({
-        status: "completed", goalStatus: "completed", output: "Goal-owned completion", attention: undefined,
+        status: "pending-review", goalStatus: "pending-review", output: "Goal-owned completion", attention: undefined,
       });
     },
   );
@@ -3182,7 +3187,7 @@ describe("RoutineManager", () => {
       ...base, type: "request.resolved", behavior: "allow", source: "user",
     })).toMatchObject({ status: "running", attention: undefined });
     expect(h.manager.handleRuntimeEvent({ ...base, type: "turn.started" })).toMatchObject({ status: "running" });
-    expect(h.manager.finishGoalRun(run.id, "completed", "Approved work completed")).toMatchObject({ status: "completed" });
+    expect(h.manager.finishGoalRun(run.id, "completed", "Approved work completed")).toMatchObject({ status: "pending-review" });
   });
 
   it.each(["blocked", "limit-reached"] satisfies GroupGoalRunStatus[])(

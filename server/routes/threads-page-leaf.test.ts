@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { activeSearchMatches } from "../branch-history.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { json, readBody } from "../harness/http.ts";
@@ -21,8 +22,8 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-async function serve(store: Store) {
-  const deps = { store, defaultPage: 50, pageSize, ...messagePages(store), viewerFor: () => ({}), visibleTo: () => ({ bot: () => true, group: () => true }), workspaceAccess: () => null,
+async function serve(store: Store, allowed = true) {
+  const deps = { store, defaultPage: 50, pageSize, ...messagePages(store), viewerFor: () => ({}), visibleTo: () => ({ bot: () => true, group: () => true, thread: () => allowed }), workspaceAccess: () => null,
     desktopMutationToken: () => undefined, companionMutationToken: () => undefined, cliOwnerToken: () => undefined } as unknown as ThreadRouteDeps;
   const routes = [createThreadRoutes(deps)];
   const server = createServer(async (req, res) => {
@@ -164,5 +165,102 @@ describe("GET /api/threads/:threadId/messages", () => {
     } finally {
       read.mockRestore();
     }
+  });
+});
+
+describe("opt-in history context", () => {
+  it("previews a sibling in path order and never moves the active leaf, even with equal timestamps", async () => {
+    const store = new Store(() => sonnet);
+    const { threadId } = store.createBot({}, { seedMessages: false });
+    const rows = [row("m0", { parentId: null }), row("m1", { parentId: "m0" }), row("m2", { parentId: "m0" }),
+      row("m3", { parentId: "m1", at: 8 }), row("m4", { parentId: "m2" }), row("m5", { parentId: "m1", at: 8 })];
+    mdb.importThread(threadId, rows, "m4");
+    const get = await serve(store);
+    const path = `/api/threads/${threadId}/messages`;
+    const context = (id: string, limit = 5) => get(`${path}?around=${id}&limit=${limit}&branch=target`);
+    expect((await context("m1")).body).toMatchObject({
+      messages: [rows[0], rows[1], rows[5]], hasMore: false, hasMoreAfter: false,
+      activeLeafId: "m4", branchLeafId: "m5", onActivePath: false,
+    });
+    expect((await context("m0")).body).toMatchObject({ messages: [rows[0], rows[2], rows[4]], branchLeafId: "m4", onActivePath: true });
+    expect((await context("m2", 1)).body).toMatchObject({ messages: [rows[2]], hasMore: true, hasMoreAfter: true });
+    expect(mdb.readStoredActiveLeaf(threadId)).toBe("m4");
+    expect((await get(path + "?limit=2")).body.messages).toEqual(rows.slice(-2));
+    expect((await get(path + "?branch=target")).status).toBe(400);
+    expect((await context("missing")).status).toBe(404);
+    const denied = await serve(store, false);
+    expect((await denied(path + "?branch=target&around=m2")).status).toBe(404);
+    expect((await denied(path + "?branch=active")).status).toBe(404);
+    expect(store.setActiveLeaf(threadId, "m1")).toBe("m5");
+    expect((await context("m1")).body).toMatchObject({ onActivePath: true, activeLeafId: "m5", branchLeafId: "m5" });
+  });
+
+  it("preserves sibling ids for version controls without including an unrelated branch body", async () => {
+    const store = new Store(() => sonnet);
+    const { threadId } = store.createBot({}, { seedMessages: false });
+    const rows = [row("p", { role: "bot", parentId: null }), row("v1", { role: "user", kind: "text", parentId: "p", at: 2 }),
+      row("v2", { role: "user", kind: "text", parentId: "p", at: 3 }),
+      row("other", { role: "bot", kind: "text", parentId: "p", at: 4 }),
+      row("tail", { role: "bot", parentId: "v2", at: 5 })];
+    mdb.importThread(threadId, rows, "v1");
+    const cold = new Store(() => sonnet);
+    const get = await serve(cold);
+    const path = "/api/threads/" + threadId + "/messages?limit=2&branch=";
+    for (const suffix of ["active", "target&around=v1"]) {
+      const page = (await get(path + suffix)).body;
+      expect(page.messages).toMatchObject([{ id: "p" }, { id: "v1", editVersionIds: ["v1", "v2"] }]);
+      expect(page.activeLeafId).toBe("v1");
+    }
+    expect((await get(path + "target&around=v2")).body).toMatchObject({ branchLeafId: "tail" });
+  });
+
+  it("keeps an earlier selected branch visible in snapshots after restart without replacing physical paging", async () => {
+    const store = new Store(() => sonnet);
+    const threadId = conversations["an edited message whose older branch is the one shown"]!(store);
+    const active = store.activePath(threadId).slice(-3);
+    const cold = new Store(() => sonnet);
+    const get = await serve(cold);
+    const path = `/api/threads/${threadId}/messages?limit=3`;
+    expect((await get(path)).body.messages).toEqual(store.messagesFor(threadId).slice(-3));
+    expect((await get(path + "&branch=active")).body.messages).toEqual(active);
+    expect(messagePages(cold).messagePage(threadId, 3).messages).toEqual(active);
+    const appended = say(cold, threadId, "follow up");
+    expect(appended.parentId).toBe(active.at(-1)!.id);
+    expect(messagePages(cold).messagePage(threadId, 3).messages).toEqual([...active.slice(-2), appended]);
+  });
+
+  it("marks interleaved search hits by thread even when IDs repeat and the index cache turns over", () => {
+    const hits = Array.from({ length: 50 }, (_, i) => ({ threadId: "thread-" + i, messageId: "m1" }));
+    for (const [i, { threadId }] of hits.entries()) {
+      mdb.importThread(threadId, [row("m0", { parentId: null }), row("m1", { parentId: "m0" }),
+        row("m2", { parentId: "m0" })], i % 2 ? "m1" : "m2");
+    }
+    const ancestors = hits.map(({ threadId }) => ({ threadId, messageId: "m0" }));
+    const matches = activeSearchMatches([...hits, ...ancestors]);
+    expect(matches.size).toBe(75);
+    hits.forEach((hit, i) => expect(matches.has(hit)).toBe(Boolean(i % 2)));
+    expect(ancestors.every((hit) => matches.has(hit))).toBe(true);
+  });
+
+  it("reads a bounded page from a 10,000-row legacy chain without loading the transcript", async () => {
+    const writer = new Store(() => sonnet);
+    const { threadId } = writer.createBot({}, { seedMessages: false });
+    mdb.importThread(threadId, Array.from({ length: 10_000 }, (_, i) => row("m" + i, i < 5 ? {} : { parentId: "m" + (i - 1) })), null);
+    const reader = new Store(() => sonnet);
+    const get = await serve(reader);
+    const read = vi.spyOn(mdb, "readThread");
+    try {
+      const path = `/api/threads/${threadId}/messages?branch=target&limit=41&around=`;
+      const first = await get(path + "m0");
+      expect(first.body).toMatchObject({ activeLeafId: "m9999", branchLeafId: "m9999", hasMore: false, hasMoreAfter: true, onActivePath: true });
+      expect(first.body.messages).toHaveLength(41);
+      expect(first.body.messages[0]).toMatchObject({ id: "m0", parentId: null });
+      expect(first.body.messages[1]).toMatchObject({ id: "m1", parentId: "m0" });
+      const last = await get(path + "m9999");
+      expect(last.body).toMatchObject({ hasMore: true, hasMoreAfter: false });
+      expect(last.body.messages.at(-1)?.id).toBe("m9999");
+      expect((await get(path + "m5000")).body.messages[20]?.id).toBe("m5000");
+      expect(read).not.toHaveBeenCalled();
+    } finally { read.mockRestore(); }
   });
 });

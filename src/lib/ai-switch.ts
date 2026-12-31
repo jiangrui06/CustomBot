@@ -185,11 +185,12 @@ export function leavesCustomWithoutBridge(action: SetModel, bot: Bot): boolean {
 async function saveSwitch(action: SetModel): Promise<unknown> {
   const threadId = action.threadId!;
   const { selection: modelSelection, updateBotDefault, resetApprovalToAsk } = action;
+  const guard = action.switchGuard ? { switchGuard: action.switchGuard } : {};
   const askBridge = resetApprovalToAsk ? askResetBridge() : undefined;
   if (askBridge) {
-    return askBridge.setMode(action.botId, "ask", { threadId, modelSelection, updateBotDefault: Boolean(updateBotDefault) });
+    return askBridge.setMode(action.botId, "ask", { threadId, modelSelection, updateBotDefault: Boolean(updateBotDefault), ...guard });
   }
-  const body = { modelSelection, ...(updateBotDefault ? { updateBotDefault: true } : {}), ...(resetApprovalToAsk ? { resetApprovalToAsk: true } : {}) };
+  const body = { modelSelection, ...guard, ...(updateBotDefault ? { updateBotDefault: true } : {}), ...(resetApprovalToAsk ? { resetApprovalToAsk: true } : {}) };
   const result = await api(`/api/bots/${action.botId}/tasks/${threadId}`, { method: "PATCH", body: JSON.stringify(body) }) as { bot?: unknown } | null;
   return result?.bot;
 }
@@ -221,6 +222,7 @@ export function useAiSwitchKeeper(input: { bots: readonly Bot[]; dispatch: (acti
       void saveSwitch(entry.action).then((saved) => {
         if (pending.get(key) !== entry) return;
         setPending(key, null);
+        if (entry.action.switchGuard) latest.current.dispatch({ type: "error", message: null, switchThreadId: entry.intent.threadId });
         if (saved) latest.current.dispatch({ type: "botPatched", bot: saved as never });
         if (again?.text) latest.current.dispatch({ type: "editMessage", botId: entry.intent.botId, threadId: entry.intent.threadId, messageId: again.id, text: again.text });
       }, (error: unknown) => {
@@ -230,7 +232,8 @@ export function useAiSwitchKeeper(input: { bots: readonly Bot[]; dispatch: (acti
           return;
         }
         setPending(key, null);
-        latest.current.dispatch({ type: "error", message: error instanceof Error ? error.message : String(error) });
+        latest.current.dispatch({ type: "error", message: error instanceof Error ? error.message : String(error),
+          ...(entry.action.switchGuard ? { switchThreadId: entry.intent.threadId } : {}) });
       });
     };
     const keep = new Set<string>();

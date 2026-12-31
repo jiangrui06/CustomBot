@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/state/store";
 import { useStoreActions } from "@/state/store-select";
 import { t } from "@/lib/i18n";
+import { randomUuid } from "@/lib/random-uuid";
 import { ZCODE_ICON } from "../../shared/zcode-icon";
 import { LocalAiApps } from "./LocalAiApps";
 import { verificationVerdict, type AiCandidate, type AiManualInput, type AiScanDiagnostic, type AiVerificationRecord } from "../../shared/ai-adaptation";
@@ -16,6 +17,10 @@ export function adaptationLoginKey(row:AiCandidate){
   return "adapt.loginUnknown";
 }
 export function adaptationFailureKey(error: unknown) {
+  const phase = (error as { body?: { phase?: string } } | null)?.body?.phase;
+  if (phase === "create") return "adapt.creationFailed";
+  if (phase === "save") return "adapt.saveFailed";
+  if (phase === "reverify") return "adapt.checkRequired";
   const reason=(error as {body?:{check?:{reason?:string}}}|null)?.body?.check?.reason;
   if(reason==="signed_out")return "adapt.failureAuth";
   if(reason==="credits")return "adapt.failureCredits";
@@ -45,6 +50,15 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
   const [names, setNames] = useState<Record<string, string>>({});
   const [models, setModels] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, string>>({});
+  const [retryIds, setRetryIds] = useState<Set<string>>(new Set());
+  // Keep only opaque submission IDs. A normal second verification always gets a new ID.
+  const submissions = useRef(new Map<string, string>());
+  const resetRetry = (id: string) => {
+    submissions.current.delete(id);
+    setRetryIds(old => { if (!old.has(id)) return old; const next = new Set(old); next.delete(id); return next; });
+    setResults(old => ({ ...old, [id]: "" }));
+    setVerified(old => { const next = new Set(old); next.delete(id); return next; });
+  };
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [verified, setVerified] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -61,6 +75,7 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
     return () => stop.abort();
   }, [manualOpen, drivers.length]);
   const scan = async (chooseFolder = false, source?: "local-tools" | "local-api") => {
+    if (controller.current) return;
     setBusy(true); setError("");
     const stop = new AbortController(); controller.current = stop;
     try {
@@ -74,7 +89,8 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
       const keep = (value?: string) => Boolean(source && (source === "local-api" ? value !== "local-api" : value === "local-api"));
       setDiagnostics(old => [...old.filter(item => keep(item.source)), ...(data.diagnostics ?? [])]);
       if (source !== "local-api") setScannedFolder(folder || "");
-      setDesktopSetup(null); setQuery(""); setRows(old => [...(old ?? []).filter(row => keep(row.source) && !data.candidates.some(item => item.id === row.id)), ...data.candidates].sort((a, b) => Number(b.selectable) - Number(a.selectable))); setDrivers(data.drivers); setSelected(new Set()); setResults({}); setVerified(new Set());
+      submissions.current.clear();
+      setDesktopSetup(null); setQuery(""); setRows(old => [...(old ?? []).filter(row => keep(row.source) && !data.candidates.some(item => item.id === row.id)), ...data.candidates].sort((a, b) => Number(b.selectable) - Number(a.selectable))); setDrivers(data.drivers); setSelected(new Set()); setResults({}); setVerified(new Set()); setRetryIds(new Set());
     } catch (e) { if (!stop.signal.aborted) setError(String(e instanceof Error ? e.message : e)); }
     finally { setBusy(false); controller.current = null; }
   };
@@ -88,16 +104,25 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
     }) ?? null);
   };
   const run = async (items: Array<{ id: string; body: object }>) => {
+    if (controller.current) return;
     setBusy(true); setError("");
     const stop = new AbortController(); controller.current = stop;
     try {
       for (const item of items) {
         if (stop.signal.aborted) break;
+        const retryCreationOnly = retryIds.has(item.id);
         setCheckingId(item.id);
-        setResults(old => ({ ...old, [item.id]: t("adapt.checking") }));
+        setResults(old => ({ ...old, [item.id]: t(retryCreationOnly ? "adapt.creatingOnly" : "adapt.checking") }));
         setVerified(old => { const next = new Set(old); next.delete(item.id); return next; });
         try {
-          const response = await api("/api/ai-adaptation", { method: "POST", body: JSON.stringify(item.body), signal: stop.signal, timeoutMs: 720000 });
+          const requestId = submissions.current.get(item.id) ?? randomUuid();
+          submissions.current.set(item.id, requestId);
+          const response = await api("/api/ai-adaptation", {
+            method: "POST", body: JSON.stringify({ ...item.body, requestId, retryCreationOnly: retryCreationOnly || undefined }),
+            signal: stop.signal, timeoutMs: 720000,
+          });
+          if (!response?.bot?.id) throw new TypeError(t("adapt.unconfirmed"));
+          resetRetry(item.id);
           updateCheck(item.id, response.latestCheck);
           dispatch({ type: "botPatched", bot: response.bot });
           if (response.verified === true) setVerified(old => new Set([...old, item.id]));
@@ -105,7 +130,23 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
           setSelected(old => { const next = new Set(old); next.delete(item.id); return next; });
           if (item.id === "manual") { setManual(old => ({ ...old, key: "" })); setEnvironment(""); }
         } catch (e) {
-          updateCheck(item.id, (e as { body?: { latestCheck?: AiVerificationRecord } } | null)?.body?.latestCheck);
+          const data = (e as { body?: { verified?: boolean; saved?: boolean; phase?: string; latestCheck?: AiVerificationRecord } } | null)?.body;
+          // A transport error can follow a committed write. Reconcile the exact submission
+          // before allowing another potentially billable model call.
+          if (!data && (stop.signal.aborted || e instanceof TypeError || e instanceof DOMException)) {
+            setRetryIds(old => new Set(old).add(item.id));
+            setResults(old => ({ ...old, [item.id]: t(stop.signal.aborted ? "adapt.cancelled" : "adapt.unconfirmed") }));
+            continue;
+          }
+          if (data?.phase === "create" && data.saved && data.verified) {
+            setRetryIds(old => new Set(old).add(item.id));
+            setVerified(old => new Set(old).add(item.id));
+          } else if (data?.phase === "save" || data?.phase === "reverify") {
+            resetRetry(item.id);
+          } else if (!retryCreationOnly) {
+            submissions.current.delete(item.id);
+          }
+          updateCheck(item.id, data?.latestCheck);
           setResults(old => ({ ...old, [item.id]: stop.signal.aborted ? t("adapt.cancelled") : `${t(adaptationFailureKey(e))} ${e instanceof Error ? e.message : String(e)}` }));
         }
       }
@@ -174,19 +215,21 @@ export function AiAdaptation({ onConfigure, onBrowse }: { onBrowse?: () => void;
       </div>}
       {row.verification?.map(check=><p key={`${check.model}-${check.checkedAt}`} className="mt-1 text-xs text-ink-secondary" data-verification-record>{t("adapt.checkHistory",{at:new Date(check.checkedAt).toLocaleString(),model:check.model || t("adapt.defaultModel")})} · {t(check.state==="unverified"?"adapt.checkUnverified":check.state==="changed"?"adapt.checkChanged":check.state==="expired"?"adapt.checkExpired":check.ok?"adapt.checkPassed":"adapt.checkFailed")} {check.state==="historical" && check.reason && !(check === latest && verdict?.status === "failed-auth") && t(adaptationFailureKey({body:{check:{reason:check.reason}}}))}</p>)}
       {row.setupInstanceId && onConfigure && <button type="button" className="mt-2 text-sm text-accent underline" onClick={() => onConfigure(row.setupInstanceId!)}>{t("adapt.configureProvider")}</button>}
-      {selected.has(row.id) && <div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-sm">{t("adapt.botName")}<input className={field} disabled={busy} value={names[row.id] ?? row.name} onChange={e => setNames(v => ({ ...v, [row.id]: e.target.value }))} /></label><label className="text-sm">{t("adapt.model")}<input className={field} disabled={busy} value={models[row.id] ?? ""} placeholder={t("adapt.defaultModel")} onChange={e => { setModels(v => ({ ...v, [row.id]: e.target.value })); setResults(old => ({ ...old, [row.id]: "" })); setVerified(old => { const next=new Set(old); next.delete(row.id); return next; }); }} list={`models-${row.id}`} /><datalist id={`models-${row.id}`}>{row.models?.map(model => <option key={model} value={model} />)}</datalist></label></div>}
+      {selected.has(row.id) && <div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-sm">{t("adapt.botName")}<input className={field} disabled={busy} value={names[row.id] ?? row.name} onChange={e => setNames(v => ({ ...v, [row.id]: e.target.value }))} /></label><label className="text-sm">{t("adapt.model")}<input className={field} disabled={busy} value={models[row.id] ?? ""} placeholder={t("adapt.defaultModel")} onChange={e => { setModels(v => ({ ...v, [row.id]: e.target.value })); resetRetry(row.id); }} list={`models-${row.id}`} /><datalist id={`models-${row.id}`}>{row.models?.map(model => <option key={model} value={model} />)}</datalist></label></div>}
       {results[row.id] && (verdict?.status === "failed-auth"
         ? <details className="mt-2 break-words text-sm"><summary className="cursor-pointer">{t("engineSetup.details")}</summary>{results[row.id]}</details>
         : <p role="status" className="mt-2 break-words text-sm">{results[row.id]}</p>)}
     </div>;
     })}
-    {Boolean(rows?.length) && <button className={`${button} mt-3`} disabled={busy || selected.size === 0 || [...selected].some(id => names[id] !== undefined && !names[id].trim())} onClick={() => void run(rows!.filter(row => selected.has(row.id)).map(row => ({ id: row.id, body: { candidateId: row.id, name: names[row.id] ?? row.name, model: models[row.id] || undefined } })))}>{t("adapt.createSelected", { count: selected.size })}</button>}
-    {manualOpen && <form className="mt-4 grid min-w-0 gap-3 border-t border-ink/10 pt-4" onSubmit={e => { e.preventDefault(); addManual(); }}>
-      <label className="text-sm">{t("adapt.botName")}<input required maxLength={80} className={field} disabled={busy} value={manual.name} onChange={e => setManual(v => ({ ...v, name: e.target.value }))} /></label>
-      <label className="text-sm">{t("adapt.type")}<Select className="w-full" disabled={busy} value={manual.driver} onChange={e => setManual(v => ({ ...v, driver: e.target.value }))}><option value="customAcp">{t("adapt.acp")}</option><option value="openai-compat">{t("adapt.api")}</option>{drivers.filter(d => !["customAcp", "openai-compat"].includes(d.id)).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></label>
+    {Boolean(rows?.length) && <button className={`${button} mt-3`} disabled={busy || selected.size === 0 || [...selected].some(id => names[id] !== undefined && !names[id].trim())} onClick={() => void run(rows!.filter(row => selected.has(row.id)).map(row => ({ id: row.id, body: { candidateId: row.id, name: names[row.id] ?? row.name, model: models[row.id] || undefined } })))}>{selected.size > 0 && [...selected].every(id => retryIds.has(id)) ? t("adapt.retryCreation") : t("adapt.createSelected", { count: selected.size })}</button>}
+    {manualOpen && <form onChangeCapture={event => {
+      if (event.target.getAttribute("name") !== "assistantName") resetRetry("manual");
+    }} className="mt-4 grid min-w-0 gap-3 border-t border-ink/10 pt-4" onSubmit={e => { e.preventDefault(); addManual(); }}>
+      <label className="text-sm">{t("adapt.botName")}<input required maxLength={80} className={field} disabled={busy} name="assistantName" value={manual.name} onChange={e => setManual(v => ({ ...v, name: e.target.value }))} /></label>
+      <label className="text-sm">{t("adapt.type")}<Select className="w-full" disabled={busy} value={manual.driver} onChange={e => { resetRetry("manual"); setManual(v => ({ ...v, driver: e.target.value })); }}><option value="customAcp">{t("adapt.acp")}</option><option value="openai-compat">{t("adapt.api")}</option>{drivers.filter(d => !["customAcp", "openai-compat"].includes(d.id)).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></label>
       {manual.driver === "openai-compat" ? <><label className="text-sm">{t("adapt.url")}<input required type="url" className={field} disabled={busy} value={manual.url} placeholder="http://127.0.0.1:1234/v1" onChange={e => setManual(v => ({ ...v, url: e.target.value }))} /></label><label className="text-sm">{t("adapt.key")}<input type="password" autoComplete="off" className={field} disabled={busy} value={manual.key} onChange={e => setManual(v => ({ ...v, key: e.target.value }))} /></label></> : <><label className="text-sm">{t("adapt.command")}<input required className={field} disabled={busy} value={manual.cli} placeholder={'"C:\\Tools\\agent.exe" --acp'} onChange={e => setManual(v => ({ ...v, cli: e.target.value }))} /></label><p className="text-xs text-ink-secondary">{t("adapt.cliHelp")}</p><details><summary className="cursor-pointer text-sm">{t("adapt.advanced")}</summary><label className="text-sm">{t("adapt.environment")}<textarea className={field} disabled={busy} value={environment} onChange={e => setEnvironment(e.target.value)} placeholder={'{"MY_AGENT_TOKEN":"…"}'} /></label></details></>}
       <label className="text-sm">{t("adapt.model")}<input required={manual.driver === "openai-compat"} className={field} disabled={busy} value={manual.model} placeholder={t("adapt.defaultModel")} onChange={e => setManual(v => ({ ...v, model: e.target.value }))} /></label>
-      <button type="submit" className={button} disabled={busy}>{t("adapt.createManual")}</button>
+      <button type="submit" className={button} disabled={busy}>{t(retryIds.has("manual") ? "adapt.retryCreation" : "adapt.createManual")}</button>
       {results.manual && <p role="status" className="break-words text-sm">{results.manual}</p>}
     </form>}
   </section>;

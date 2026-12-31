@@ -5,6 +5,7 @@ import { ComposerForkError, useComposerFork } from "./ComposerFork";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { Mic, Square } from "lucide-react";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
+import { sendArrived } from "@/state/optimistic-send";
 import { visibleMessages, currentTaskBot, type Bot, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
@@ -21,7 +22,8 @@ import {
   draftRevision,
   appendDraftAttachments,
   changeDraftAttachmentPending,
-  forgetFailedComposerSend,
+  beginComposerDelivery,
+  finishComposerDelivery,
   markDraftEdited,
   prependComposerDraft,
   recoverFailedComposerSend,
@@ -179,6 +181,13 @@ export function Composer({
   const forkOwnerId = singleRow || group?.dm || !threadId ? undefined : group?.id ?? bot?.id;
   const attachmentPending = useDraftAttachmentPending(draftId);
   const failedSends = useFailedComposerSends(draftId); const picks = mentionPicksFor(draftId);
+  const delivered = group?.messages ?? bot?.messages;
+  useEffect(() => {
+    // After reload, reconcile only confirmed server copies. Never auto-submit a recovered send.
+    for (const row of failedSends) {
+      if (row.threadId === threadId && sendArrived(delivered, row.sendId)) finishComposerDelivery(draftId, row.sendId);
+    }
+  }, [draftId, threadId, failedSends, delivered]);
   const [channelMode, setChannelMode] = useComposerChannelMode(draftId);
   const editText = useCallback(
     (next: string) => {
@@ -537,12 +546,14 @@ export function Composer({
       dispatch({ type: "error", message: t("composer.error.noImages") });
       return;
     }
-    forgetFailedComposerSend(draftId, failed.id);
+    if (failed.threadId !== (group ?? bot)?.threadId) return;
+    beginComposerDelivery(draftId, failed);
     const retry = {
       sendId: failed.sendId,
       text: failed.requestText,
       replyToId: failed.replyToId,
       threadId: failed.threadId, mentions: failed.mentions,
+      onAccepted: () => finishComposerDelivery(draftId, failed.sendId),
       onError: () => {
         rememberFailedComposerSend(draftId, {
           sendId: failed.sendId,

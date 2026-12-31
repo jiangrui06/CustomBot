@@ -180,7 +180,7 @@ describe("sidebar virtual sections", () => {
       detail: "Drafted and verified.",
       startedAt: 1,
       finishedAt: 2,
-    })).toBe("Completed: Drafted and verified.");
+    })).toBe("Reported complete: Drafted and verified.");
   });
 
   it("previews a connection card by its app and state, not the phone fallback line", () => {

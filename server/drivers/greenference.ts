@@ -1,3 +1,4 @@
+import { modelCatalogRefresh } from "./model-catalog-refresh.ts";
 import { z } from "zod";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -78,31 +79,22 @@ export const GreenferenceDriver: ProviderDriver<GreenferenceConfig> = {
     };
     let catalog = withConfiguredModel(DEFAULT_MODELS.options);
     let imageModels = new Set(DEFAULT_IMAGE_MODELS);
-    const refreshModels = async () => {
-      if (!apiKey) return;
-      try {
-        // The list is public; with the key it also has the account's own models.
-        const response = await fetch(`${config.url}/models`, {
-          headers: { authorization: `Bearer ${apiKey}` }, redirect: "error",
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (!response.ok) return;
-        const rows = z.object({ data: z.array(z.unknown()) }).parse(await response.json()).data;
-        const options: ModelCatalog["options"] = [];
-        const images = new Set<string>();
-        for (const row of rows) {
-          const parsed = modelCard.safeParse(row);
-          if (!parsed.success || !answersBots(parsed.data) || options.some((option) => option.id === parsed.data.id)) continue;
-          const model = parsed.data;
-          options.push({ id: model.id, label: modelLabel(model), ...(model.context_length ? { contextWindow: model.context_length } : {}) });
-          if (model.input_modalities?.includes("image")) images.add(model.id);
-        }
-        if (options.length) {
-          catalog = withConfiguredModel(options);
-          imageModels = images;
-        }
-      } catch {}
-    };
+    const refreshModels = modelCatalogRefresh(config.url, apiKey, async ({ current, read }) => {
+      const response = await read();
+      const rows = z.object({ data: z.array(z.unknown()) }).parse(await response.json()).data;
+      const options: ModelCatalog["options"] = [];
+      const images = new Set<string>();
+      for (const row of rows) {
+        const parsed = modelCard.safeParse(row);
+        if (!parsed.success || !answersBots(parsed.data) || options.some((option) => option.id === parsed.data.id)) continue;
+        const model = parsed.data;
+        options.push({ id: model.id, label: modelLabel(model), ...(model.context_length ? { contextWindow: model.context_length } : {}) });
+        if (model.input_modalities?.includes("image")) images.add(model.id);
+      }
+      if (!current() || !options.length) return false;
+      catalog = withConfiguredModel(options);
+      imageModels = images;
+    });
     if (apiKey) void refreshModels();
     return createOpenAIChatRuntime({
       input, driverKind: "greenference", apiKey, apiUrl: config.url,

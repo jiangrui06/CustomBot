@@ -1,4 +1,10 @@
-# CI job selection
+# CustomBot Windows CI
+
+This checkout uses [CustomBot Windows regressions](../.github/workflows/custombot-quality.yml). See the local commands, required checks and coverage in [简体中文](verification/custombot-phase-5-2026-12-27.zh-CN.md), [繁體中文](verification/custombot-phase-5-2026-12-27.zh-TW.md) or [English](verification/custombot-phase-5-2026-12-27.en.md).
+
+## Upstream CI job selection
+
+The following describes OpenMausBot's upstream workflow. Its job names and platform matrix apply only where that workflow is installed.
 
 Every PR still runs the workflow, its `static` job and the `CI` gate: locale
 validation, lint, the announcements file's check

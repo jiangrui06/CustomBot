@@ -10,7 +10,8 @@ import {
   type BotAvatarProps,
   type MausAvatarProps,
 } from "./Avatar";
-import { robotSilhouette } from "./robot-silhouette";
+import { MAUS_COLOR_NAMES } from "@/lib/mascot";
+import { companionSilhouette } from "./companion-silhouette";
 
 const render = (props: Partial<MausAvatarProps>) =>
   renderToStaticMarkup(createElement(MausAvatar, { color: "green", animated: false, ...props }));
@@ -21,8 +22,13 @@ const renderBot = (bot: Partial<BotAvatarProps["bot"]>) =>
   );
 
 describe("MausAvatar body", () => {
-  it("wears the robot while preserving the default body ID", () => {
-    expect(render({})).toContain(robotSilhouette(false).fit);
+  it("preserves the default body ID and gives every colour a distinct portrait", () => {
+    const bodies = MAUS_COLOR_NAMES.map(color => companionSilhouette(color, false, true).body);
+    expect(new Set(bodies).size).toBe(MAUS_COLOR_NAMES.length);
+    for (const color of MAUS_COLOR_NAMES) {
+      expect(render({ color, size: 24 })).toContain(`data-companion-portrait="${color}"`);
+      expect(renderBot({ color, mascotBody: "cursor" })).toContain(`data-companion-portrait="${color}"`);
+    }
   });
 
   it("draws every shape but the cursor with the Open Bot Avatar engine", () => {
@@ -37,12 +43,17 @@ describe("MausAvatar body", () => {
     expect(stops(render({ bodyColor: "not a colour" }))).not.toContain("not a colour");
   });
 
+  it("keeps a dark custom portrait legible without overriding a chosen face colour", () => {
+    const dark = { color: "blue", bodyColor: "#121224" } as const;
+    expect(render(dark)).toContain('stroke="#ffffff"');
+    expect(render({ ...dark, faceColor: "black" })).toContain('stroke="#000000"');
+    expect(render({ ...dark, bodyColor: "#f4eeee" })).toContain('stroke="#111111"');
+  });
+
   it("falls back to the cursor for an unknown body", () => {
     // SAFETY: "hexagram" is deliberately not a MascotBodyId, to exercise the runtime fallback for persisted or streamed
     // data.
-    expect(render({ bodyId: "hexagram" as MausAvatarProps["bodyId"] })).toContain(
-      robotSilhouette(false).fit,
-    );
+    expect(render({ bodyId: "hexagram" as MausAvatarProps["bodyId"] })).toContain('data-companion-portrait="green"');
   });
 
   it("paints the cursor with the per-bot gradient, never a flat black fill", () => {
@@ -165,12 +176,12 @@ describe("resolveBotAvatarOutcome", () => {
   });
 });
 
- describe("CustomBot robot compatibility", () => {
-  it("keeps labelled robot geometry and explicit white/black face contrast", () => {
+describe("CustomBot companion portraits", () => {
+  it("keeps labelled artwork and contrasting eye backgrounds for both face colours", () => {
     expect(render({ label: "Luna" })).toContain('aria-label="Luna"');
     expect(render({})).toContain('data-custombot-robot=""');
-    expect(render({})).toContain('fill="#243344"');
-    expect(render({ faceColor: "black" })).toContain('fill="#edf2f6"');
+    expect(render({ faceColor: "white" })).toContain('fill="#202338"');
+    expect(render({ faceColor: "black" })).toContain('fill="#fffbea"');
     expect(render({ color: "chrome" })).not.toContain('<image');
   });
   it("does not replace custom images or chosen non-default bodies", () => {

@@ -1,5 +1,6 @@
 // A message file link must never become a general-purpose host file reader: every handle stays inside a root
 // derived from the exact bot message.
+import { isKnowledgePath } from "../shared/knowledge-citation.ts";
 import { constants } from "node:fs";
 import { lstat, open, readdir, realpath, stat, type FileHandle } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
@@ -191,7 +192,7 @@ function renderedMarkdownTargets(markdown: string, plainPaths = false): string[]
     const target = definitions.get(identifier);
     if (target) links.push(target);
   }
-  return links;
+  return links.filter(target => !isKnowledgePath(target));
 }
 
 export function messageFileTargets(text: string): string[] {

@@ -1,3 +1,4 @@
+import { modelCatalogRefresh } from "./model-catalog-refresh.ts";
 import { z } from "zod";
 import { MODELGO_URL } from "../../shared/modelgo.ts";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
@@ -73,30 +74,22 @@ export const ModelgoDriver: ProviderDriver<ModelgoConfig> = {
     };
     let catalog = withConfiguredModel(NO_MODELS.options);
     let imageModels = new Set<string>();
-    const refreshModels = async () => {
-      if (!apiKey) return;
-      try {
-        const response = await fetch(`${config.url}/models`, {
-          headers: { authorization: `Bearer ${apiKey}` }, redirect: "error",
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (!response.ok) return;
-        const rows = z.object({ data: z.array(z.unknown()) }).parse(await response.json()).data;
-        const options: ModelCatalog["options"] = [];
-        const images = new Set<string>();
-        for (const row of rows) {
-          const parsed = modelCard.safeParse(row);
-          if (!parsed.success || !writesText(parsed.data) || options.some((option) => option.id === parsed.data.id)) continue;
-          const model = parsed.data;
-          options.push({ id: model.id, label: model.id, ...(model.context_length ? { contextWindow: model.context_length } : {}) });
-          if (model.input_modalities?.includes("image")) images.add(model.id);
-        }
-        if (options.length) {
-          catalog = withConfiguredModel(options);
-          imageModels = images;
-        }
-      } catch {}
-    };
+    const refreshModels = modelCatalogRefresh(config.url, apiKey, async ({ current, read }) => {
+      const response = await read();
+      const rows = z.object({ data: z.array(z.unknown()) }).parse(await response.json()).data;
+      const options: ModelCatalog["options"] = [];
+      const images = new Set<string>();
+      for (const row of rows) {
+        const parsed = modelCard.safeParse(row);
+        if (!parsed.success || !writesText(parsed.data) || options.some((option) => option.id === parsed.data.id)) continue;
+        const model = parsed.data;
+        options.push({ id: model.id, label: model.id, ...(model.context_length ? { contextWindow: model.context_length } : {}) });
+        if (model.input_modalities?.includes("image")) images.add(model.id);
+      }
+      if (!current() || !options.length) return false;
+      catalog = withConfiguredModel(options);
+      imageModels = images;
+    });
     const firstRefresh = refreshModels();
     return createOpenAIChatRuntime({
       input, driverKind: "modelgo", apiKey, apiUrl: config.url,

@@ -11,7 +11,7 @@ export function EmptyChat({ bot }: { bot: Bot }) {
   const advanced = useAdvancedMode();
   return (
     <div data-custombot-welcome className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center">
-      <BotAvatar bot={bot} state="idle" size={64} motion="none" motionKey={0} />
+      <div data-welcome-portrait><BotAvatar bot={bot} state="idle" size={86} motion="none" motionKey={0} /></div>
       {!advanced ? <div className="text-[17px] font-semibold text-ink">{bot.name}</div> : <RenameTitle
         value={bot.name}
         onCommit={(name) => {
@@ -26,10 +26,10 @@ export function EmptyChat({ bot }: { bot: Bot }) {
         className="text-[17px] font-semibold text-ink"
         inputClassName="rounded bg-inset px-1.5 py-0.5 text-center text-[17px] font-semibold"
       />}
-      <div className="max-w-[360px] text-[14px] text-ink-secondary">
+      <div data-welcome-description className="max-w-[520px] text-[14px] text-ink-secondary">
         {bot.description || t("chat.emptyPrompt")}
       </div>
-      <StarterCards bot={bot} />
+      {bot.yourAccess !== "view" && <StarterCards key={bot.id + ":" + bot.threadId} bot={bot} />}
     </div>
   );
 }

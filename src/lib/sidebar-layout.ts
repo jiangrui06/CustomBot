@@ -20,6 +20,7 @@ export type SectionDropPlace = "before" | "after";
 export type SidebarDensityMode = "comfortable" | "icons";
 
 const GOAL_RUN_PREVIEW_LABEL = {
+  "pending-review": "routines.goal.pending-review",
   working: "routines.goal.working",
   completed: "routines.goal.completed",
   "needs-input": "routines.goal.needs-input",
@@ -69,7 +70,7 @@ export function sidebarGoalRunPreview(run: GroupGoalRunCardData): string {
   const detail = run.detail?.replace(/\s+/g, " ").trim();
   const goal = run.goal.replace(/\s+/g, " ").trim();
   const summary = detail || goal;
-  const label = t(GOAL_RUN_PREVIEW_LABEL[run.status]);
+  const label = t(run.status === "completed" && !run.review ? "custombot.goalReported" : GOAL_RUN_PREVIEW_LABEL[run.status]);
   return summary ? `${label}: ${summary}` : label;
 }
 

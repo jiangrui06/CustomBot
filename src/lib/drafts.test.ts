@@ -11,6 +11,10 @@ vi.mock("react", async (original) => ({
 
 import {
   appendComposerDraft,
+  beginComposerDelivery,
+  finishComposerDelivery,
+  forgetFailedComposerSend,
+  rememberFailedComposerSend,
   appendDraftAttachments,
   changeDraftAttachmentPending,
   draftRevision,
@@ -559,4 +563,121 @@ describe("saving typed drafts", () => {
     expect(writes).toHaveLength(1);
     expect(JSON.parse(writes[0])).toEqual({ "bot:other-window:thread": "theirs" });
   });
+});
+
+it("retains the same failed goal across a restart without replacing a newer draft or another thread", () => {
+  const store = memoryStorage();
+  vi.stubGlobal("localStorage", store);
+  const id = "group:one:task-42";
+  const snapshot = {
+    draftId: id, threadId: "task-42", sendId: "original-42", text: "first", requestText: "first + context",
+    channelMode: "goal" as const, mentions: ["a"], attachments: [], revision: draftRevision(id),
+  };
+  markDraftEdited(id);
+  setDraft(store, id, "edited while sending");
+  expect(recoverFailedComposerSend(snapshot)).toBe("outbox");
+  recoverFailedComposerSend(snapshot);
+  leavePage();
+  const restarted = copyStorage(store);
+  vi.stubGlobal("localStorage", restarted);
+  expect(failedComposerSends(id)).toEqual([expect.objectContaining({
+    sendId: "original-42", text: "first", requestText: "first + context", channelMode: "goal", mentions: ["a"],
+  })]);
+  expect(getDraft(restarted, id)).toBe("edited while sending");
+  expect(failedComposerSends("group:two:task-42")).toEqual([]);
+  const failed = failedComposerSends(id)[0]!;
+  forgetFailedComposerSend(id, failed.id);
+  vi.stubGlobal("localStorage", copyStorage(restarted));
+  expect(failedComposerSends(id)).toEqual([]);
+});
+
+it("keeps an interrupted retry available by its original identity until accepted", () => {
+  const store = memoryStorage();
+  vi.stubGlobal("localStorage", store);
+  const id = "group:x:retry";
+  const row = { threadId: "retry", sendId: "one-id", text: "first", requestText: "first", channelMode: "goal" as const };
+  beginComposerDelivery(id, row);
+  expect(failedComposerSends(id)).toEqual([]);
+  const restarted = copyStorage(store);
+  vi.stubGlobal("localStorage", restarted);
+  expect(failedComposerSends(id)).toEqual([expect.objectContaining(row)]);
+  beginComposerDelivery(id, failedComposerSends(id)[0]!);
+  expect(failedComposerSends(id)).toEqual([]);
+  const again = copyStorage(restarted);
+  vi.stubGlobal("localStorage", again);
+  expect(failedComposerSends(id)).toEqual([expect.objectContaining(row)]);
+  finishComposerDelivery(id, row.sendId);
+  vi.stubGlobal("localStorage", copyStorage(again));
+  expect(failedComposerSends(id)).toEqual([]);
+});
+
+it("keeps the failed message usable when browser storage is full", () => {
+  const store = memoryStorage();
+  store.setItem = () => { throw new Error("quota"); };
+  vi.stubGlobal("localStorage", store);
+  const id = "group:x:quota";
+  const row = { threadId: "quota", sendId: "quota", text: "local", requestText: "local" };
+  rememberFailedComposerSend(id, row);
+  expect(failedComposerSends(id)).toEqual([expect.objectContaining(row)]);
+  forgetFailedComposerSend(id, failedComposerSends(id)[0]!.id);
+  expect(failedComposerSends(id)).toEqual([]);
+});
+
+it("keeps another window's newer draft and the first task's retry through reload", async () => {
+  const store = memoryStorage();
+  vi.stubGlobal("localStorage", store);
+  const draftId = "group:two-windows:task";
+  const sent = {
+    draftId, threadId: "task", sendId: "original", text: "first", requestText: "first",
+    revision: draftRevision(draftId), attachments: [], channelMode: "goal" as const,
+  };
+  beginComposerDelivery(draftId, sent);
+  // Separate module instances model two windows with private React caches and shared storage.
+  vi.resetModules();
+  const other = await import("./drafts");
+  other.markDraftEdited(draftId);
+  other.setDraft(store, draftId, "other window's edit");
+  leavePage();
+  expect(recoverFailedComposerSend(sent)).toBe("outbox");
+  leavePage();
+  const reloaded = copyStorage(store);
+  vi.stubGlobal("localStorage", reloaded);
+  expect(getDraft(reloaded, draftId)).toBe("other window's edit");
+  expect(getDraftChannelMode(reloaded, draftId)).toBe("chat");
+  expect(failedComposerSends(draftId)).toEqual([expect.objectContaining({ sendId: "original", channelMode: "goal" })]);
+});
+
+it("respects another window's edit and clear before the text save timer fires", async () => {
+  const store = memoryStorage();
+  vi.stubGlobal("localStorage", store);
+  const draftId = "group:cleared:task";
+  const sent = { draftId, threadId: "task", sendId: "older", text: "old", requestText: "old",
+    revision: draftRevision(draftId), attachments: [] };
+  vi.resetModules();
+  const other = await import("./drafts");
+  other.markDraftEdited(draftId);
+  other.setDraft(store, draftId, "temporary");
+  other.markDraftEdited(draftId);
+  other.setDraft(store, draftId, "");
+  expect(recoverFailedComposerSend(sent)).toBe("outbox");
+  leavePage();
+  expect(getDraft(copyStorage(store), draftId)).toBe("");
+  const untouched = "group:other-project:task";
+  const revision = draftRevision(untouched);
+  other.markDraftEdited(draftId);
+  expect(recoverFailedComposerSend({ ...sent, draftId: untouched, revision })).toBe("restored");
+});
+
+it("does not flush an old pending clear over another window's newer saved text", async () => {
+  const store = memoryStorage();
+  vi.stubGlobal("localStorage", store);
+  const draftId = "group:pending-clear:task";
+  markDraftEdited(draftId);
+  setDraft(store, draftId, "");
+  vi.resetModules();
+  const other = await import("./drafts");
+  other.markDraftEdited(draftId);
+  store.setItem("omb-drafts", JSON.stringify({ [draftId]: "newer" }));
+  leavePage();
+  expect(getDraft(copyStorage(store), draftId)).toBe("newer");
 });

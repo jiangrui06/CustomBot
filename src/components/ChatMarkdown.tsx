@@ -1,5 +1,7 @@
 // Security: model output never reaches the DOM as raw HTML (no rehype-raw); Shiki's output is generator-escaped.
 import { createContext, Fragment, memo, use, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { isKnowledgePath, parseKnowledgeCitation } from "../../shared/knowledge-citation";
+import { KnowledgeCitation } from "./custombot/KnowledgeCitation";
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps, type Options as MarkdownOptions } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -50,7 +52,7 @@ const absolutePath = (value: string): string | null => {
 };
 
 export const localFilePath = (href?: string): string | null => {
-  if (!href) return null;
+  if (!href || isKnowledgePath(href)) return null;
   if (/^file:\/\//i.test(href)) {
     try {
       const url = new URL(href);
@@ -711,6 +713,10 @@ function MarkdownLink({ href, children, ...rest }: { href?: string; children?: R
   const ref = address ? resolveThreadRefAddress(threads, address, currentBotId) : null;
   if (ref) return <ThreadLink target={ref} ambiguous={ref.ambiguous}>{children}</ThreadLink>;
   if (address || looksLikeThreadRefUrl(href)) return <span className="break-words">{children}</span>;
+  if (isKnowledgePath(href)) {
+    const source = parseKnowledgeCitation(href);
+    return source ? <KnowledgeCitation {...source}>{children}</KnowledgeCitation> : <span>{children}</span>;
+  }
   const localPath = localFilePath(href);
   if (localPath) {
     const copy = delivered && Object.hasOwn(delivered, fileName(localPath)) ? delivered[fileName(localPath)] : undefined;
