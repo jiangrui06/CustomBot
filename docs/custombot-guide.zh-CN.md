@@ -2,14 +2,14 @@
 
 [项目首页](../README.md) · [群聊图解](showcase.zh-CN.md) · [繁體中文](custombot-guide.zh-TW.md) · [English](custombot-guide.en.md)
 
-第一次使用时，先让一个助手成功回复，再邀请第二位做复核。本页以 Windows 桌面端为例。**公开版为 0.1.5**，标注「源码预览」的界面来自 0.1.6。
+第一次使用时，先让一个助手成功回复，再邀请第二位做复核。本手册适用于 Windows x64 版 0.1.6。 [观看新版群聊演示](media/group-workspace.mp4)
 
 ## 安装或更新
 
-从 [Windows x64 发行页](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5) 下载安装程序。该版本未签名。可以在下载目录打开 PowerShell，运行下方命令，将结果与发行页的 SHA-256 比对。
+从 [Windows x64 发行页](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.6) 下载安装程序。该版本未签名。可以在下载目录打开 PowerShell，运行下方命令，将结果与发行页的 SHA-256 比对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.6-setup.exe
 ```
 
 0.1.4 及更早版本需要从托盘退出，再按原来的安装范围和目录手动升级一次。0.1.5 起支持应用内检查更新。更新前请保存工作，等待正在执行的任务结束。
@@ -37,7 +37,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
 
 拿到回复后，核对实际文件、执行记录和未完成项。接收方拿到的是附件副本。多人修改同一份内容时，约定一位助手负责保存最终版本。
 
-## 在群里找回讨论和文件 · 源码预览
+## 在群里找回讨论和文件
 
 在本机桌面开启 **设置 → 高级模式**，打开已完成设置的普通项目群。[查看操作截图](showcase.zh-CN.md)
 
@@ -50,7 +50,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
 
 - 打开「知识与记忆」，导入 UTF-8 编码的 TXT 或 Markdown 文件，选择可使用它们的助手或项目。个人记忆不会自动共享。
 - 从模板入口预览并添加助手。连接外部应用仍需单独授权。若提示配置 Composio，点击「打开设置」保存项目密钥，再回到应用列表授权账号。此密钥和模型 API 密钥用途不同。
-- 默认语言为简体中文，在「设置 → 这个应用」切换。源码预览可在「设置 → 外观」选择「湖畔夜话」或切回原主题。
+- 默认语言为简体中文，在「设置 → 这个应用」切换。可在「设置 → 外观」选择「湖畔夜话」或切回原主题。
 
 ## 遇到问题
 
@@ -58,6 +58,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
 | --- | --- |
 | 扫描到了软件，验证却没通过 | 检查登录、模型权限和额度。确认当前版本有可调用的 CLI 或兼容的 ACP 命令。 |
 | 收到了回复，却找不到交付物 | 在原对话查找附件和工具结果，请助手明确给出文件或说明未完成项。 |
-| 下载后看不到新版群聊或新图标 | 先在「关于」核对版本。0.1.5 没有新版界面。更新后若只有固定图标仍旧，先退出再启动，必要时手动重新固定。 |
+| 窗口提示离线，刚发的消息没看到回复 | 离线时界面会暂停实时接收回复。恢复网络后先回到原对话核对记录，避免重复提交同一项任务。 |
+| 检查版本和图标 | 升级完成后，打开「关于」确认版本为 0.1.6。安装器会刷新默认的桌面和开始菜单快捷方式。若任务栏仍显示旧图标，退出应用后重新打开，必要时取消固定再固定。 |
 
 [反馈问题](https://github.com/jiangrui06/CustomBot/issues) 时请附版本、操作步骤和错误提示。发送截图或日志前，遮盖账号、密钥、私人路径和项目内容。

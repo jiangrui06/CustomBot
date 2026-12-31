@@ -3,10 +3,10 @@
 <h1 align="center"><img src="public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot</h1>
 <p align="center"><strong>把不同 AI 拉进一个项目群，一起做完一件事。</strong></p>
 <p align="center">CustomBot 是一款 Windows 多助手群聊应用。让一位助手整理文件，另一位核对细节，主助手把结果带回原群。你可以随时点名追问，省去在多个聊天窗口之间转述需求、传递文件的麻烦。</p>
-<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.5/CustomBot-0.1.5-setup.exe"><img src="docs/media/download-windows-zh-CN.svg" width="260" height="56" alt="下载 Windows 版 · Windows x64 v0.1.5" /></a></p>
-<p align="center"><a href="docs/media/three-bot-relay.mp4">67 秒实录</a> &nbsp;·&nbsp; <a href="docs/showcase.zh-CN.md">新版图解</a> &nbsp;·&nbsp; <a href="docs/custombot-guide.zh-CN.md">使用手册</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5">版本校验</a></p>
+<p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe"><img src="docs/media/download-windows-zh-CN.svg" width="260" height="56" alt="下载 Windows 版 · Windows x64 v0.1.6" /></a></p>
+<p align="center"><a href="docs/media/group-workspace.mp4">47 秒实录</a> &nbsp;·&nbsp; <a href="docs/showcase.zh-CN.md">新版图解</a> &nbsp;·&nbsp; <a href="docs/custombot-guide.zh-CN.md">使用手册</a> &nbsp;·&nbsp; <a href="https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.6">版本校验</a></p>
 
-> **Windows x64 下载版为 0.1.5**。新版群聊界面与图标目前仅在 **0.1.6 源码**中提供。 [版本对照](docs/verification/custombot-phase-5-2026-12-27.zh-CN.md)
+> **Windows x64 · 0.1.6**　新版群聊已上线。0.1.5 用户可在应用内检查更新，也可以下载上方安装包，按原安装范围升级。 [升级说明](docs/release-0.1.6.zh-CN.md)
 
 ## 谁接了任务，文件交给了谁？
 
@@ -14,7 +14,7 @@
 
 [![城市漫游设计组的群聊，左侧切换项目，右侧显示一条决定下的四条回复](docs/media/group-topic.png)](docs/showcase.zh-CN.md)
 
-*0.1.6 源码预览 · 隔离环境的示例对话，回复由测试引擎生成。*
+*0.1.6 · 隔离环境的示例对话，回复由测试引擎生成。*
 
 | 想做的事 | 在群里怎么做 |
 | --- | --- |
@@ -35,25 +35,13 @@
 
 也可以把主助手加入项目群，直接请它安排分工并汇总。验收时打开附件，对照时间和计算过程检查结果。
 
-## 67 秒实录，三位助手接力写一个工单统计函数
+## 在一个群里跟完一次交接
 
-这段录屏来自 **Windows 0.1.5**。同一张工单可能多次更新，统计时只算最后一次状态。Codex 写样例，WorkBuddy 实现，ZCode 补边界测试。主助手复跑后把三个文件和结果发回原群，8 项通过。
+打开「城市漫游设计组」，从一条消息进入话题，看看助手之间如何交接任务，再回到群里追问，打开行程表核对结果。
 
-[![主助手向 Codex 派单，WorkBuddy 接过样例，ZCode 编写测试，主助手回到原群交付](docs/media/three-bot-relay.webp)](docs/media/three-bot-relay.mp4)
+[![播放 CustomBot 0.1.6 群聊演示](docs/media/group-workspace.webp)](docs/media/group-workspace.mp4)
 
-[67 秒精剪](docs/media/three-bot-relay.mp4) · [原群连续录屏](docs/media/three-bot-room.mp4) · [7 个样例](docs/examples/ticket-status/cases.json) · [实现](docs/examples/ticket-status/tickets.mjs) · [ZCode 编写的测试](docs/examples/ticket-status/tickets.test.mjs) · [之前的双 Bot 实录](docs/media/chief-handoff.mp4)
-
-<details>
-<summary>展开时间点与录制条件</summary>
-
-- **00:07 主助手 → Codex。** Codex 把“每张工单只计最后一次状态”写成 7 个验收样例，把 `cases.json` 发给 WorkBuddy。
-- **00:24 WorkBuddy → ZCode。** WorkBuddy 实现 `summarizeTickets`，验证 7 个样例，把实现和样例装进 ZIP 发给 ZCode。
-- **00:39 ZCode → WorkBuddy。** ZCode 的原生确认中断了第一次验收。录制中调整了交付方式，由 ZCode 在回复里编写边界测试，WorkBuddy 保存并运行。
-- **00:57 主助手 → 原群。** 结果沿派单链返回。主助手在同一目录复跑测试，并在原群列出文件和结果（8 项通过）。
-
-录制使用隔离工作区。ZCode 通过本机账号使用 GLM-5.3-Flash，推理档位为 low，单次回复超时从 180 秒调到 600 秒。
-
-</details>
+[播放 CustomBot 0.1.6 群聊演示](docs/media/group-workspace.mp4) · 实录使用隔离工作区和示例数据。助手回复由测试引擎提供，录屏展示的是实际界面操作。
 
 ## 可以自己核对的项目
 
@@ -61,6 +49,7 @@
 
 | 任务 | 群内分工 | 可检查的交付物 |
 | --- | --- | --- |
+| **工单统计** | 按工单编号去重，只统计最后一次更新的状态。 | [样例、实现和测试](docs/examples/ticket-status) |
 | **CI 发布检查台** | WorkBuddy 解析状态，ZCode 判定是否放行，Codex 写 Markdown 摘要，DeepSeek Harness 提供五组输入。 | [9 项可复跑的测试](docs/examples/release-check) |
 | **看板筛选与导出** | WorkBuddy 定义 CSV 规格，Trae 实现，DeepSeek Harness 编写测试并交回 Trae 执行。 | [看板源码与 70 项测试](projects/team-taskboard) |
 | **仓库补货复核** | WorkBuddy 把原始订单和补货表发给 Codex。Codex 逐行核对，确认两种商品分别补 16 件和 13 件。 | [原始订单与补货表](docs/examples/warehouse) |

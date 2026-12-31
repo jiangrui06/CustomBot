@@ -2,14 +2,14 @@
 
 [Project home](README.en.md) · [Workspace tour](showcase.en.md) · [简体中文](custombot-guide.zh-CN.md) · [繁體中文](custombot-guide.zh-TW.md)
 
-Start with one assistant. Once it replies, invite a second assistant to check the work. This guide covers Windows desktop. **The public release is 0.1.5**. Sections marked “source preview” describe 0.1.6.
+Start with one assistant. Once it replies, invite a second assistant to check the work. This guide covers CustomBot 0.1.6 for Windows x64. [Watch the new group chat demo](media/group-workspace.mp4)
 
 ## Install or update
 
-Download the installer from the [Windows x64 release page](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5). The installer is unsigned. Open PowerShell in the download folder, run this command and compare the result with the SHA-256 published on the release page.
+Download the installer from the [Windows x64 release page](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.6). The installer is unsigned. Open PowerShell in the download folder, run this command and compare the result with the SHA-256 published on the release page.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.6-setup.exe
 ```
 
 On 0.1.4 or earlier, quit from the system tray and upgrade manually once using the original installation scope and folder. In-app update checks are available from 0.1.5. Save your work and let running tasks finish before updating.
@@ -37,7 +37,7 @@ Use **+** in the sidebar to create an assistant. Open its name or action menu to
 
 Check the files, tool results and outstanding items. Each recipient gets a copy of the attachment. When several assistants edit the same material, choose one to save the final version.
 
-## Find discussions and files · Source preview
+## Find discussions and files
 
 On the local desktop, turn on **Settings → Advanced mode** and open a regular project group that has finished setup. [See screenshots](showcase.en.md)
 
@@ -50,7 +50,7 @@ On the local desktop, turn on **Settings → Advanced mode** and open a regular 
 
 - Open **Knowledge & memory**, import UTF-8 TXT or Markdown files and choose which assistants or projects can use them. Personal memories stay private by default.
 - Preview and add assistants from templates. External apps still need separate authorization. If prompted for Composio, choose **Open settings** and save the project key, then return to Apps to authorize your account. The project key and model API key serve different purposes.
-- The default language is Simplified Chinese. Switch languages in **Settings → This app**. In the source preview, choose **Lakeside** in **Settings → Appearance** or switch back to the previous theme.
+- The default language is Simplified Chinese. Switch languages in **Settings → This app**. Choose **Lakeside** in **Settings → Appearance** or switch back to the previous theme.
 
 ## Troubleshooting
 
@@ -58,6 +58,7 @@ On the local desktop, turn on **Settings → Advanced mode** and open a regular 
 | --- | --- |
 | A tool appears in a scan but fails verification | Check sign-in, model access and quota. Confirm that the installed version exposes a callable CLI or compatible ACP command. |
 | An assistant replied but the file is missing | Check the attachments and tool results in the original conversation. Ask the assistant to attach the file or identify the unfinished work. |
-| The new workspace or icon is missing | Check the version in **About**. The new interface is not in 0.1.5. If only the pinned icon looks outdated after updating, quit and reopen the app. Pin it again if necessary. |
+| The app says it is offline and a reply is missing | Live replies pause while offline. Reconnect and check the original conversation before submitting the task again. |
+| Check the version and icon | Open **About** and confirm version 0.1.6. The installer refreshes the default desktop and Start menu shortcuts. If a pinned taskbar icon stays out of date, quit and reopen the app. Unpin and pin it again if needed. |
 
 When [reporting an issue](https://github.com/jiangrui06/CustomBot/issues), include the version, steps and error message. Remove accounts, keys, personal paths and private project content from screenshots and logs.

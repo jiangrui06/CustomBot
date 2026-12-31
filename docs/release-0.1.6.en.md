@@ -1,28 +1,41 @@
 # CustomBot 0.1.6 · Windows x64
 
-> Historical build record. For the source changes, public download and upgrade checks, see [Windows version history](verification/custombot-phase-5-2026-12-27.en.md).
+[简体中文](release-0.1.6.zh-CN.md) · [繁體中文](release-0.1.6.zh-TW.md) · [English](release-0.1.6.en.md)
 
-This release includes recent connection diagnostics, discovery, group-task recovery and file-ownership fixes. The installer is built from the current local source. This run does not commit or synchronize source; GitHub-generated source archives are not proof of reproducible source for this binary.
+[Download for Windows x64](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe) · [47-second demo](media/group-workspace.mp4) · [Guide](custombot-guide.en.md)
 
-## Changes
+## What changed
 
-- Windows x64 includes an isolated Node 24.23.0 LTS/npm for managed engine installation and launch, without changing system Node or PATH. External tools retain their environments; see `managed-node-runtime.en.md`. Compatibility diagnostics inspect the runtime actually used by the engine.
-- Report discovery results per source and retry tools or local services separately, preventing stale scans from replacing newer results.
-- npm installation now enforces declared Node.js/npm requirements and disables force overrides. Incompatible environments stop before lifecycle scripts, retaining version details and guidance to update the runtime and check executable paths. This depends on correct engines declarations and cannot detect every undeclared runtime dependency.
-- Distinguish discovery, login, model verification and actual execution evidence, including verification age and configuration changes.
-- Improve project ownership, database-busy waits, recovery and live evidence updates. Treat unknown process identity conservatively and avoid blind replay.
-- Trae Personal remains experimental. Uncertain tasks retain ownership with an explicit recovery path; stopping a wait does not stop native execution.
+- Follow replies to a message in a topic. Quote the message when you want to ask a follow-up in the original group.
 
-## Packaging validation
+- Open Group details to see assignments, replies, members and files. Jump back to the message that delivered the work.
 
-- Desktop unit tests: 2,286 passed, 44 skipped, zero failures.
-- Installer and registry regression: 45 passed, 10 skipped. Real npm with isolated local packages rejected incompatible engines without executing the install script, and installed a compatible package successfully. Environment settings force=true and engine-strict=false could not override the installation arguments. This used the current Node runtime with an incompatible version requirement; the reporting user's computer and full DeepSeek installation were not reproduced.
-- Frontend, server, bundled components and Windows desktop-control components built successfully.
-- The packaged native desktop app started with isolated data; main-process and renderer versions both reported 0.1.6, and the update check completed normally.
-- The bundled server passed proxy-entry, MCP, backup, trust-gate and desktop-entry checks outside the source tree.
-- Installer file version is 0.1.6. Update metadata matches its version, filename, size and SHA-512; the differential-update blockmap was generated. SHA-256 is recorded in the adjacent `SHA256SUMS.txt`.
-- The installation wizard and in-place upgrade were not exercised; the existing installation was not replaced.
+- Browse the assistant library, recognize members by their avatars, and try the Lakeside theme. Four assistants now share the desktop icon.
 
-See `crash-concurrency-20261203.en.md` and `review-fixes-20261203.en.md` for recent real Trae crash recovery, three-provider concurrency and group-flow evidence. Those results apply to their source revisions; this packaging run did not repeat every scenario. Full-machine power loss, multi-day operation, real OS PID reuse and an exhaustive provider matrix remain unverified.
+- The Windows edition bundles Node.js and npm for app-managed tools. External tools retain their own environments.
 
-The installer is unsigned. Packaging logs and validation evidence are retained under `.local/release-0.1.6/`.
+## Upgrade
+
+1. Save your work and let tasks finish. Export an encrypted backup of important data and keep its password safe.
+
+2. Version 0.1.5 can check for updates in the app. To upgrade manually, quit from the system tray and run the installer with the same Windows account, scope and directory. You can install over the existing version.
+
+3. Check for 0.1.6 in **About** and open an existing group. The installer refreshes default desktop and Start menu shortcuts. If a pinned taskbar icon stays stale, unpin it and pin it again.
+
+## What we verified
+
+We installed the public 0.1.5 release in Windows Sandbox and upgraded it in place for the current user. Before the first launch, all 47 files in the test data directory matched their original paths, sizes and SHA-256 hashes. The desktop and Start menu shortcuts showed the new icon. We reopened the original group, continued a private chat and searched the original knowledge base. New messages survived a restart. We also restored encrypted backups from both versions.
+
+The chat used an isolated test model. The checks did not cover all-users installs, personal taskbar pins or the complete online download flow in the app.
+
+## Verify the download
+
+The installer is unsigned. Run the following command in the download directory and compare the result with the SHA-256 below and on the [release page](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.6).
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.6-setup.exe
+```
+
+`d56c5b0e432bc74584e9f3643ea03d279f9e448409d8a4ca0bdcdb21e87bf6bb`
+
+[SHA256SUMS.txt](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/SHA256SUMS.txt) · [release-receipt.json](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/release-receipt.json) · [0cfd6af](https://github.com/jiangrui06/CustomBot/commit/0cfd6af359f97f2453d0dbae8bfdc31d1869107a)

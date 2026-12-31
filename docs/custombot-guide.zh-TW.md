@@ -2,14 +2,14 @@
 
 [專案首頁](README.zh-TW.md) · [群聊圖解](showcase.zh-TW.md) · [简体中文](custombot-guide.zh-CN.md) · [English](custombot-guide.en.md)
 
-第一次使用時，先讓一位助手成功回覆，再邀請第二位複核。本頁以 Windows 桌面版為例。**公開版為 0.1.5**，標示「原始碼預覽」的介面來自 0.1.6。
+第一次使用時，先讓一位助手成功回覆，再邀請第二位複核。本手冊適用於 Windows x64 版 0.1.6。 [觀看新版群聊示範](media/group-workspace.mp4)
 
 ## 安裝或更新
 
-從 [Windows x64 發行頁](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5) 下載安裝程式。該版本尚未簽署。可以在下載目錄開啟 PowerShell，執行下方命令，將結果與發行頁的 SHA-256 比對。
+從 [Windows x64 發行頁](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.6) 下載安裝程式。該版本尚未簽署。可以在下載目錄開啟 PowerShell，執行下方命令，將結果與發行頁的 SHA-256 比對。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.6-setup.exe
 ```
 
 0.1.4 及更早版本需要從系統匣結束程式，再沿用原來的安裝範圍與目錄手動升級一次。0.1.5 起支援在應用程式內檢查更新。更新前請儲存工作，等執行中的任務結束。
@@ -37,7 +37,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
 
 收到回覆後，核對實際檔案、執行紀錄和未完成項目。接收方取得的是附件副本。多人修改同一份內容時，約定由一位助手負責儲存最終版本。
 
-## 在群組找回討論和檔案 · 原始碼預覽
+## 在群組找回討論和檔案
 
 在本機桌面開啟 **設定 → 進階模式**，進入已完成設定的一般專案群組。[查看操作截圖](showcase.zh-TW.md)
 
@@ -50,7 +50,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
 
 - 開啟「知識與記憶」，匯入 UTF-8 編碼的 TXT 或 Markdown 檔案，選擇可使用它們的助手或專案。個人記憶不會自動共享。
 - 從範本入口預覽並新增助手。連接外部應用程式仍須個別授權。若提示設定 Composio，點「開啟設定」儲存專案金鑰，再回到應用程式清單授權帳號。此金鑰和模型 API 金鑰用途不同。
-- 預設語言為簡體中文，在「設定 → 這個應用程式」切換。原始碼預覽可在「設定 → 外觀」選「湖畔夜話」或切回原佈景主題。
+- 預設語言為簡體中文，在「設定 → 這個應用程式」切換。可在「設定 → 外觀」選「湖畔夜話」或切回原佈景主題。
 
 ## 遇到問題
 
@@ -58,6 +58,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
 | --- | --- |
 | 掃描到了軟體，驗證卻沒通過 | 檢查登入、模型權限與額度。確認目前版本有可呼叫的 CLI 或相容的 ACP 命令。 |
 | 收到回覆，卻找不到成果 | 在原對話查找附件與工具結果，請助手明確提供檔案或說明未完成項目。 |
-| 下載後看不到新版群聊或新圖示 | 先在「關於」核對版本。0.1.5 沒有新版介面。更新後若只有釘選圖示仍是舊的，先結束再啟動，必要時手動重新釘選。 |
+| 視窗顯示離線，剛送出的訊息沒有回覆 | 離線時介面會暫停即時接收回覆。恢復網路後請先回到原對話核對紀錄，避免重複提交同一項任務。 |
+| 檢查版本和圖示 | 升級完成後，開啟「關於」確認版本為 0.1.6。安裝程式會重新整理預設的桌面及開始功能表捷徑。若工作列仍顯示舊圖示，結束應用程式再開啟，必要時取消釘選後重新釘選。 |
 
 [回報問題](https://github.com/jiangrui06/CustomBot/issues) 時請附版本、操作步驟與錯誤訊息。傳送截圖或紀錄前，遮住帳號、金鑰、私人路徑和專案內容。

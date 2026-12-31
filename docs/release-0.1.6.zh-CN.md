@@ -1,28 +1,41 @@
 # CustomBot 0.1.6 · Windows x64
 
-> 历史构建记录。当前源码变动、公开下载与升级验证见 [Windows 版本对照](verification/custombot-phase-5-2026-12-27.zh-CN.md)。
+[简体中文](release-0.1.6.zh-CN.md) · [繁體中文](release-0.1.6.zh-TW.md) · [English](release-0.1.6.en.md)
 
-本版汇总近期连接诊断、自动发现、群聊任务恢复和文件占用管理修复。安装包由当前本地源码构建；本轮未提交或同步源码，GitHub 自动生成的源码归档不作为此安装包的可复现源码证明。
+[下载 Windows x64 安装包](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe) · [47 秒演示](media/group-workspace.mp4) · [使用手册](custombot-guide.zh-CN.md)
 
-## 改进
+## 群聊里的变化
 
-- Windows x64 内置独立 Node 24.23.0 LTS/npm，用于应用自管助手的安装与启动，无需修改系统 Node 或 PATH。保留外部工具原有环境；详见 `managed-node-runtime.zh-CN.md`。兼容性诊断读取助手实际使用的 Node。
-- 自动扫描按来源报告结果，支持工具与本地服务分别重试，避免旧扫描结果覆盖新结果。
-- npm 安装强制校验包声明的 Node.js/npm 要求，禁用 force 绕过；不兼容时在执行安装脚本前停止，保留版本信息并提示更新运行环境及检查路径。该检查依赖包正确声明 engines，不保证发现未声明的运行时依赖。
-- 区分发现、登录、模型验证和真实执行证据，显示验证记录的时效与配置变化。
-- 改善项目占用、数据库忙等待、异常恢复和同回合证据更新；保守处理身份未知的进程，避免盲目重放。
-- Trae 个人版保持实验性：保留不确定任务占用并提供明确恢复路径；停止等待不代表停止原生执行。
+- 一条消息的相关回复可以放在同一个话题里查看。需要更多细节时，带着引用回到原群追问。
 
-## 本次打包验证
+- 在群聊详情里查看交接、成员和文件，找到谁接了任务、谁回复了、交付物在哪条消息里。
 
-- 桌面自动化单元测试：2,286 项通过，44 项跳过，0 项失败。
-- 安装修复及注册入口回归：45 项通过、10 项跳过。真实 npm 隔离本地包验证：不兼容 engines 时安装脚本未执行，兼容时安装成功；环境中的 force=true、engine-strict=false 无法覆盖安装参数。使用当前 Node 配合不兼容版本要求验证机制，未连接反馈用户电脑，也未复现其完整 DeepSeek 安装。
-- 前端、服务端、随包组件及 Windows 桌面控制组件构建完成。
-- 隔离数据目录启动打包后的原生桌面程序，主进程与界面版本均为 0.1.6，更新检查正常结束。
-- 随包服务移出源码树后通过代理入口、MCP、备份、权限和桌面入口验证。
-- 安装器文件版本为 0.1.6；更新元数据的版本、文件名、长度与 SHA-512 和实际安装器一致，差分更新 blockmap 已生成。SHA-256 见安装包旁的 `SHA256SUMS.txt`。
-- 本轮未覆盖安装向导及覆盖升级，也未替换本机正式安装版。
+- 新增助手库、角色头像和「湖畔夜话」主题。桌面图标换成四位助手。
 
-近期真实 Trae 崩溃恢复、三厂商并发及群聊验收的范围见 `crash-concurrency-20261203.zh-CN.md` 和 `review-fixes-20261203.zh-CN.md`；它们是对应源码阶段的证据，不等于本次安装包重跑全部场景。整机断电、多日运行、真实系统 PID 复用和所有厂商矩阵仍未验证。
+- Windows 版为应用自管的工具内置 Node.js 和 npm。外部工具仍使用自己的环境。
 
-安装包未进行代码签名。日志与打包验证证据位于 `.local/release-0.1.6/`。
+## 从旧版升级
+
+1. 保存正在做的工作并等待任务结束。重要数据建议先导出加密备份，妥善保存密码。
+
+2. 0.1.5 可在应用内检查更新。手动升级时从系统托盘退出旧版，运行安装包，沿用原来的 Windows 用户、安装范围和目录。无需先卸载。
+
+3. 在「关于」确认版本为 0.1.6，再打开原来的群聊。安装器会刷新默认桌面和开始菜单快捷方式。若任务栏固定图标仍旧，可取消固定后重新固定。
+
+## 这次验证了什么
+
+在 Windows 沙盒中，从 GitHub 的 0.1.5 安装包原地升级到本版，范围为当前用户。安装前后、首次启动前，测试数据目录中 47 个文件的路径、大小和 SHA-256 全部一致。桌面和开始菜单都显示了新图标。应用启动后可以查看原群聊、继续私聊和检索原知识库，重启后新消息仍在。新旧两版的加密备份也分别通过了恢复测试。
+
+聊天使用隔离的测试模型。未覆盖所有用户安装、个人固定图标或应用内联网下载全流程。
+
+## 下载校验
+
+安装包未进行代码签名。请在下载目录运行下方命令，与[发行页](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.6)及下方 SHA-256 核对。
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.6-setup.exe
+```
+
+`d56c5b0e432bc74584e9f3643ea03d279f9e448409d8a4ca0bdcdb21e87bf6bb`
+
+[SHA256SUMS.txt](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/SHA256SUMS.txt) · [release-receipt.json](https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/release-receipt.json) · [0cfd6af](https://github.com/jiangrui06/CustomBot/commit/0cfd6af359f97f2453d0dbae8bfdc31d1869107a)
