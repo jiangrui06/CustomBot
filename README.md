@@ -1,9 +1,9 @@
 <p align="center"><strong>简体中文</strong> &nbsp;·&nbsp; <a href="docs/README.zh-TW.md">繁體中文</a> &nbsp;·&nbsp; <a href="docs/README.en.md">English</a></p>
 <p align="center"><img src="docs/media/custombot-team.png" width="100%" alt="四位彩色助手围在一起，拿着清单、铅笔、电脑和纸飞机协作" /></p>
-<h1 align="center"><img src="public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot · 多助手群聊</h1>
-<p align="center"><strong>把 Codex、Claude Code 和你常用的 AI 拉进同一个项目群。</strong><br />一位写方案，另一位查漏洞。讨论、分工和文件都留在群里。</p>
+<h1 align="center"><img src="public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot</h1>
+<p align="center"><strong>把你的 AI 助手拉进同一个项目群。</strong><br />让 Codex 写方案，Claude Code 挑错。<br />讨论、分工和文件都留在群里。</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe"><img src="docs/media/download-windows-zh-CN.svg" width="260" height="56" alt="下载 Windows 版 · Windows x64 v0.1.6" /></a></p>
-<p align="center"><a href="docs/showcase.zh-CN.md">47 秒演示与图解</a> &nbsp;·&nbsp; <a href="docs/custombot-guide.zh-CN.md">使用手册</a> &nbsp;·&nbsp; <a href="docs/release-0.1.6.zh-CN.md">升级与校验</a></p>
+<p align="center"><a href="docs/showcase.zh-CN.md">47 秒演示</a> &nbsp;·&nbsp; <a href="docs/custombot-guide.zh-CN.md">使用手册</a> &nbsp;·&nbsp; <a href="docs/release-0.1.6.zh-CN.md">升级与校验</a></p>
 
 <p align="center">
   <a href="docs/showcase.zh-CN.md">
@@ -16,17 +16,17 @@
 <p align="center"><a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">播放 47 秒视频</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">下载 MP4（1.3 MB）</a></p>
 <p align="center"><em>Windows x64 · 0.1.6 实录，使用示例数据和预设回复。</em></p>
 
-## 做旅行助手，首页先放地图还是路线？
+## 多助手群聊怎么用？
 
-主助手提议先放「今日路线」。点开这条消息下的 **4 条回复**，就能看到两位助手的不同考虑。Codex 建议首屏保留站点、到达时间和步行距离。WorkBuddy 补充，行程已保存在本地，没网也能查时间。
+假设你在做旅行助手，首页先放地图还是路线？主助手提议先放「今日路线」。点开这条消息下的 **4 条回复**，就能看到两位助手的不同考虑。Codex 建议首屏保留站点、到达时间和步行距离。WorkBuddy 补充，行程已保存在本地，没网也能查时间。
 
 - **换个人回答**　普通消息由项目负责人回复。点「在群里追问」，保留原文，再 `@ZCode` 问「手机屏幕很窄时，哪一项会被挤掉？」发送前可以编辑，发出后全群可见。
 - **让主助手分工**　把主助手加入群，告诉它要交付什么。打开「群聊详情 → 交接」，对照派给每位助手的任务与回信。
 - **拿到结果**　在「文件」里打开行程表，检查时间是否对得上。以后每次规划都要遵守的规则，可以写进项目公告。
 
-## 请两位助手算笔账，该补 25 件还是 29 件？
+## 补 25 件还是 29 件？
 
-只用下面两条消息就能试，不用上传自己的文件。
+请两位助手算笔账。只要发两条群消息就能试，不用上传自己的文件。
 
 1. 在 **设置 → AI** 连接已登录的工具、模型 API 或本地模型。云端请求可能消耗额度，请留意发送给服务商的内容。
 2. 用侧栏 **＋** 创建「统计」和「复核」两位助手，分别私聊确认能收到回复。选择 **＋ → 创建项目**，加入两位成员，指定负责人。工作目录可以留空。

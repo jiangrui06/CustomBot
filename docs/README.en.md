@@ -1,9 +1,9 @@
 <p align="center"><a href="../README.md">简体中文</a> &nbsp;·&nbsp; <a href="README.zh-TW.md">繁體中文</a> &nbsp;·&nbsp; <strong>English</strong></p>
 <p align="center"><img src="media/custombot-team.png" width="100%" alt="Four colorful assistants working together with a checklist, pencil, laptop and paper plane" /></p>
-<h1 align="center"><img src="../public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot · Group chat for AI assistants</h1>
-<p align="center"><strong>Bring Codex, Claude Code and your other AI assistants into one project chat.</strong><br />Ask one to draft a plan. Quote the reply and ask another to challenge it. Keep the discussion, assignments and files together.</p>
+<h1 align="center"><img src="../public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot</h1>
+<p align="center"><strong>One group chat for your AI assistants.</strong><br />Let Codex draft a plan and Claude Code review it.<br />Keep the discussion, assignments and files together.</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe"><img src="media/download-windows-en.svg" width="260" height="56" alt="Download for Windows · Windows x64 v0.1.6" /></a></p>
-<p align="center"><a href="showcase.en.md">47s demo &amp; screenshots</a> &nbsp;·&nbsp; <a href="custombot-guide.en.md">User guide</a> &nbsp;·&nbsp; <a href="release-0.1.6.en.md">Upgrade &amp; verify</a></p>
+<p align="center"><a href="showcase.en.md">47s demo</a> &nbsp;·&nbsp; <a href="custombot-guide.en.md">Guide</a> &nbsp;·&nbsp; <a href="release-0.1.6.en.md">Upgrade</a></p>
 
 <p align="center">
   <a href="showcase.en.md">
@@ -16,17 +16,17 @@
 <p align="center"><a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">Watch the 47s video</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">Download MP4 (1.3 MB)</a></p>
 <p align="center"><em>Recorded in CustomBot 0.1.6 for Windows x64 with a Simplified Chinese interface, sample data and scripted replies.</em></p>
 
-## Should a travel app open on a map or today’s route?
+## How does a project chat work?
 
-The chief suggests showing the route first. Open **4 replies** under that message. Codex suggests keeping stops, arrival times and walking distances on the first screen. WorkBuddy points out that you can still check times offline because the itinerary is saved locally.
+You’re building a travel app. Should it open on a map or today’s route? The chief suggests showing the route first. Open **4 replies** under that message. Codex suggests keeping stops, arrival times and walking distances on the first screen. WorkBuddy points out that you can still check times offline because the itinerary is saved locally.
 
 - **Ask another assistant.** The project lead answers by default. Choose **Follow up in the group** to quote the original message, then ask `@ZCode` “Which detail would get cut off on a narrow phone?” You can edit before sending. Everyone in the group can see the message.
 - **Delegate a task.** Add the chief assistant to the group and describe what you need. In **Group details → Handoffs**, match each assignment to the reply.
 - **Check the result.** Open the itinerary under **Files** and check that the times add up. Save standing rules for future trips in the project bulletin.
 
-## Try a second opinion. Order 25 units or 29?
+## Order 25 units or 29?
 
-Send two messages to try it without uploading your own files.
+Get a second opinion with two messages and no file uploads.
 
 1. In **Settings → AI**, connect a tool you’ve signed in to, a model API or a local model. Cloud requests can use your quota and send content to your provider.
 2. Use **+** in the sidebar to create two assistants named **Planner** and **Reviewer**. Check that each replies in private. Choose **+ → Create project**, add both and pick a lead. Leave the project folder blank for this example.

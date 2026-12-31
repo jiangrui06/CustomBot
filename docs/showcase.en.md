@@ -1,10 +1,10 @@
-# CustomBot · A tour of a project chat
+# Project chat tour
 
 [Project home](README.en.md) · [User guide](custombot-guide.en.md) · [简体中文](showcase.zh-CN.md) · [繁體中文](showcase.zh-TW.md)
 
 Open the four replies about today’s route, quote the proposal back in the group and check the files the team delivered. The 47-second demo loops below. Open the video for playback controls.
 
-[Watch the 47s video](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [Download MP4 (1.3 MB)](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [Skip to screenshots](#find-the-right-teammates)
+[Play video](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [Save MP4](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [Screenshots](#find-the-right-teammates)
 
 <p align="center">
   <a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">

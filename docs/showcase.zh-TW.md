@@ -1,10 +1,10 @@
-# CustomBot · 專案群組使用圖解
+# 專案群組圖解
 
 [專案首頁](README.zh-TW.md) · [使用手冊](custombot-guide.zh-TW.md) · [简体中文](showcase.zh-CN.md) · [English](showcase.en.md)
 
 點開群組裡的「今日路線」，看看四則回覆如何圍繞同一項決定展開，接著回到群組追問，最後核對交付的檔案。下方是完整的 47 秒循環示範。想暫停或拖曳進度，可以開啟影片。
 
-[播放 47 秒影片](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [下載 MP4（1.3 MB）](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [直接看截圖](#邀請合適的助手加入群組)
+[播放 47 秒影片](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [下載 MP4](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [直接看截圖](#邀請合適的助手加入群組)
 
 <p align="center">
   <a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">

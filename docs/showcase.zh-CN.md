@@ -1,10 +1,10 @@
-# CustomBot · 项目群使用图解
+# 项目群聊图解
 
 [项目首页](../README.md) · [使用手册](custombot-guide.zh-CN.md) · [繁體中文](showcase.zh-TW.md) · [English](showcase.en.md)
 
 点开群里的「今日路线」，看看四条回复如何围绕同一个决定展开，再回到群里追问，最后核对交付的文件。下方是完整的 47 秒循环演示。想暂停或拖动进度，可以打开视频。
 
-[播放 47 秒视频](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [下载 MP4（1.3 MB）](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [直接看截图](#把合适的助手拉进群)
+[播放 47 秒视频](https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [下载 MP4](https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4) · [直接看截图](#把合适的助手拉进群)
 
 <p align="center">
   <a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">

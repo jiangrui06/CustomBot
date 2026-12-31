@@ -1,9 +1,9 @@
 <p align="center"><a href="../README.md">简体中文</a> &nbsp;·&nbsp; <strong>繁體中文</strong> &nbsp;·&nbsp; <a href="README.en.md">English</a></p>
 <p align="center"><img src="media/custombot-team.png" width="100%" alt="四位彩色助手聚在一起，拿著清單、鉛筆、電腦與紙飛機協作" /></p>
-<h1 align="center"><img src="../public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot · 多助手群聊</h1>
-<p align="center"><strong>把 Codex、Claude Code 和你常用的 AI 邀進同一個專案群組。</strong><br />一位寫提案，另一位找出漏洞。討論、分工和檔案都留在群組裡。</p>
+<h1 align="center"><img src="../public/app-icon-192.png" width="36" height="36" alt="" /> CustomBot</h1>
+<p align="center"><strong>把你的 AI 助手邀進同一個專案群組。</strong><br />請 Codex 寫提案，Claude Code 找漏洞。<br />討論、分工和檔案都留在群組裡。</p>
 <p align="center"><a href="https://github.com/jiangrui06/CustomBot/releases/download/v0.1.6/CustomBot-0.1.6-setup.exe"><img src="media/download-windows-zh-TW.svg" width="260" height="56" alt="下載 Windows 版 · Windows x64 v0.1.6" /></a></p>
-<p align="center"><a href="showcase.zh-TW.md">47 秒示範與圖解</a> &nbsp;·&nbsp; <a href="custombot-guide.zh-TW.md">使用手冊</a> &nbsp;·&nbsp; <a href="release-0.1.6.zh-TW.md">升級與驗證</a></p>
+<p align="center"><a href="showcase.zh-TW.md">47 秒示範</a> &nbsp;·&nbsp; <a href="custombot-guide.zh-TW.md">使用手冊</a> &nbsp;·&nbsp; <a href="release-0.1.6.zh-TW.md">升級與驗證</a></p>
 
 <p align="center">
   <a href="showcase.zh-TW.md">
@@ -16,17 +16,17 @@
 <p align="center"><a href="https://cdn.jsdelivr.net/gh/jiangrui06/CustomBot@a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">播放 47 秒影片</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/jiangrui06/CustomBot/a798e9e024fec72fa1a6ad635f50b2a11780a59c/docs/media/group-workspace.mp4">下載 MP4（1.3 MB）</a></p>
 <p align="center"><em>Windows x64 · 0.1.6 實錄，使用簡體中文介面、範例資料和預設回覆。</em></p>
 
-## 做旅行助手，首頁先放地圖還是路線？
+## 多助手群聊怎麼用？
 
-主助手提議先放「今日路線」。點開這則訊息下的 **4 則回覆**，就能看到兩位助手的不同考量。Codex 建議首屏保留站點、抵達時間和步行距離。WorkBuddy 補充，行程已儲存在本機，離線也能查時間。
+假設你在做旅行助手，首頁先放地圖還是路線？主助手提議先放「今日路線」。點開這則訊息下的 **4 則回覆**，就能看到兩位助手的不同考量。Codex 建議首屏保留站點、抵達時間和步行距離。WorkBuddy 補充，行程已儲存在本機，離線也能查時間。
 
 - **換個人回答**　一般訊息由專案負責人回覆。點「在群組追問」，保留原文，再 `@ZCode` 問「手機螢幕很窄時，哪一項會被擠掉？」送出前可以編輯，送出後全群都看得到。
 - **請主助手分工**　邀請主助手加入群組，告訴它需要交付什麼。開啟「群組詳情 → 交接」，核對指派給每位助手的任務與回覆。
 - **確認成果**　在「檔案」開啟行程表，檢查時間能否銜接。每次規劃都要遵守的規則，可以寫進專案公告。
 
-## 請兩位助手算筆帳，該補 25 件還是 29 件？
+## 補 25 件還是 29 件？
 
-只要傳送兩則訊息就能試，不用上傳自己的檔案。
+請兩位助手算筆帳。只要在群組傳兩則訊息就能試，不必上傳自己的檔案。
 
 1. 在 **設定 → AI** 連接已登入的工具、模型 API 或本機模型。雲端請求可能消耗額度，請留意傳給服務商的內容。
 2. 用側欄 **＋** 建立「統計」與「複核」兩位助手，分別私聊確認能收到回覆。選擇 **＋ → 建立專案**，加入兩位成員，指定負責人。工作目錄可以留空。
