@@ -86,6 +86,7 @@ import { routeDirectTurn } from "./turn-route.ts"; import { QuickModelFallback }
 import { groupTurnCwd } from "./room-cwd.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, parseConversationTurnTimeout, roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
 import { roomTurnEnd, type RoomClaimEnd } from "./room-turn-end.ts";
+import { RoomTopicTurns } from "./room-topic-turns.ts";
 import { heldMemberLine, stopWordPlacement } from "./room-holds.ts";
 import { createRoomHoldsHost } from "./host/room-holds-host.ts";
 import { refusalBody, refusalText, USER_ERROR, userError, userErrorFields, userErrorThrown } from "./user-errors.ts";
@@ -3499,6 +3500,7 @@ type GroupTurnOperation = {
 // Wider than busyBotId (setup and queued responders too), so polling clients never mistake a handoff for completion.
 const groupTurnOperations = new Map<string, Set<GroupTurnOperation>>();
 const groupSpeakers = new Map<string, { botId: string; name: string; color: string; since?: number }>();
+const roomTopicTurns = new RoomTopicTurns();
 const roomMemberContexts = new RoomContextTracker({
   heldUntil: (threadId) => cacheKeepWarmStatus(threadId)?.until,
   expired: (threadId) => { const room = store.groupByThread(threadId); if (room) broadcast({ kind: "group", group: publicGroupState(room) }); },
@@ -6626,7 +6628,9 @@ bus.subscribe((event: RuntimeEvent) => {
       landParkedFiles();
       if (completedTurnId) {
         const terminal = store.markTerminalAssistantMessage(event.threadId, completedTurnId);
-        if (terminal) store.patchMessage(event.threadId, terminal.id, { turnSucceeded: event.ok });
+        if (terminal) store.patchMessage(event.threadId, terminal.id, roomTopicTurns.terminalPatch({
+          speaker, turnId: completedTurnId, from: terminal.from, ok: event.ok, stopped,
+        }));
         if (bot && event.ok) store.suggestTaskLink(bot.id, event.threadId, store.activePath(event.threadId)
           .filter((message) => message.role === "bot" && message.kind === "text" && message.turnId === completedTurnId)
           .map((message) => message.text ?? "").join("\n"));
@@ -10191,6 +10195,9 @@ async function runClaimedGroupMemberTurn(
       .then((dispatch) => {
         providerTurnId = dispatch.value.turnId;
         roomSessions.bindTurn(threadId, internalGeneration, dispatch.value.turnId);
+        if (!group.dm && !dispatch.cancelled && !abandoned && roomSpeaker && operation?.requestMessageId && !operation.cancelled) {
+          roomTopicTurns.bind(roomSpeaker, providerTurnId, operation.requestMessageId);
+        }
         bindInternalCapabilityToProviderTurn(threadId, internalGeneration, dispatch.value.turnId);
         orchestration?.onTurnStarted?.(dispatch.value.turnId);
         if (abandoned) {

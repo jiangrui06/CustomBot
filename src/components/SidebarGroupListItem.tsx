@@ -12,6 +12,7 @@ import { groupPreview } from "./sidebar-preview";
 import { GroupThreadList } from "./SidebarGroupThreadList";
 import { RowDot, RowStatusText, rowSelectedSurface } from "./SidebarRowMarkers";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
+import { BotAvatar } from "./Avatar";
 import { RoomMark, StackedMauses } from "./StackedMauses";
 
 export const GroupListItem = memo(function GroupListItem({
@@ -48,6 +49,7 @@ export const GroupListItem = memo(function GroupListItem({
     <div className={cn("group relative", railTile && "mx-auto w-[54px]")}>
     <button
       data-sidebar-group-row={group.id}
+      data-has-tasks={hasThreadList || undefined}
       aria-current={selected && !expanded ? "page" : undefined}
       onClick={() => dispatch({ type: "select", id: group.id })}
       onContextMenu={(e) => {
@@ -70,11 +72,15 @@ export const GroupListItem = memo(function GroupListItem({
       title={density === "icons" ? group.name : undefined}
       aria-label={density === "icons" ? group.name : undefined}
     >
-      {group.dm ? <StackedMauses members={members} density={railTile ? "comfortable" : density} large={simpleRow || railTile} /> : <RoomMark density={railTile ? "comfortable" : density} large={simpleRow || railTile} />}
+      {group.dm ? <StackedMauses members={members} density={railTile ? "comfortable" : density} large={simpleRow || railTile} /> : advanced && members.length > 1 ? (
+        <div data-group-portrait="" aria-hidden="true">
+          {members.slice(0, 4).map(bot => <BotAvatar key={bot.id} bot={bot} size={17} animated={false} />)}
+        </div>
+      ) : <RoomMark density={railTile ? "comfortable" : density} large={simpleRow || railTile} />}
       <div className={cn("min-w-0 flex-1", density === "icons" && "hidden")}>
         <div className={cn("flex items-baseline justify-between gap-2", simpleRow && "pr-7")}>
           <span className="truncate text-[14px] font-medium leading-5 text-ink">{group.name}</span>
-          {advanced && selected && last && !expanded && <span className="shrink-0 text-[12px] font-medium leading-4 text-ink-secondary">{formatTime(last.at)}</span>}
+          {advanced && last && !expanded && <span className="shrink-0 text-[12px] font-medium leading-4 text-ink-secondary">{formatTime(last.at)}</span>}
           {!simpleRow && expanded && group.unread && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unreadMany")} />}
           {simpleRow && !expanded && group.unread && <RowDot />}
         </div>

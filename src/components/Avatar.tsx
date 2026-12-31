@@ -24,6 +24,16 @@ import { CarvedAvatar, vivid } from "./CarvedAvatar";
 import { ObjectAvatar } from "./ObjectAvatar";
 import { steelBodyImage } from "@/lib/steel-body";
 import { companionRest, companionSilhouette, COMPANION_INK } from "./companion-silhouette";
+import blue from "@/assets/companions/blue.webp";
+import orange from "@/assets/companions/orange.webp";
+import teal from "@/assets/companions/teal.webp";
+import purple from "@/assets/companions/purple.webp";
+import pink from "@/assets/companions/pink.webp";
+import cyan from "@/assets/companions/cyan.webp";
+
+// Use the same artwork for a colour in messages, group rosters and the picker.
+// Colours without an illustration retain their distinct animated silhouettes.
+const illustrations: Partial<Record<MausColor, string>> = { blue, orange, teal, purple, pink, cyan };
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
@@ -125,6 +135,8 @@ export type MausAvatarProps = {
   bodyColor?: string | null;
   /** Whose face this is; a decorative mascot has none. */
   kind?: AvatarKind;
+  /** Explicit expressions and interactive mascot demos need the live face. */
+  illustrated?: boolean;
 };
 
 function MausAvatarComponent(props: MausAvatarProps, ref: React.Ref<MausAvatarHandle>) {
@@ -191,6 +203,7 @@ function GradientAvatarComponent(
     faceColor,
     bodyColor,
     kind,
+    illustrated = state === "idle" && animated === false,
   }: MausAvatarProps,
   ref: React.Ref<MausAvatarHandle>,
 ) {
@@ -201,6 +214,8 @@ function GradientAvatarComponent(
   const paint = companion ? (!custom && gradient) || companionPaint(color, custom)
     : custom ? gradientFor(color, custom) : gradient ?? gradientFor(color);
   const faceInk = mascotFaceInk(faceColor) ?? (companion && custom ? accentInk(custom) : undefined);
+  const framed = companion && illustrated && !custom && !faceInk && expression === undefined && !ref;
+  const portrait = framed ? illustrations[color] : undefined;
   const silhouette = companion ? companionSilhouette(color, faceInk === "#ffffff", size <= 36) : baseSilhouette;
   const inner = useRef<CursorAvatarHandle>(null);
   useImperativeHandle(ref, () => ({
@@ -227,9 +242,14 @@ function GradientAvatarComponent(
   return (
     <span
       {...avatarMarks(kind, "mascot")}
-      className="inline-flex shrink-0"
+      className={cn(
+        "inline-flex shrink-0",
+        framed && "overflow-hidden rounded-full bg-[#fff2bd]",
+        framed && !portrait && "[&>svg]:scale-[1.24]",
+      )}
       data-custombot-robot={companion ? "" : undefined}
       data-companion-portrait={companion ? color : undefined}
+      data-companion-illustration={portrait ? color : undefined}
     >
       <CursorAvatar
         ref={inner}
@@ -238,7 +258,8 @@ function GradientAvatarComponent(
         size={size}
         silhouette={silhouette}
         gradient={paint}
-        picture={!companion && chrome && !faceInk ? steelBodyImage(baseSilhouette.id, size, globalThis.devicePixelRatio ?? 1) : null}
+        picture={portrait ?? (!companion && chrome && !faceInk ? steelBodyImage(baseSilhouette.id, size, globalThis.devicePixelRatio ?? 1) : null)}
+        illustratedEyes={portrait && trackPointer ? color : undefined}
         eyeColor={faceInk ?? (chrome ? CHROME_EYES : companion ? COMPANION_INK : undefined)}
         title={label ?? null}
         lookAround={lookAround ?? (forward ? 0 : 1)}
@@ -259,7 +280,7 @@ const GradientAvatar = forwardRef(GradientAvatarComponent);
 
 export const MausAvatar = memo(forwardRef(MausAvatarComponent));
 
-export type BotAvatarProps = Omit<MausAvatarProps, "color" | "gradient"> & {
+export type BotAvatarProps = Omit<MausAvatarProps, "color" | "gradient" | "illustrated"> & {
   readable?: boolean;
   bot: {
     name?: string;
@@ -272,6 +293,7 @@ export type BotAvatarProps = Omit<MausAvatarProps, "color" | "gradient"> & {
     mascotBody?: BotBodyId | null;
     mascotFaceColor?: MascotFaceColor | null;
     mascotBodyColor?: string | null;
+    mascotExpression?: string | null;
   };
 };
 
@@ -311,6 +333,7 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
         color={bot.color}
         faceColor={bot.mascotFaceColor}
         bodyColor={bot.mascotBodyColor}
+        illustrated={!bot.mascotExpression || bot.mascotExpression === "idle"}
         gradient={readable ? roomAvatarGradient(bot.color) : undefined}
         size={size}
         label={label ?? bot.name}

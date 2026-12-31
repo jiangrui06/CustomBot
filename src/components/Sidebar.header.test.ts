@@ -353,6 +353,18 @@ describe("sidebar head and foot", () => {
   );
 });
 
+it("groups the desktop shortcuts without duplicating them or converting the icon rail", () => {
+  const full = render();
+  const footer = full.slice(full.indexOf('data-glass-bar="bottom"'));
+  expect(footer).toContain('data-sidebar-shortcuts="grid"');
+  for (const hook of ["data-open-crew", "data-custombot-knowledge", "data-custombot-settings"]) {
+    expect(footer.split(hook)).toHaveLength(2);
+  }
+  expect(footer).toContain('data-tour="tools"');
+  fixture.density = "icons";
+  expect(render()).not.toContain('data-sidebar-shortcuts="grid"');
+});
+
 describe("sidebar foot in Simple mode", () => {
   it("puts the account avatar then the Connect apps pill in the foot, with Automations and Team map in the account menu", () => {
     fixture.advanced = false;

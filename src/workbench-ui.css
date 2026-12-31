@@ -64,7 +64,8 @@
 [data-workbench="apps"] { background:var(--color-panel); }
 [data-workbench="apps"] > header { border-bottom:1px solid var(--color-hairline); }
 [data-workbench="apps"] :is([data-apps-filter],[data-apps-category]) { min-height:36px; border-radius:10px; }
-[data-workbench="apps"] [aria-pressed="true"] { background:var(--workbench-soft); }
+[data-workbench="apps"] [aria-pressed="true"] { background:var(--workbench-soft); color:var(--color-accent-text); }
+[data-workbench="apps"] label:focus-within input:focus-visible { outline:none; }
 [data-app-tile] { margin:0; border-radius:var(--workbench-radius); transition:border-color 140ms ease,background-color 140ms ease; }
 [data-app-tile]:hover { border-color:var(--workbench-outline); }
 /* Knowledge: the same surfaces, a recognizable search field and reachable actions. */

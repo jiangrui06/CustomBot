@@ -23,6 +23,15 @@ function get(path: string, staticDir: string = dir) {
 }
 
 describe("serveStatic", () => {
+  it("revalidates stable app icon and web manifest URLs on upgrade", () => {
+    for (const name of ["app-icon.svg", "app-icon-192.png", "app-icon-512.png", "apple-touch-icon.png", "manifest.webmanifest"]) {
+      writeFileSync(join(dir, name), "old");
+      expect(get("/" + name).headers["cache-control"]).toBe("no-cache");
+      writeFileSync(join(dir, name), "new");
+      expect(get("/" + name).body).toBe("new");
+    }
+  });
+
   it("answers the window's rail with its own small page, never cached", () => {
     const rail = get("/rail");
     expect(rail.body).toBe("rail");

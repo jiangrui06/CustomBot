@@ -83,6 +83,7 @@ export function SidebarConnectApps({ circle = false }: { circle?: boolean }) {
     >
       {circle ? <Puzzle size={16} aria-hidden="true" /> : <>
         <span data-apps-label="" className="shrink-0 whitespace-nowrap">{label}</span>
+        <Puzzle size={16} aria-hidden="true" className="order-first shrink-0" />
         {/* The logos rest grey and apart, with no tile, so the sidebar's loudest colour is never an ad; hover brings the tiles and colour back.
             In a tight row the label stays whole and whole logos drop instead: they wrap onto a second line that the one-line
             height hides; the empty first item, a logo high and no wider than nothing, lets even the first logo wrap rather than show cut. The

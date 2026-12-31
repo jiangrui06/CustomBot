@@ -20,6 +20,9 @@ import {
   bodyTransform, faceTravelUnits, frameFloorMs, loopSeed, morphUnitsPerMs, nextFrameAt, nextMascotFrame, poseTransform, restPose, type BodyMotion,
 } from "./mascot-motion"
 import { mascotClock, put, usePrefersReducedMotion, type MascotTicket } from "./mascot-clock"
+import { IllustratedEyes, type EyePainter } from "./IllustratedEyes"
+import { stepGaze } from "./mascot-gaze"
+import type { MausColor } from "@/lib/mascot"
 
 export { MOTION, bodyTransform, type BodyMotion }
 export {
@@ -524,6 +527,7 @@ export interface CursorAvatarProps {
   silhouette?: CursorSilhouette
   gradient?: [string, string, string]
   picture?: string | null
+  illustratedEyes?: MausColor
   eyeColor?: string
   title?: string | null
   className?: string
@@ -538,7 +542,6 @@ export interface CursorAvatarHandle {
 
 const HOVER_SCOPE = 'a, button, [role="button"], [role="link"], [role="option"], [role="menuitem"]'
 const POINTER_REACH = 2
-const LOOK_SMOOTHING = 0.86
 const LEAN_DEGREES = 3
 const FIRST_HOVER_BLINK_MS: [number, number] = [250, 700]
 
@@ -571,7 +574,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       resting = false,
       pointerGaze = 0,
       silhouette = DEFAULT_SILHOUETTE,
-      gradient = DEFAULT_GRADIENT, picture,
+      gradient = DEFAULT_GRADIENT, picture, illustratedEyes,
       eyeColor,
       title,
       className,
@@ -582,6 +585,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
     const reactId = useId()
     const uid = useMemo(() => 'mascot' + reactId.replace(/[^a-zA-Z0-9]/g, ''), [reactId])
     const svg = useRef<SVGSVGElement | null>(null)
+    const paintEyes = useRef<EyePainter | null>(null)
     const eye0 = useRef<SVGPathElement | null>(null)
     const eye1 = useRef<SVGPathElement | null>(null)
     const mouth = useRef<SVGPathElement | null>(null)
@@ -642,6 +646,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       shown: REST_POSE,
       poseKey: '',
       hovered: false,
+      eyeEngagement: 0,
       look: [0, 0],
       lookTarget: [0, 0],
       faceStale: true,
@@ -715,7 +720,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
     useEffect(() => {
       engine.current.faceStale = true
       wake()
-    }, [state, expression, gaze?.x, gaze?.y, turn, eyeScale, lookAround, resting, reduced, motionStrength, effects, glyphs, paint, showMouth, size, autoBlink])
+    }, [state, expression, gaze?.x, gaze?.y, turn, eyeScale, lookAround, resting, reduced, motionStrength, effects, glyphs, paint, showMouth, size, autoBlink, illustratedEyes])
 
     useEffect(() => {
       const el = svg.current
@@ -851,6 +856,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
         }
         const pose = e.blend.apply(now, target)
         pose.rotate += e.look[0] * LEAN_DEGREES
+        if (paintEyes.current) pose.scale *= 1 + 0.06 * e.eyeEngagement
         e.shown = pose
         const pixel = p.compact ? VIEW_SPAN / p.sizePx / Math.max(globalThis.devicePixelRatio ?? 1, 1) : 0
         if (bodyGroup.current) put(bodyGroup.current, 'transform', poseTransform(pose, pixel) || null)
@@ -880,20 +886,6 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
           showEffects,
           showGlyphs,
         })
-      }
-
-      const stepLook = (e: typeof engine.current, dt: number) => {
-        const k = 1 - Math.pow(LOOK_SMOOTHING, dt * 60)
-        let moving = false
-        for (const axis of [0, 1]) {
-          const gap = e.lookTarget[axis] - e.look[axis]
-          if (Math.abs(gap) < 0.002) e.look[axis] = e.lookTarget[axis]
-          else {
-            e.look[axis] += gap * k
-            moving = true
-          }
-        }
-        return moving
       }
 
       const scheduleBlink = (e: typeof engine.current, now: number, engaged: boolean) => {
@@ -937,7 +929,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
 
         const engaged = !p.reduced && (!p.resting || e.hovered)
         scheduleBlink(e, now, engaged)
-        const lookMoving = stepLook(e, dt)
+        const lookMoving = stepGaze(e, dt, now, paintEyes.current)
 
         let spinTurn = 0
         if (e.spinStart !== null) {
@@ -1029,6 +1021,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
             <g transform={silhouette.fit || undefined} dangerouslySetInnerHTML={body} />
           </g>}
           {!cutFace && face}
+          {picture && illustratedEyes && <IllustratedEyes color={illustratedEyes} uid={uid} painter={paintEyes} />}
           </g>
           <g ref={glyphLayer} style={{ opacity: 0 }} />
           </g>

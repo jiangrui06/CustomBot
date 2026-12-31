@@ -177,6 +177,44 @@ describe("resolveBotAvatarOutcome", () => {
 });
 
 describe("CustomBot companion portraits", () => {
+  it("uses the same illustrated identity in the picker and in a group, even with a live status", () => {
+    for (const color of ["blue", "orange", "teal", "purple", "pink", "cyan"] as const) {
+      const picker = render({ color, size: 38 });
+      const group = renderToStaticMarkup(createElement(BotAvatar, {
+        bot: { name: "Luna", color }, state: "working", readable: true, size: 20,
+      }));
+      for (const markup of [picker, group]) {
+        expect(markup).toContain(`data-companion-illustration="${color}"`);
+        expect(markup).toContain("rounded-full");
+        expect(markup).toContain("<image href=");
+      }
+      expect(group).toContain('aria-label="Luna"');
+      expect(group).toContain('width="20px"');
+    }
+  });
+
+  it("frames the remaining colours without replacing their animated features", () => {
+    for (const color of ["red", "green", "yellow", "coral", "silver", "chrome"] as const) {
+      const markup = renderBot({ color });
+      expect(markup).toContain("rounded-full");
+      expect(markup).not.toContain("<image");
+      expect(markup).not.toContain('visibility="hidden"');
+    }
+  });
+
+  it("retains uploaded portraits, chosen bodies, custom colours and face controls", () => {
+    const color = "blue";
+    for (const markup of [
+      renderBot({ color, avatarUrl: "/api/attachments/photo.png", avatarCrop: "circle" }),
+      renderBot({ color, mascotBody: "star" }),
+      renderBot({ color, mascotFaceColor: "white" }),
+      renderBot({ color, mascotBodyColor: "#123456" }),
+      renderBot({ color, mascotExpression: "thinking" }),
+      render({ color, state: "thinking" }),
+      render({ color, expression: 0 }),
+    ]) expect(markup).not.toContain("data-companion-illustration");
+  });
+
   it("keeps labelled artwork and contrasting eye backgrounds for both face colours", () => {
     expect(render({ label: "Luna" })).toContain('aria-label="Luna"');
     expect(render({})).toContain('data-custombot-robot=""');

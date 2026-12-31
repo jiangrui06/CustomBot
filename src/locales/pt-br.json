@@ -4988,7 +4988,7 @@
   "room.responder.autoOptionOff": "Auto",
   "room.responder.jevOffHint": "O modelo de decisão está desligado, então {name} responde às mensagens sem @menção neste grupo em modo Auto.",
   "room.responder.jevOffOpen": "Ligar o modelo de decisão",
-  "room.chiefAbsent.hint": "{name}, seu chefe de gabinete, não está neste grupo, então o trabalho distribuído aqui segue o nível de aprovação de cada bot.",
+  "room.chiefAbsent.hint": "{name} não está neste grupo. Cada assistente usa as próprias configurações de aprovação para as tarefas atribuídas.",
   "room.chiefAbsent.add": "Adicionar {name}",
   "room.holds.banner": "Você pausou: {names}. Mencione um bot com @ ou escreva “retomar” para trazê-lo de volta.",
   "room.holds.resume": "Retomar {name}",

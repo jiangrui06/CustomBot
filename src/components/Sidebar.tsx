@@ -1,3 +1,5 @@
+import { AssistantLibrary } from "./custombot/AssistantLibrary";
+import { LayoutGrid } from "lucide-react";
 import { ProjectDialog } from "./custombot/ProjectDialog";
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
@@ -30,7 +32,7 @@ import { useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
 import { MIN_QUERY, SearchResults } from "./SearchResults";
 import { ImportDialog, NewBotDialog, ShareDepartmentDialog, TeamDialog, TeamLibraryPanel, TeamSettingsDialog } from "./lazy-screens";
 import { SidebarNewChatPanel } from "./SidebarNewChatPanel";
-import { openCommandPalette } from "./CommandPalette";
+import { nativeModalOpen, openCommandPalette } from "./CommandPalette";
 import { RenameTitle } from "./RenameTitle";
 import { BotProjectDialog, FolderActions, FolderIcon, navigateThreadMenu } from "./BotProjects";
 import { NewTaskFolderDialog } from "./NewTaskFolderDialog";
@@ -849,7 +851,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const [renameRequest, setRenameRequest] = useState<{ botId: string; nonce: number } | null>(null);
   const [sectionPicker, setSectionPicker] = useState<MenuState | null>(null);
   const [newTeam, setNewTeam] = useState(false);
-  const [workspaceDialog, setWorkspaceDialog] = useState<"assistant" | "project" | null>(null);
+  const [workspaceDialog, setWorkspaceDialog] = useState<"assistant" | "project" | "library" | null>(null);
   const [teamMenu, setTeamMenu] = useState<{ name: string; x: number; y: number } | null>(null);
   const [teamSettings, setTeamSettings] = useState<string | null>(null);
   const teamSettingsAllowed = useOwnerOrAdmin();
@@ -917,7 +919,11 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   };
   useEffect(() => {
     if (collapseToIcons || phone) return;
-    const onKey = (event: KeyboardEvent) => { if (isSidebarToggle(event)) { event.preventDefault(); toggleCollapsed(); } };
+    const onKey = (event: KeyboardEvent) => {
+      if (!isSidebarToggle(event) || event.repeat || imeComposing(event) || nativeModalOpen()) return;
+      event.preventDefault();
+      toggleCollapsed();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [collapseToIcons, phone, density]);
@@ -925,7 +931,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   useEffect(() => {
     if (!open || confirm || deletingRoom) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !event.defaultPrevented && !event.repeat && !imeComposing(event) && !nativeModalOpen()) onClose();
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
@@ -1034,6 +1040,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   ];
   const layout = sections.arrange(naturalSectionIds);
   const sectionIds = layout.sectionIds;
+  const groupLayout = advanced && !remoteClient && !phone && density !== "icons";
+  const hasProjects = groupLayout && !q && unsectionedRooms.length > 0;
   const showPinnedCircleThreads = !simpleDesk && pinnedCircleThreadListVisible(pinnedCircles, density, pinnedBots.length);
   const tiles = false;
   const { interactive: layoutInteractive, collapsed: sectionCollapsed, toggle: toggleSection } = sections;
@@ -1146,6 +1154,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     <aside
       ref={sidebarRef} data-look="sidebar" data-sidebar-root={!phone || open ? "" : undefined} data-custombot-sidebar
       data-workspace-nav={phone ? "phone" : density === "icons" ? "rail" : "full"}
+      data-group-layout={groupLayout || undefined}
       tabIndex={-1}
       aria-label={t("sidebar.aria")}
       data-native-view-overlay
@@ -1194,7 +1203,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         </div>}
         {density !== "icons" && (simpleDesk ? <div data-sidebar-top-slot className="min-w-0 flex-1 px-3 text-[15px] font-semibold tracking-tight text-ink">CustomBot</div> : (
           <div data-sidebar-top-slot className={cn("@container/sidebar-top flex min-w-0 flex-1 items-center", simple && "justify-end")}>
-            {!simple && !phone && <span data-workspace-brand><span aria-hidden="true" />{productName()}</span>}
+            {!simple && !phone && <span data-workspace-brand><img src="/app-icon.svg" alt="" width="32" height="32" />{productName()}</span>}
             {!simple && <div data-sidebar-top-spacer className="min-w-0 flex-1 @min-[96px]/sidebar-top:min-w-6" />}
             <div data-sidebar-top-switcher className={simple ? "flex min-w-0 items-center" : "flex min-w-0 max-w-[140px] items-center"}>
               <DesktopWorkspaceSwitcher inline pill={simple} cloudHome={state.config?.cloudHome === true} place={state.config?.team?.name} owner={cloudOwner} howTo={state.cloudHowTo} onMenuClosed={endHowTo} />
@@ -1217,13 +1226,13 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             <Search size={20} />
           </button>}
           {advanced && inboxSupport === "no" && <SidebarActiveThreads entries={attention} icons={density === "icons"} phone={phone} dispatch={dispatch} />}
-          {plusControl}
+          {!groupLayout && plusControl}
         </div>}
       </div>
 
       {density === "icons" && !rail && <DesktopWorkspaceSwitcher compact cloudHome={state.config?.cloudHome === true} place={state.config?.team?.name} owner={cloudOwner} howTo={state.cloudHowTo} onMenuClosed={endHowTo} />}
       <OrganizationIdentity compact={density === "icons"} />
-      {phone ? null : rail ? searchShown && <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : <div className={cn("pt-1 pb-3", density === "icons" ? "hidden" : "px-3")}>
+      {phone ? null : rail ? searchShown && <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : <div data-group-filter={groupLayout || undefined} className={cn("pt-1 pb-3", density === "icons" ? "hidden" : "px-3")}>
         <div data-workspace-filter className={cn("flex h-8 items-center gap-2 rounded-full px-3 focus-within:ring-focus", ELEVATED_CONTROL)}>
           <Search size={15} className="shrink-0 text-ink-secondary" />
           <input
@@ -1241,8 +1250,9 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           />
           {query && <button type="button" aria-label={t("settings.search.clear")} className="grid size-6 shrink-0 place-items-center rounded-md hover:bg-raised" onClick={() => { setQuery(""); filterInput.current?.focus(); }}><X size={15} /></button>}
         </div>
+        {groupLayout && <div className="relative flex shrink-0">{plusControl}</div>}
       </div>}
-      {!q && <TeamSideSwitch compact={density === "icons"} listOnly={phone} />}{!q && <SidebarInboxRow icons={density === "icons"} large={!advanced} running={showAttention ? attentionHasRunningWork(attention) : hasCrossBotRunningWork(state.bots, state.pendingQueued, state.groups)} onOpened={phone ? onClose : undefined} />}
+      {!q && <TeamSideSwitch compact={density === "icons"} listOnly={phone} />}{!q && !groupLayout && <SidebarInboxRow icons={density === "icons"} large={!advanced} running={showAttention ? attentionHasRunningWork(attention) : hasCrossBotRunningWork(state.bots, state.pendingQueued, state.groups)} onOpened={phone ? onClose : undefined} />}
       {universalPins && pinnedBots.length > 0 && !simpleDesk && (
         <div
           data-sidebar-universal-pins=""
@@ -1296,7 +1306,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">{t("sidebar.noMatch", { query })}</div>
           )}
           {!q && <NeedsYouButton compact={rail} />}{!q && <SidebarPeople compact={rail} onOpened={phone ? onClose : undefined} />}
-          {unsectionedChief && (phone ? (
+          {unsectionedChief && !hasProjects && (phone ? (
             <PhoneHero bot={unsectionedChief} selected={botRow(unsectionedChief).selected} onOpen={() => openBotRow(dispatch, unsectionedChief, showThreads, botRow(unsectionedChief).selected)} onMenu={setMenu} />
           ) : (
             <div className="mb-1.5">
@@ -1348,7 +1358,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                 {layout.dropLine(id, "before")}
                 {density !== "icons" && !headless && (
                   <SidebarSectionHeader
-                    name={sectionLabel(id)}
+                    name={groupLayout && id === CHANNELS_SECTION_ID ? t("custombot.projectGroups") : groupLayout && id === BOTS_SECTION_ID ? t("custombot.directChats") : sectionLabel(id)}
                     line={simple} reserveMenu={simple && !remoteClient}
                     onMenu={simple && !remoteClient && sectionName ? (button) => {
                       const rect = button.getBoundingClientRect();
@@ -1400,6 +1410,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                   </>
                 )}
                 {layout.dropLine(id, "after")}
+                {hasProjects && id === CHANNELS_SECTION_ID && unsectionedChief && <div className="mt-2"><BotListItem {...botRow(unsectionedChief)} /></div>}
               </div>
             );
           })}
@@ -1425,10 +1436,17 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         iconOnly={density === "icons"}
       />
 
-      {!remoteClient && teamSettingsAllowed !== false && <button type="button" data-custombot-knowledge aria-current={state.activeView === "knowledge" ? "page" : undefined} aria-label={t("custombot.knowledge")} title={t("custombot.knowledge")} onClick={() => { dispatch({ type: "showKnowledge" }); onClose?.(); }}
-        className={cn("flex min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-ink-secondary hover:bg-raised hover:text-ink", density === "icons" ? "mx-auto justify-center" : "mx-3 w-[calc(100%-24px)]")}><BookOpen size={18} />{density !== "icons" && t("custombot.knowledge")}</button>}
-      <button type="button" data-custombot-settings="" aria-label={t("custombot.settings")} title={t("custombot.settings")} onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "app" })}
-        className={cn("flex min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus", density === "icons" ? "mx-auto justify-center" : "mx-3 w-[calc(100%-24px)]")}><Settings size={16} />{density !== "icons" && t("custombot.settings")}</button>
+      <div data-sidebar-shortcuts={groupLayout ? "grid" : undefined} className={groupLayout ? undefined : "contents"}>
+        {groupLayout && !q && <SidebarInboxRow icons={false} large={false} running={showAttention ? attentionHasRunningWork(attention) : hasCrossBotRunningWork(state.bots, state.pendingQueued, state.groups)} />}
+        {!remoteClient && advanced && <button type="button" data-open-crew="" title={t("custombot.crew")} aria-label={t("custombot.crew")} onClick={() => setWorkspaceDialog("library")}
+          className={cn("flex min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-ink hover:bg-raised", density === "icons" ? "mx-auto justify-center" : "mx-3 w-[calc(100%-24px)]")}>
+          <LayoutGrid size={17} />{density !== "icons" && t("custombot.crew")}
+        </button>}
+        {!remoteClient && teamSettingsAllowed !== false && <button type="button" data-custombot-knowledge aria-current={state.activeView === "knowledge" ? "page" : undefined} aria-label={t("custombot.knowledge")} title={t("custombot.knowledge")} onClick={() => { dispatch({ type: "showKnowledge" }); onClose?.(); }}
+          className={cn("flex min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-ink-secondary hover:bg-raised hover:text-ink", density === "icons" ? "mx-auto justify-center" : "mx-3 w-[calc(100%-24px)]")}><BookOpen size={18} />{density !== "icons" && t("custombot.knowledge")}</button>}
+        <button type="button" data-custombot-settings="" aria-label={t("custombot.settings")} title={t("custombot.settings")} onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "app" })}
+          className={cn("flex min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus", density === "icons" ? "mx-auto justify-center" : "mx-3 w-[calc(100%-24px)]")}><Settings size={16} />{density !== "icons" && t("custombot.settings")}</button>
+      </div>
       {rail ? <SimpleRailFooter
         owner={cloudOwner}
         archived={archivedEntry}
@@ -1458,6 +1476,16 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         archiveInstead: (chief) => { setConfirm(null); void archiveBotWithNotice(chief, { bots: state.bots, selectedId: state.selectedId, dispatch, showThreads, notify: setTeamFeedback }); } })}
         onCancel={cancelConfirm} returnFocusRef={sidebarRef} />
       <OwnerPickerHost />
+      {workspaceDialog === "library" && <AssistantLibrary bots={sideLists.bots} onClose={() => setWorkspaceDialog(null)}
+        onNew={teamSettingsAllowed !== false || state.config?.team ? () => setWorkspaceDialog("assistant") : undefined}
+        onPick={(id, edit) => {
+          const bot = sideLists.bots.find(candidate => candidate.id === id);
+          if (!bot) return;
+          setWorkspaceDialog(null);
+          openBot(dispatch, bot, showThreads);
+          if (edit) dispatch({ type: "toggleSettings", botId: id, open: true });
+          onClose?.();
+        }} />}
       {workspaceDialog === "assistant" && <NewBotDialog startWithRoles onClose={() => setWorkspaceDialog(null)} />}
       {workspaceDialog === "project" && <ProjectDialog onClose={() => setWorkspaceDialog(null)} />}
       {newTeam && <TeamDialog onClose={() => setNewTeam(false)} />}

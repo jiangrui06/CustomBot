@@ -6,6 +6,21 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { checkArtifacts, checkVersion, createReceipt, verifyRelease, writeReceipt } from "./windows-release.mjs";
+import { checkWebIcons, checkWindowsIcons } from "./windows-icons.mjs";
+
+test("desktop, installed shortcuts, tray and web icons follow the selected SVG", () => {
+  checkWindowsIcons();
+});
+
+test("a stale UI icon cannot be released even when present and correctly named", t => {
+  const ui = mkdtempSync(join(tmpdir(), "custombot-icons-"));
+  t.after(() => rmSync(ui, { recursive: true, force: true }));
+  const files = ["app-icon.svg", "app-icon-192.png", "app-icon-512.png", "apple-touch-icon.png", "manifest.webmanifest"];
+  for (const file of files) writeFileSync(join(ui, file), readFileSync(join("public", file)));
+  checkWebIcons(ui);
+  writeFileSync(join(ui, "app-icon-192.png"), readFileSync(join("public", "apple-touch-icon.png")));
+  assert.throws(() => checkWebIcons(ui), /Stale UI asset: .*app-icon-192/);
+});
 
 const version = "0.8.2";
 const source = { commit: "a".repeat(40), tree: "b".repeat(40), dirty: false, changes: 0, snapshot: "e".repeat(64), lockfile: "f".repeat(64) };

@@ -32,7 +32,7 @@ export function botTextShowsSpeaker(items: readonly ActivityTranscriptItem[], in
       continue;
     }
     const earlier = prev.message;
-    if (earlier.role === "user") return true;
+    if (earlier.role === "user" || (earlier.roomRequest?.phase === "result" && earlier.from && earlier.from.botId !== message.from.botId)) return true;
     if (isBotText(earlier)) {
       if (earlier.from.botId !== message.from.botId) return true;
       return localDay(earlier.at) !== localDay(message.at);

@@ -98,11 +98,16 @@ async function quotedRoom() {
 }
 
 it("sends an unmentioned quoted reply to its bot without asking the decision model", async () => {
-  const { room, quote } = await quotedRoom();
+  const { room, quote, person } = await quotedRoom();
   const before = routingCalls;
-  const { replies } = await round(room, "I will test; Boreal can review the rest.", quote.id);
+  const { replies, sent } = await round(room, "I will test; Boreal can review the rest.", quote.id);
   expect(replies.map((message) => message.from?.botId)).toEqual([bots[0]!.id]);
   expect(replies[0]!.routedBy).toBeUndefined();
+  expect(quote.roomTopicId).toBe(person.id);
+  expect(sent.replyToId).toBe(quote.id);
+  expect(replies[0]!.roomTopicId).toBe(sent.id);
+  expect(replies[0]!.replyToId).toBeUndefined();
+  expect(replies[0]!.requestMessageId).toBeUndefined();
   expect(routingCalls).toBe(before);
 }, 120_000);
 

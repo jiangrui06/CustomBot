@@ -25,6 +25,8 @@ import "./styles.css";
 import "./custombot-ui.css";
 import "./workbench-ui.css";
 import "./workspace-surfaces.css";
+import "./group-workspace.css";
+import "./lake-theme.css";
 
 // Apply the desktop layout before reading appearance preferences.
 enableAdvancedLayout();

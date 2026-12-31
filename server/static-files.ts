@@ -22,6 +22,9 @@ const PAGE_HEADERS = { "content-security-policy": "frame-ancestors 'none'", "x-f
 /** Pages with an entry of their own: the app, and the desktop window's rail of places. */
 const PAGES: Record<string, string> = { "/": "/index.html", "/rail": "/rail.html" };
 
+// These public URLs survive upgrades, unlike the hashed files under /assets/.
+const APP_ICONS = new Set(["/app-icon.svg", "/app-icon-192.png", "/app-icon-512.png", "/apple-touch-icon.png", "/manifest.webmanifest"]);
+
 /** Public by design: the same bundle anyone can download, with no secrets, and /pair must load before a session exists. */
 export function serveStatic(res: ServerResponse, path: string, staticDir: string | null): boolean {
   if (!staticDir) return false;
@@ -31,7 +34,7 @@ export function serveStatic(res: ServerResponse, path: string, staticDir: string
     const data = readFileSync(file);
     const type = MIME[extname(file)] ?? "application/octet-stream";
     // Vite content-hashes every file under /assets/, so those URLs are immutable while public/ has no assets/ dir.
-    const cache = type === "text/html" ? "no-cache" : safe.startsWith("/assets/") ? "public, max-age=31536000, immutable" : null;
+    const cache = type === "text/html" || APP_ICONS.has(safe) ? "no-cache" : safe.startsWith("/assets/") ? "public, max-age=31536000, immutable" : null;
     res.writeHead(200, { "content-type": type, ...(type === "text/html" ? PAGE_HEADERS : {}), ...(cache ? { "cache-control": cache } : {}) });
     res.end(data);
     return true;

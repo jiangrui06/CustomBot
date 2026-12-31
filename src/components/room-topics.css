@@ -1,0 +1,101 @@
+[data-topic-summary] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -4px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-topic-summary] > svg { color: var(--color-accent); }
+[data-topic-panel] {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 clamp(306px, 25vw, 400px);
+  min-width: 0;
+  height: 100%;
+  color: var(--color-ink);
+  background: var(--color-panel);
+  border-inline-start: 1px solid var(--color-hairline);
+  font-size: 14px;
+}
+[data-topic-panel] > header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 60px;
+  padding-inline: 22px 16px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+[data-topic-close] {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-inline-start: auto;
+  border-radius: 8px;
+  color: var(--color-ink-secondary);
+}
+[data-topic-panel] .topic-scroll {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-inline: 14px;
+}
+[data-topic-message] {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 19px 9px;
+  text-align: start;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--color-hairline);
+}
+[data-topic-message] > :first-child { flex: none; }
+[data-topic-message] small, [data-topic-message] .topic-file { color: var(--color-ink-secondary); }
+[data-topic-message] .topic-text { display: block; margin-top: 3px; }
+[data-topic-message]:first-child .topic-text { font-size: 16px; font-weight: 600; }
+[data-topic-message] .topic-file {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  margin-top: 8px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 6px;
+  font-size: 12px;
+}
+[data-topic-message][aria-current="true"]:not(:first-child) {
+  background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+}
+[data-topic-reply] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 16px 20px 22px;
+  padding: 10px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 10px;
+  font-weight: 500;
+}
+[data-topic-summary]:hover, [data-topic-panel] button:hover {
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+[data-topic-open]:focus-visible, [data-topic-panel] button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+[data-custombot-dialog] [data-topic-panel] {
+  height: min(60dvh, 600px);
+  border: 0;
+  background: none;
+}
+[data-custombot-dialog] [data-topic-panel] .topic-scroll { padding: 0; }
+[data-custombot-dialog] [data-topic-reply] { margin: 10px 0 0; }

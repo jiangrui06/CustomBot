@@ -31,6 +31,9 @@ const message = z.object({
   at: timestamp,
   parentId: key.nullable(),
   replyToId: key.optional(),
+  roomTopicId: key.optional(),
+  /** Inert turn summaries are history, never a reply or conversational input. */
+  digestSummary: z.literal(true).optional(),
   from: z.object({ botId: key, name, color: z.string().max(40) }).optional(),
   peerPost: z.object({ unattended: z.boolean().optional() }).optional(),
   /** A card the server built from records: it replays to a bot as records, never as the bot's own words. */
@@ -209,12 +212,17 @@ export function parseTeamBackup(input: unknown): TeamBackup {
     if (!tasks.has(entry.activeTask)) throw new Error("Invalid backup: unknown active task");
     for (const task of entry.tasks) {
       const messages = unique(task.messages.map((message) => message.id), "message key");
-      const seen = new Set<string>();
+      const seen = new Map<string, "user" | "bot">();
       for (const message of task.messages) {
         // Parents must precede children: rejects cycles and dangling branches.
         if (message.parentId !== null && !seen.has(message.parentId)) throw new Error("Invalid backup: invalid conversation branch");
         if (message.replyToId && !messages.has(message.replyToId)) throw new Error("Invalid backup: unknown reply");
-        seen.add(message.id);
+        if (message.digestSummary && (message.role !== "bot" || message.replyToId || message.roomTopicId)) {
+          throw new Error("Invalid backup: invalid digest summary");
+        }
+        if (message.roomTopicId && (!("memberIds" in entry) || entry.dm || message.role !== "bot" ||
+          seen.get(message.roomTopicId) !== "user")) throw new Error("Invalid backup: invalid room topic");
+        seen.set(message.id, message.role);
       }
       if (task.activeLeafId !== null && !messages.has(task.activeLeafId)) throw new Error("Invalid backup: unknown conversation head");
     }

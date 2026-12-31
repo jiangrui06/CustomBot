@@ -17,6 +17,8 @@ import { useAppLoadSignal } from "@/lib/app-load";
 import { cloudAccountBridge, openCloudOnWeb } from "@/lib/cloud-add-web";
 import { parseComputerHelp } from "@/lib/computer-control";
 import { viewerClosedRelease } from "@/components/computer-takeover";
+import { roomNeedsSetup } from "./lib/room-setup";
+import { GroupDesk } from "./components/GroupDesk";
 import { Sidebar } from "@/components/Sidebar";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { imeComposing } from "@/lib/send-key";
@@ -444,7 +446,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       ) : chiefStep ? (
         <EmptyChatShell />
       ) : group ? (
-        <GroupView key={group.id} group={group} />
+        <GroupDesk key={group.id} group={group} blocked={remoteClient || !advanced || roomNeedsSetup(group) || anySidePanel(sidePanels) || Boolean(state.forkPanel)}>
+          <GroupView group={group} />
+        </GroupDesk>
       ) : bot ? (
         <HandoffExchangeHost bot={chatBot ?? bot}><ChatView bot={chatBot ?? bot} /></HandoffExchangeHost>
       ) : noEngines ? (

@@ -1,5 +1,6 @@
-import type { RefObject } from "react";
-import { ChevronRight, Pause, Plus, Search } from "lucide-react";
+import { useState, type RefObject } from "react";
+import { useGroupDesk } from "./group-desk-context";
+import { ChevronRight, PanelRight, Pause, Plus, Search, SlidersHorizontal } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { roomContextWarnings } from "@/lib/context-warning";
@@ -151,6 +152,17 @@ export function RoomHeader({
 }) {
   const { dragProps: headerDragProps, noDragStyle: headerNoDragStyle } = useCaptionChrome();
   const { state, dispatch } = useStore();
+  const desk = useGroupDesk();
+  const [showTools, setShowTools] = useState(false);
+  const compact = !remoteClient && !group.dm && !setupPending;
+  const tools = <>
+    <ExportTranscriptMenu title={group.name} messages={group.messages} isGroup />
+    {!setupPending && <ConversationTurnLimit group={group} />}
+    <RoomHeaderCallButton group={group} members={members} />
+    <GroupUsageChip usage={group.usage} />
+    {compact && <RoomWorkingFolderChip group={group} onToggle={onToggleFolder} />}
+    {compact && <DefaultResponderSelect group={group} members={members} />}
+  </>;
   const faces = memberMauses(group, members, busyPlaceOf(state.groups, state.bots));
   const pinned = (
     <PinnedMessagesMenu
@@ -218,6 +230,7 @@ export function RoomHeader({
   return (
       <div
         {...headerDragProps}
+        data-project-header=""
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
           "@container/roomhead px-5 py-3",
@@ -228,7 +241,7 @@ export function RoomHeader({
         <div data-roomhead-identity className="flex min-w-0 items-center gap-2 @max-3xl/roomhead:basis-full" style={headerNoDragStyle}>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="truncate text-[15px] font-semibold text-ink">{group.name}</span>
+              <span data-project-title="" className="truncate text-[15px] font-semibold text-ink">{group.name}</span>
               {!setupPending && !group.dm && <GroupTaskPicker group={group} />}
             </div>
             {group.description && <p className="truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
@@ -253,16 +266,16 @@ export function RoomHeader({
           >
             <Search size={16} />
           </button>
-          <ExportTranscriptMenu
-            title={group.name}
-            messages={group.messages}
-            isGroup
-          />
-          {!setupPending && <ConversationTurnLimit group={group} />}
-          <RoomHeaderCallButton group={group} members={members} />
-          <GroupUsageChip usage={group.usage} />
-          {!remoteClient && !setupPending && !group.dm && <RoomWorkingFolderChip group={group} onToggle={onToggleFolder} />}
-          {!remoteClient && !setupPending && !group.dm && <DefaultResponderSelect group={group} members={members} />}
+          {compact ? <button data-room-tools-toggle="" type="button" className="grid size-9 place-items-center rounded-lg text-ink-secondary hover:bg-raised"
+            title={t("room.panel.open")} aria-label={t("room.panel.open")} aria-expanded={showTools} onClick={() => setShowTools(value => !value)}>
+            <SlidersHorizontal size={17} />
+          </button> : tools}
+          {desk.available && !setupPending && <button type="button" data-desk-toggle="" title={t("room.desk.open")} aria-label={t("room.desk.open")}
+            aria-expanded={!!desk.tab && desk.tab !== "topic"} style={headerNoDragStyle}
+            onClick={() => desk.setTab(desk.tab && desk.tab !== "topic" ? null : "files")}
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised">
+            <PanelRight size={17} />
+          </button>}
           {group.dm || remoteClient ? (
             faces
           ) : (
@@ -274,7 +287,8 @@ export function RoomHeader({
               aria-label={membersLabel}
               className="flex items-center gap-1.5 rounded-full py-0.5 pl-1 pr-1.5 hover:bg-raised/60"
             >
-              {faces}
+              {faces.slice(0, 4)}
+              {faces.length > 4 && <span className="text-xs text-ink-secondary">+{faces.length - 4}</span>}
               <span className="flex size-[18px] items-center justify-center rounded-full border border-dashed border-hairline/70 text-ink-secondary">
                 <Plus size={11} />
               </span>
@@ -282,6 +296,7 @@ export function RoomHeader({
           )}
         </div>
         </div>
+        {compact && <div data-room-tools="" hidden={!showTools} style={headerNoDragStyle}>{tools}</div>}
       </div>
   );
 }
