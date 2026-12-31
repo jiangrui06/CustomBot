@@ -1,39 +1,63 @@
 # CustomBot user guide
 
-[CustomBot](README.en.md) · [Explore the full walkthrough](showcase.en.md)
+[Project home](README.en.md) · [Workspace tour](showcase.en.md) · [简体中文](custombot-guide.zh-CN.md) · [繁體中文](custombot-guide.zh-TW.md)
 
-Local tools run on your computer. Cloud models and external MCP services may require network access.
+Start with one assistant. Once it replies, invite a second assistant to check the work. This guide covers Windows desktop. **The public release is 0.1.5**. Sections marked “source preview” describe 0.1.6.
 
-## Assistants
+## Install or update
 
-Use + in the sidebar to create an assistant. Open its name or action menu to edit its model, instructions, MCP and skills. Ask the chief assistant to help organize your work.
+Download the installer from the [Windows x64 release page](https://github.com/jiangrui06/CustomBot/releases/tag/v0.1.5). The installer is unsigned. Open PowerShell in the download folder, run this command and compare the result with the SHA-256 published on the release page.
 
-## Connect a tool or model service
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\CustomBot-0.1.5-setup.exe
+```
 
-Start in **Settings → AI** to connect a local CLI, a desktop tool, or a model server.
+On 0.1.4 or earlier, quit from the system tray and upgrade manually once using the original installation scope and folder. In-app update checks are available from 0.1.5. Save your work and let running tasks finish before updating.
 
-**Local tools.** Choose **Add Bot → Auto-adapt**. If your tool is missing, select its installation directory or enter a working launch command. Sign in to Codex or Claude Code in the tool itself before verification.
+## Connect your first assistant
 
-**Cloud accounts and keys.** Select your provider under **Connections**, configure it, then choose a model for the assistant. For **Ollama or LM Studio**, start the server and load a model before scanning. For another OpenAI-compatible endpoint, enter its full base URL, usually ending in `/v1`.
+Open **Settings → AI** and choose the option that matches your setup.
 
-## Project chats
+| Tool | Before connecting | Next step |
+| --- | --- | --- |
+| Local tools such as Codex or Claude Code | Install the tool and sign in there | Open **Add Bot → Auto-adapt**, scan, select the tool and verify a real reply. If it is missing, specify the installation folder or command. |
+| Cloud models | Have your provider account or API key ready | Set up the provider under **Connections** and choose a model your account can access. |
+| Ollama, LM Studio or a self-hosted service | Start the server and load a model | Scan local addresses or enter a complete OpenAI-compatible base URL, usually ending in `/v1`. |
 
-Choose + → Create project, enter the project directory and select members and a lead. Check tool results and produced files when assessing completion.
+Scanning finds a possible connection. Verification sends a real request and may use your quota. Even when the tool runs on your computer, your model provider and external MCP services may receive task content. Start with sample data and grant access to the folders and tools the task needs.
 
-## Knowledge and memory
+Use **+** in the sidebar to create an assistant. Open its name or action menu to edit the model, instructions, MCP and skills. Start a private chat with “Please reply only with Ready.” Once it answers, try asking it to read a sample file.
 
-Open + → Knowledge & memory to import UTF-8 TXT or Markdown files and select the knowledge available to assistants or projects. Personal memories are not shared automatically.
+## Create a project chat
 
-## Templates and app connections
+1. Choose **+ → Create project**. Name the project, add members and select a lead. You can leave the folder empty for a discussion.
+2. Put standing instructions in the project bulletin and the current task in the first goal. Try “Use the attached orders to build a restock sheet. Show the shortfall for each product and how you calculated it.”
+3. **Create project** keeps the goal as a draft. **Create and start** sends it immediately.
+4. The lead answers ordinary messages by default. Use `@name` to ask a different member. If you want the chief assistant to delegate, check that it has joined the group. When a review depends on a file, wait for the file before requesting the review.
 
-Open the templates view to preview and add a preset assistant. External apps mentioned by a template still need separate authorization. For an app whose connection service is not configured, select “Open settings” to go directly to the Composio project key field. Save a valid key, then reopen Apps to authorize the relevant account. This key is separate from your model API key.
+Check the files, tool results and outstanding items. Each recipient gets a copy of the attachment. When several assistants edit the same material, choose one to save the final version.
 
-## Language and interface
+## Find discussions and files · Source preview
 
-Simplified Chinese is the default language. To change it, open Settings → This app in the sidebar.
+On the local desktop, turn on **Settings → Advanced mode** and open a regular project group that has finished setup. [See screenshots](showcase.en.md)
 
-## Troubleshoot a connection
+- **Thread** — Select **Start a thread** on a message or open its reply count. **Follow up in the group** adds a quote to the composer. Everyone in the group can see the message once you send it. Use a private chat for sensitive questions.
+- **Group details** — Open **Files** for attachments, **Handoffs** for requests and replies, or **Members** for the lead and private chats. A dialog replaces the side panel in narrow windows.
+- **Earlier files** — The list covers loaded messages in the current conversation. Switch back to the original conversation and load earlier messages. Text previews show up to 64 KB. Open the original attachment to check the entire file.
+- **Assistants** — Search by name or role, chat privately or edit settings. Illustrated eyes follow the pointer on hover. The system’s reduced motion setting disables the effect. Custom portraits are still available.
 
-If the scan finds only a desktop executable, check whether the tool provides a callable CLI or an ACP-compatible command. If verification finds no models, check model selection and account access in the original tool. For an exhausted quota, wait for a reset or select another available model.
+## Save references and change the interface
 
-Include the app version, steps, and error message when reporting a problem. Redact keys, account details, and private paths first. [Report an issue](https://github.com/jiangrui06/CustomBot/issues) · [Downloads and updates](https://github.com/jiangrui06/CustomBot/releases/latest)
+- Open **Knowledge & memory**, import UTF-8 TXT or Markdown files and choose which assistants or projects can use them. Personal memories stay private by default.
+- Preview and add assistants from templates. External apps still need separate authorization. If prompted for Composio, choose **Open settings** and save the project key, then return to Apps to authorize your account. The project key and model API key serve different purposes.
+- The default language is Simplified Chinese. Switch languages in **Settings → This app**. In the source preview, choose **Lakeside** in **Settings → Appearance** or switch back to the previous theme.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| A tool appears in a scan but fails verification | Check sign-in, model access and quota. Confirm that the installed version exposes a callable CLI or compatible ACP command. |
+| An assistant replied but the file is missing | Check the attachments and tool results in the original conversation. Ask the assistant to attach the file or identify the unfinished work. |
+| The new workspace or icon is missing | Check the version in **About**. The new interface is not in 0.1.5. If only the pinned icon looks outdated after updating, quit and reopen the app. Pin it again if necessary. |
+
+When [reporting an issue](https://github.com/jiangrui06/CustomBot/issues), include the version, steps and error message. Remove accounts, keys, personal paths and private project content from screenshots and logs.
